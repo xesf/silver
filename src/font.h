@@ -34,7 +34,8 @@ int font_width(const struct font *font, const char *text);
  * `kerning`, the original takes 6 pixels off after w, m or n before a
  * space, and adds 6 after ; . or ' before a space; font_width does not
  * count them (as the original). It applies this to one font only, the
- * one in 0x005D7740; which bank that is, is not known yet.
+ * one in 0x005D7740: FONT, bank 22 (fonts_set 0x00455BB0), the
+ * conversations' font.
  * silver.exe 0x00413BE4 */
 void font_draw(const struct font *font, const char *text, int x, int y, int shade, u8 *pixels,
                int pitch, int clip_x, int clip_y, int clip_w, int clip_h);

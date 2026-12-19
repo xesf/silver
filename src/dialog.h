@@ -78,9 +78,14 @@ void dialog_leave_scene(void);
 /* One logic tick of the conversation playing (0x0042CD90). */
 void dialog_update(void);
 
-/* The text on screen, or NULL: the page of a line shown as text. Its
- * speaker in *speaker. */
-const char *dialog_subtitle(const char **speaker);
+/* The text on screen, or NULL: the page of a line shown as text, up to
+ * its form feed or end. Its speaker and colour name in *speaker and
+ * *colour. */
+const char *dialog_subtitle(const char **speaker, const char **colour);
+
+/* The original's option (0x00569DDC): lines as speech only (0, its
+ * default) or as speech and text (1). */
+void dialog_set_subtitles(int on);
 
 /* Gives the scripts the conversation and timer functions. */
 void dialog_init_natives(void);

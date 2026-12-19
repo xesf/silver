@@ -26,6 +26,11 @@ struct actors_scene {
  * is in front of it. */
 void actors_draw(const struct actors_scene *scene, struct render3d_target *target);
 
+/* The box an object was last drawn in, in the frame (x1 y1 excluded):
+ * 0 when it was not drawn. The original keeps it in the model at +0x8C
+ * to +0x98 (0x0042BEB4 reads it). */
+int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1);
+
 /* Frees the models loaded for them. */
 void actors_free(void);
 

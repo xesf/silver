@@ -34,6 +34,7 @@
 #include "movement.h"
 #include "player.h"
 #include "door.h"
+#include "textbox.h"
 #include "smacker.h"
 #include "sprite.h"
 #include "text.h"
@@ -281,6 +282,7 @@ static void play_close(void)
 {
     play_leave_scene();
     actors_free();
+    textbox_free();
     stream_shutdown();
     sfx_shutdown();
     object_shutdown();
@@ -748,6 +750,13 @@ static enum game_state in_game_tick(void)
         t.clip_y0 = 0;
         t.clip_y1 = g_screen.height;
         actors_draw(&scene, &t);
+    }
+    {
+        int origin_x, origin_y;
+
+        screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
+                            (int)play.camera_y, &origin_x, &origin_y);
+        textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
     screen_draw_bars();
     return GAME_STATE_IN_GAME;

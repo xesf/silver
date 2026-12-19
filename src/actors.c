@@ -72,12 +72,31 @@ static int far_first(const void *a, const void *b)
     return x->depth < y->depth ? 1 : x->depth > y->depth ? -1 : 0;
 }
 
+static struct {
+    int x0, y0, x1, y1;
+} s_drawn[OBJECT_VIEW_MAX];
+
+int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1)
+{
+    if (index < 0 || index >= OBJECT_VIEW_MAX || s_drawn[index].x0 >= s_drawn[index].x1) {
+        return 0;
+    }
+    *x0 = s_drawn[index].x0;
+    *y0 = s_drawn[index].y0;
+    *x1 = s_drawn[index].x1;
+    *y1 = s_drawn[index].y1;
+    return 1;
+}
+
 void actors_draw(const struct actors_scene *scene, struct render3d_target *target)
 {
     const struct camera *cam = scene->camera;
     static struct drawn order[OBJECT_VIEW_MAX];
     int i, n = 0;
 
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        s_drawn[i].x0 = s_drawn[i].x1 = 0;
+    }
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         struct object_view v;
         float eye[3];
@@ -108,6 +127,10 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         render3d_pose_held(&c->model, a, frame, c->bones, movement_holds_root(order[i].index));
         render3d_place(place, v.position, v.angle);
         render3d_draw(&c->model, c->bones, place, cam, target);
+        s_drawn[order[i].index].x0 = target->drawn_x0;
+        s_drawn[order[i].index].y0 = target->drawn_y0;
+        s_drawn[order[i].index].x1 = target->drawn_x1;
+        s_drawn[order[i].index].y1 = target->drawn_y1;
         if (scene->depth != NULL) {
             scenedepth_cover(scene->depth, order[i].depth, scene->picture, scene->picture_width,
                              scene->picture_height, target->pixels, target->pitch, target->origin_x,

@@ -16,6 +16,7 @@
 #include "script.h"
 #include "stream.h"
 #include "text.h"
+#include "textbox.h"
 #include "util.h"
 
 #define NATIVE_CONVERSATION_START 75    /* 0x0042DDE8 */
@@ -97,6 +98,7 @@ static struct {
     int interrupt;              /* 0x00592A54 */
     const char *page;           /* the text box (0x0055FB98): the page shown, or NULL */
     const char *speaker;
+    const char *colour;         /* its colour name (text_record) */
     int page_ticks;
     u32 line_tick;              /* when the line started */
     u32 speech_ticks;           /* ours: its speech's length, without sound output */
@@ -293,6 +295,7 @@ static void close_box(void)
 {
     d.page = NULL;
     d.speaker = NULL;
+    d.colour = NULL;
 }
 
 void dialog_leave_scene(void)
@@ -311,9 +314,7 @@ void dialog_leave_scene(void)
 
 static int page_length(const char *page)
 {
-    const char *end = strchr(page, PAGE_BREAK);
-
-    return end != NULL ? (int)(end - page) : (int)strlen(page);
+    return (int)(textbox_page_end(page) - page);
 }
 
 static void show_page(const char *page)
@@ -333,9 +334,11 @@ static void box_tick(void)
     if (--d.page_ticks > 0 && !input_pressed(INPUT_CONFIRM)) {
         return;
     }
-    next = strchr(d.page, PAGE_BREAK);
-    if (next != NULL) {
+    next = textbox_page_end(d.page);
+    if (*next == PAGE_BREAK) {
         show_page(next + 1);
+    } else if (*next != 0) {
+        show_page(next);
     } else {
         close_box();
     }
@@ -374,6 +377,7 @@ static void start_line(int index)
     }
     if (d.line_mode & LINE_TEXT) {
         d.speaker = t->speaker;
+        d.colour = t->colour;
         show_page(t->text);
     }
 }
@@ -462,10 +466,18 @@ void dialog_update(void)
     }
 }
 
-const char *dialog_subtitle(const char **speaker)
+void dialog_set_subtitles(int on)
+{
+    s_option = on ? LINE_BOTH : LINE_OPTION_DEFAULT;
+}
+
+const char *dialog_subtitle(const char **speaker, const char **colour)
 {
     if (speaker != NULL) {
         *speaker = d.speaker;
+    }
+    if (colour != NULL) {
+        *colour = d.colour;
     }
     return d.page;
 }

@@ -9,6 +9,7 @@
 
 #include "datafiles.h"
 #include "text.h"
+#include "textbox.h"
 #include "util.h"
 
 #define TEXT_HEADER_SIZE 0x20
@@ -261,7 +262,7 @@ const char *text_get(const struct text_file *tf, const char *key)
 int text_check_all(void)
 {
     struct datafiles list;
-    int i, bad = 0, texts = 0, conversations = 0, sequences = 0, loose = 0, total;
+    int i, k, bad = 0, texts = 0, conversations = 0, sequences = 0, loose = 0, total, over = 0, colours = 0;
 
     memset(&list, 0, sizeof(list));
     datafiles_find(&list, "levels", ".eng", 3);
@@ -273,6 +274,10 @@ int text_check_all(void)
             conversations += tf.conversation_count;
             sequences += tf.sequence_count;
             loose += unlinked(&tf);
+            for (k = 0; k < tf.count; k++) {
+                over += textbox_overflows(tf.records[k].text);
+                colours += !textbox_colour_known(tf.records[k].colour);
+            }
             text_free(&tf);
         } else {
             printf("%s damaged\n", list.name[i]);
@@ -281,6 +286,7 @@ int text_check_all(void)
     }
     printf("%d text files, %d conversations, %d sequences, %d texts, %d damaged, %d names linking"
            " to nothing\n", list.count, conversations, sequences, texts, bad, loose);
+    printf("text box: %d pages go on to a second box, %d texts with a colour it has not\n", over, colours);
     total = list.count;
     datafiles_free(&list);
     return total > 0 && bad == 0 ? 0 : 1;

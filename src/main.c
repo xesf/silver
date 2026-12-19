@@ -13,6 +13,7 @@
 #include "platform.h"
 #include "screen.h"
 #include "silver.h"
+#include "dialog.h"
 #include "game.h"
 #include "movieview.h"
 #include "script.h"
@@ -38,6 +39,7 @@ static void usage(void)
     printf("silver %s - a reimplementation of Silver (1999)\n\n"
            "  --data=<folder>    the game's files (default: data/, or the Steam install)\n"
            "  --new-game         start a new game, not at the main menu\n"
+           "  --subtitles        show the conversations' text with their speech\n"
            "  --viewer           the scene viewer instead of the game\n"
            "  --scene=<name>     the scene viewer at a scene, e.g. haven/PATH\n"
            "  --aspect=<shape>   16:10 (default), 16:9 or 4:3\n"
@@ -99,6 +101,8 @@ int main(int argc, char **argv)
             frame = atoi(v);
         } else if ((v = option(argv[i], "--ticks")) != NULL) {
             ticks = atoi(v);
+        } else if (strcmp(argv[i], "--subtitles") == 0) {
+            dialog_set_subtitles(1);
         } else if (strcmp(argv[i], "--new-game") == 0) {
             new_game = 1;
         } else if ((v = option(argv[i], "--script")) != NULL) {

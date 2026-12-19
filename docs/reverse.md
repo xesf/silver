@@ -532,6 +532,15 @@ Data: `g_dialog_sequence` `0x00592A78`, `g_dialog_paused` `0x00592A5C`,
 1, IC_DIALOG 4, IC_PIE_MENU 5), `g_timer_mark` `0x00592A8C`,
 `g_timer_now` `0x00691658` (variables 54 and 91).
 
+The text box (`src/textbox.h`):
+`dialog_box_plain` (`0x0042AB74`) sets up the box at `0x00592918`,
+`dialog_box_place` (`0x0042BEB4`) puts it by the speaker,
+`dialog_box_fill` (`0x004031A5`) tints the picture under it through the
+line's colour table, found by name by `dialog_colour_find`
+(`0x0042A974`) among the tables `dialog_colour_tables_build`
+(`0x0042CC84`) makes with `dialog_colour_table` (`0x0042B420`).
+`fonts_set` (`0x00455BB0`) puts FONT (bank 22) in `0x005D7740`.
+
 An animation without loop flag (`.ANM` +0x08 = 0; 362 of 1595 loop)
 ends at its last frame: the player clears its animation
 (`0x00472FA8`, player +0x18 = model +0x40). Function 92 remembers the
