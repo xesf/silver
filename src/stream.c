@@ -182,7 +182,7 @@ static struct stream *open_stream(const char *path)
     if (st == NULL) {
         return NULL;
     }
-    file = slv_load_file(path, &size);
+    file = slv_load_sound(path, &size);
     if (file == NULL || !wave_stream_open(&st->wave, file, size)) {
         return NULL;
     }
@@ -661,13 +661,10 @@ int stream_check(void)
         snprintf(path, sizeof(path), MUSIC_PATH, s_music[i].name);
         file = slv_load_file(path, &size);
         if (file == NULL) {
-            snprintf(path, sizeof(path), "sound/%s.ogg", s_music[i].name);
-            file = slv_load_file(path, &size);
-            if (file != NULL) {
-                free(file);
-                ogg++;
-                continue;
-            }
+            file = slv_load_sound(path, &size);
+            ogg += file != NULL;
+        }
+        if (file == NULL) {
             printf("%s: missing\n", s_music[i].name);
             missing++;
             continue;
@@ -679,7 +676,7 @@ int stream_check(void)
         }
         wave_stream_close(&ws);
     }
-    printf("%d music tracks, %d missing, %d damaged, %d in Ogg Vorbis (not decoded yet)\n", MUSIC_COUNT, missing,
+    printf("%d music tracks, %d missing, %d damaged, %d of them in Ogg Vorbis\n", MUSIC_COUNT, missing,
            bad, ogg);
     return missing == 0 && bad == 0;
 }

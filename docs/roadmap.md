@@ -94,8 +94,10 @@ like the Miles samples) and the sound effects (`src/sfx.c`: the events
 of `sfxdefs.SCT`, engine functions 89, 117, 127, 159, 162, 189, 251,
 281 to 284, 293), the music and speech streams (`src/stream.c`: the
 music table, fades, two part tracks, speech that turns the music down;
-functions 61, 76, 88, 90, 195, 200, 270, 276, 292). Not yet: Ogg Vorbis
-(the Steam release is silent), the sound in videos.
+functions 61, 76, 88, 90, 195, 200, 270, 276, 292), Ogg Vorbis
+(`src/vorbis.c`: the Steam release's sounds, music and English speech).
+Not yet: the Steam release's other languages (`languages/<name>/`), its
+`.smg` videos, the sound in videos.
 
 ## 6. Controls
 

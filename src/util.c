@@ -53,6 +53,20 @@ void *slv_alloc(size_t size)
     return p;
 }
 
+u8 *slv_load_sound(const char *name, size_t *size)
+{
+    char ogg[1024];
+    u8 *file = slv_load_file(name, size);
+    size_t n = strlen(name);
+
+    if (file != NULL || n < 4 || n >= sizeof(ogg) || name[n - 4] != '.') {
+        return file;
+    }
+    memcpy(ogg, name, n - 3);
+    memcpy(ogg + n - 3, "ogg", 4);
+    return slv_load_file(ogg, size);
+}
+
 u8 *slv_load_file(const char *name, size_t *size_out)
 {
     char path[1024];

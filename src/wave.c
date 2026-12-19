@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "util.h"
+#include "vorbis.h"
 #include "wave.h"
 
 #define RIFF_HEADER 12
@@ -200,12 +201,39 @@ static u32 decode_block(const struct layout *l, u32 b, s16 *out)
     return adpcm_block(l->body + offset, size, l->channels, l->per_block, out);
 }
 
+#define OGG_MAGIC "OggS"
+
+/* Ogg Vorbis (the Steam release's): decoded whole. */
+static int is_ogg(const u8 *data, size_t size)
+{
+    return size >= 4 && memcmp(data, OGG_MAGIC, 4) == 0;
+}
+
+static int decode_ogg(const u8 *data, size_t size, s16 **samples, int *channels, int *rate, u32 *frames)
+{
+    int n;
+
+    if (!vorbis_decode(data, size, samples, channels, rate, &n)) {
+        return 0;
+    }
+    if (*channels > 2 || n <= 0) {
+        free(*samples);
+        *samples = NULL;
+        return 0;
+    }
+    *frames = (u32)n;
+    return 1;
+}
+
 int wave_decode(const u8 *data, size_t size, struct wave *wave)
 {
     struct layout l;
     u32 blocks, b, at = 0;
 
     memset(wave, 0, sizeof(*wave));
+    if (is_ogg(data, size)) {
+        return decode_ogg(data, size, &wave->samples, &wave->channels, &wave->rate, &wave->frames);
+    }
     if (!parse(data, size, &l)) {
         return 0;
     }
@@ -234,6 +262,12 @@ int wave_stream_open(struct wave_stream *ws, u8 *file, size_t size)
     int i;
 
     memset(ws, 0, sizeof(*ws));
+    if (file != NULL && is_ogg(file, size)) {
+        int ok = decode_ogg(file, size, &ws->decoded, &ws->channels, &ws->rate, &ws->frames);
+
+        free(file);
+        return ok;
+    }
     if (file == NULL || !parse(file, size, &l)) {
         free(file);
         return 0;
@@ -262,14 +296,19 @@ void wave_stream_close(struct wave_stream *ws)
         free(ws->cache[i]);
     }
     free(ws->file);
+    free(ws->decoded);
     memset(ws, 0, sizeof(*ws));
 }
 
 const s16 *wave_stream_frame(struct wave_stream *ws, u32 frame)
 {
-    u32 b = frame / ws->per_block;
+    u32 b;
     int i;
 
+    if (ws->decoded != NULL) {
+        return ws->decoded + (size_t)frame * (u32)ws->channels;
+    }
+    b = frame / ws->per_block;
     for (i = 0; i < WAVE_STREAM_CACHE; i++) {
         if (ws->cached[i] == b) {
             break;

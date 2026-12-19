@@ -14,8 +14,8 @@ release.
 > Status: early. The main menu runs (its video, its pages, the quit
 > question) with a mouse, a keyboard or a gamepad. START runs the game's
 > own start scripts and opens the first scene, which runs its script and
-> plays its animations, sound effects and music (the CD release's; the Steam
-> release's are Ogg Vorbis, not decoded yet). Its characters stand in the
+> plays its animations, sound effects and music (the CD release's WAV, or
+> the Steam release's Ogg Vorbis). Its characters stand in the
 > scene, through its camera and behind what is in front of them, play
 > the animations the script gives them, walk where it sends them and
 > talk: the opening cutscene plays with its speech to its end, and the

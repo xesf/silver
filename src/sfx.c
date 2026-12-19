@@ -33,7 +33,7 @@
 #define SFX_DEFS "sound/sfxdefs.SCT"        /* 0x0057491C: \silver\sound\sfxdefs.sct */
 #define SFX_SAMPLE_PATH "sound/%s.wav"      /* 0x00574A54: \SILVER\SOUND\%s.wav */
 #define SFX_BLANK "sound/BLANK.wav"         /* 0x00574AC8: in place of a missing one */
-#define SFX_SAMPLE_PATH_OGG "sound/%s.ogg"  /* the Steam release's: Ogg Vorbis, not decoded yet */
+#define SFX_SAMPLE_PATH_OGG "sound/%s.ogg"  /* the Steam release's: Ogg Vorbis */
 
 #define SFX_RACES 85                        /* MAX_SOUND_INDEX (0x00412D21) */
 #define SFX_GENERAL 0                       /* the list loaded with sfxdefs */
@@ -251,11 +251,7 @@ static int sample_get(const char *name)
     memset(sm, 0, sizeof(*sm));
     snprintf(sm->name, sizeof(sm->name), "%s", name);
     snprintf(path, sizeof(path), SFX_SAMPLE_PATH, name);
-    file = slv_load_file(path, &size);
-    if (file == NULL && sample_is_ogg(name)) {
-        sm->refs = 1;       /* silent */
-        return i + 1;
-    }
+    file = slv_load_sound(path, &size);
     if (file == NULL) {
         slv_log("load_sound_effect: %s not found\n", path);
         file = slv_load_file(SFX_BLANK, &size);
@@ -1058,6 +1054,7 @@ static void check_dir_entry(const char *entry, int is_dir, void *user)
         check_file(path, k);
     } else if (n > 4 && strcasecmp(entry + n - 4, ".ogg") == 0) {
         k->ogg++;
+        check_file(path, k);
     }
 }
 
@@ -1087,7 +1084,7 @@ int sfx_check(void)
     }
     sfx_shutdown();
     failed = k.bad > 0 || missing > 0;
-    printf("%d sounds, %d damaged, %d empty, %d in Ogg Vorbis (not decoded yet); %d sound events,"
+    printf("%d sounds, %d damaged, %d empty, %d of them in Ogg Vorbis; %d sound events,"
            " %d samples missing\n", k.files, k.bad, k.frames_zero, k.ogg, events, missing);
     return failed;
 }

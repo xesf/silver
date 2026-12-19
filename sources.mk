@@ -37,6 +37,7 @@ ENGINE_SRC := \
 	src/modelview.c \
 	src/mixer.c \
 	src/wave.c \
+	src/vorbis.c \
 	src/scenemap.c \
 	src/script.c \
 	src/scriptview.c \

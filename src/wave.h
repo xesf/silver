@@ -27,8 +27,9 @@ struct wave {
     int rate;           /* Hz */
 };
 
-/* Decodes a whole file. 0 (and nothing to free) when it is not a WAVE
- * file in one of the codings above, or is cut short. */
+/* Decodes a whole file: a WAVE file in one of the codings above, or Ogg
+ * Vorbis (vorbis.h, 1 or 2 channels). 0 (and nothing to free) when it
+ * is neither, or is cut short. */
 int wave_decode(const u8 *data, size_t size, struct wave *wave);
 
 void wave_free(struct wave *wave);
@@ -43,13 +44,15 @@ struct wave_stream {
     int format, channels, rate;
     u32 block, per_block;   /* bytes and frames a block */
     u32 frames;
+    s16 *decoded;           /* an Ogg Vorbis file: all of it, else NULL */
     s16 *cache[WAVE_STREAM_CACHE];
     u32 cached[WAVE_STREAM_CACHE];  /* the block each holds, -1 none */
     int next_slot;
 };
 
 /* Takes the whole file (freed on close, or now when it is not a WAVE
- * file in a coding above). */
+ * file in a coding above). An Ogg Vorbis file (vorbis.h) is decoded
+ * whole at once, and its file freed. */
 int wave_stream_open(struct wave_stream *ws, u8 *file, size_t size);
 void wave_stream_close(struct wave_stream *ws);
 
