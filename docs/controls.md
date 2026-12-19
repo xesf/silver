@@ -1,0 +1,72 @@
+# Controls
+
+The original is played with the mouse: click to walk, double click to run,
+click on a hero to select, drag a box around several, and fight with
+mouse gestures while Ctrl is held (from the Steam release's
+`readme.txt`):
+
+| Original (mouse) | Move |
+|---|---|
+| Ctrl + click | quick slash or jab |
+| Ctrl + drag left / right | left / right swipe |
+| Ctrl + drag forward | lunge |
+| Ctrl + drag backward | backslash |
+| Ctrl + hold left button | the equipped special move |
+| Ctrl + tap right button | dodge |
+| Ctrl + hold right button | shield |
+| Ctrl + click on a target | ranged weapon, spell |
+| Shift (instead of Ctrl) | the same, with a larger target area (small, fast enemies) |
+| 1, 2, 3; `"`; Tab | select a hero; select all; next primary hero |
+
+Here every device feeds the same actions (`src/input.h`). The engine
+never sees a key or a button, and no mouse pointer is emulated on a
+gamepad.
+
+## Gamepad (planned)
+
+Direct control instead of click to move:
+
+| Action | Gamepad |
+|---|---|
+| Walk the primary hero; push fully to run | left stick |
+| Use, talk, pick up, go through (the focused thing) | A |
+| Next / previous thing in reach | R1 / L1 (when not fighting) |
+| Inventory, equipment | Y |
+| Spells and items rings (the pie menus) | hold L2, aim with the right stick |
+| Combat stance (the original's Ctrl) | hold R2 |
+| Swipes, lunge, backslash (in stance) | flick the right stick left / right / up / down |
+| Quick slash (in stance) | X |
+| Special move (in stance) | hold X |
+| Dodge / shield (in stance) | B / hold R1 |
+| Ranged weapon, spell (in stance) | aims at the nearest enemy in front; R1 / L1 change target |
+| Next hero; all heroes | d-pad left / right; d-pad up |
+| Wide / 4:3 view | Select |
+| Menu | Start |
+
+A gesture's direction is relative to the hero's facing, as the original's
+"forward" and "backward" are. In stance, the hero faces the targeted
+enemy, which stands in for the original's mouse aim and for Shift's
+larger target area.
+
+The focus rules (what is "in reach", what A uses) follow
+`../sanitarium/src/focus.c`: facing decides, reach by the thing's box,
+and doors and exits count as things.
+
+## Touch (planned)
+
+Touch keeps the original's way of playing, since its combat already is
+gestures:
+
+| Action | Touch |
+|---|---|
+| Walk / run | tap / double tap |
+| Use, talk, pick up | tap on the thing |
+| Select heroes | tap a portrait; drag a box |
+| Combat | hold two fingers (stance), swipe with one: the original's gestures |
+| Inventory, rings | the on screen buttons |
+
+## Keyboard and mouse
+
+The original's controls stay as they are, with the keys in its readme.
+Also: F2 for the wide / 4:3 view, F11 for full screen, F12 for a
+screenshot.

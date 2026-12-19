@@ -1,0 +1,54 @@
+/*
+ * movement.h - characters walking across their scene, as the scripts
+ * order (silver.exe's dialog.c engine functions and the movement part,
+ * object +0x7C).
+ *
+ * Engine function 24 (0x0042E5BC) walks a character to a point:
+ * 0x0047B768 looks for the target's zone (0x004DDC38) and starts a
+ * findpath (0x00483458, 0x0047B454 initialise_new_findpath), and sets the
+ * walking flag (part +0xD8's +0x1C). Engine function 37 (0x0042FFCC)
+ * answers 1 when the flag is clear and the findpath is not in state 4:
+ * the character has arrived. Engine function 54 (0x0042EDCC) turns a
+ * character to face a point (0x004CCF34, the angle between the two
+ * directions, 0x004DBA2C).
+ *
+ * A walk moves as far as the walk animation's root bone goes forward:
+ * chars/anims/WALK.ANM takes 221 units in its 30 frames, one frame a
+ * clock unit (charanim.h), so 3.8 units a tick.
+ *
+ * Ours: the path (findpath.h); the walk is WALK.ANM for every character,
+ * at its average speed; a turn is at once, where the original plays its
+ * turning animations (gen_anim.sct: Stan90a, Stan180a ...); at the end
+ * the character takes back the animation it had.
+ */
+
+#ifndef SLV_MOVEMENT_H
+#define SLV_MOVEMENT_H
+
+#include "scenemap.h"
+
+/* The scene's map, NULL when there is none. */
+void movement_set_scene_map(const struct scenemap *map);
+
+/* An object (its pool index) walks to a point: 0 when there is no way. */
+int movement_walk_to(int object, const float target[3]);
+
+/* Whether an object is walking. */
+int movement_walking(int object);
+
+/* An object turns to face a point. */
+void movement_face(int object, const float point[3]);
+
+/* One logic tick: every walking object moves on. */
+void movement_tick(void);
+
+/* Whether an object's walk holds its root bone over its place. */
+int movement_holds_root(int object);
+
+/* The object at a pool index was freed. */
+void movement_forget(int object);
+
+/* Gives the scripts engine functions 24, 37 and 54. */
+void movement_init_natives(void);
+
+#endif

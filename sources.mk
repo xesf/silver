@@ -1,0 +1,48 @@
+# sources.mk - the engine sources every platform builds, relative to the
+# repository root. Each platform target adds its own backend from
+# src/platforms/.
+
+ENGINE_SRC := \
+	src/main.c \
+	src/util.c \
+	src/clock.c \
+	src/rnc.c \
+	src/background.c \
+	src/sprite.c \
+	src/spriteview.c \
+	src/smacker.c \
+	src/movieview.c \
+	src/datafiles.c \
+	src/text.c \
+	src/font.c \
+	src/menu.c \
+	src/object.c \
+	src/sceneanim.c \
+	src/sfx.c \
+	src/stream.c \
+	src/model.c \
+	src/anim.c \
+	src/camera.c \
+	src/render3d.c \
+	src/actors.c \
+	src/charanim.c \
+	src/control.c \
+	src/dialog.c \
+	src/findpath.c \
+	src/movement.c \
+	src/scenedepth.c \
+	src/modelview.c \
+	src/mixer.c \
+	src/wave.c \
+	src/scenemap.c \
+	src/script.c \
+	src/scriptview.c \
+	src/banks.c \
+	src/level.c \
+	src/game.c \
+	src/screen.c \
+	src/input.c \
+	src/viewer.c
+
+# Shared by the POSIX hosts (macOS, Linux and the Steam Deck, Android).
+POSIX_SRC := src/platforms/posix.c

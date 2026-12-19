@@ -1,0 +1,547 @@
+# Reverse engineering silver.exe
+
+What we know about the program, and how to read it. Addresses are those
+of `decomp/silver_unpacked.exe` (never committed), which IDA opens as
+`decomp/silver_unpacked.exe.i64`.
+
+## Tools
+
+- **IDA Free 9.5**, driven through the `ida-mcp` server. Its local tools
+  (`disasm`, `xrefs_to`, `callees`, `callgraph`, `rename`, `find_regex`)
+  have no limit; `decompile` uses the cloud decompiler, which is rate
+  limited, so keep it for long or hard routines and read the assembly
+  first.
+- IDA Free has no batch mode (no `idat`, and `ida -S<script>` is
+  refused: "Unknown switch '-S'"), so a whole-program listing cannot be
+  scripted. To make one, in the IDA window: **File > Produce file >
+  Create ASM file**, saved as `decomp/ida/silver.asm`.
+- Names given in IDA during the work are listed below, so they can be
+  given again in a new database.
+
+## The program
+
+- Compiled with **Watcom C** (the `clib_` runtime, `__CHP`): arguments
+  go in `eax`, `edx`, `ebx`, `ecx`, then on the stack; functions save
+  the registers they use. A few hand-written assembly routines (the
+  sprite blitter at `0x004019B0`) pass everything in registers.
+- **Windows calls** all go through one thunk, `winapi_thunk`
+  (`[0x006A6228]`), so the API called is told from its arguments. The
+  engine starts at `WinMain` (`0x00419E10`).
+- **Source files.** Asserts pass `__FILE__`, so 558 functions name the
+  file they come from. `tools/module_map.py` turns those into address
+  ranges (`decomp/ida/modules.txt`): about 1300 of 3414 functions are
+  placed in a file.
+
+## The skeleton
+
+| Address | Name | What it does |
+|---|---|---|
+| `0x00419E10` | `WinMain` | Keeps `hInstance` (`0x0059145C`) and the command line, then loops: `msg_pump`, then `game_state_step`, until the pump says to stop. |
+| `0x0041A51C` | `window_create` | The single instance check ("Silver is running, don't mess."), `RegisterClassExA` (class "Silver", icons "SilverIcon" and "SSilverIcon", `_WindowProc@16`), `CreateWindowExA` (`WS_EX_TOPMOST`, `WS_POPUP`). The window is in `0x00591460`. |
+| `0x0041C798` | `msg_pump` | `PeekMessage` and dispatch; returns 1 while the game runs. |
+| `0x0041CC98` | `_WindowProc@16` | `WM_ACTIVATEAPP` (0x1C): on losing focus it saves the mouse position and releases the surfaces (`0x00529A18`); on regaining it restores them, and redraws by game state. Also `WM_DESTROY` (2), `WM_ERASEBKGND` (0x14, handled), `WM_SETCURSOR` (0x20, hides the system cursor), `WM_POWERBROADCAST` (0x218, refuses to suspend). |
+| `0x0041A16C` | `game_state_step` | One step of the game, switched on `g_game_state` (`0x0055D030`). |
+
+### Game states
+
+`g_game_state` (`0x0055D030`), as `game_state_step` handles them. A
+handler that returns a value sets the next state. Names are ours.
+
+| State | Handler | What it is |
+|---|---|---|
+| 1 | `state_in_game` `0x00444D3C` | A frame of the game. |
+| 2 | `state_main_menu` `0x004132D0` | The main menu. The first call opens `silver\intro\silver2.smk` (Smacker), the menu's palette, and the sprite banks `SLIDER`, `FONT`, `SMALFONT`, `MOUSE`, and puts the mouse at (320, 240); later calls run `main_menu_tick` (`0x0041360C`). Returns the next state. |
+| 3 | | A fatal error with the message "SILVER". |
+| 4 | `avi_play_file` | An AVI from the name at `0x00591210`, then state 2. |
+| 5 | `0x00445F68` | Leaves the game, then state 2. |
+| 6, 8 | `0x0053447C` | Near `gameover.c`: game over? Not checked. |
+| 7, 15 | `game_new_init`, `game_level_enter` | Starts a game (loads `levels.sct`, ...), then state 1. |
+| 9 | `0x00444520` | Returns the next state. |
+| 10 | `0x00451200` | In `pie.c`: the pie menu (spells and items)? |
+| 11 | `0x00535814` | Near `gameover.c` / `teleport.c`. |
+| 12 | `avi_play_file` | An AVI, then state 1. |
+| 13 | `0x004458EC` | |
+| 14 | `0x00540CD4` | Near `ai_apoc.c` / `treasure.c`. |
+| 16 | `avi_play_default` | The default AVI, then state 2. |
+
+The window procedure's redraw (on regaining focus) has its own switch on
+the same states.
+
+## Sprites
+
+| Address | Name | |
+|---|---|---|
+| `0x0044AAAC` | `sprbank_load_by_name` | Loads `SILVER\SPRITES\<name>.SPR` into the bank table `0x005D6FA8` (a pointer per bank id), its name in `0x005D6FA0` (10 bytes a bank). |
+| `0x0044A590` | | Links a bank's animations. |
+| `0x0043C1EC` | | Draws a sprite command (a structure: bank, frame, x, y, flags). |
+| `0x004019B0` | | The type 0 blitter: `0x00401A10` clips, `0x004019C0` copies. |
+| `0x00413A98` | `cursor_draw` | Draws the cursor: bank 31 (MOUSE), frame 0, at the mouse. |
+
+The format is in docs/formats.md and `src/sprite.h`.
+
+## Other names given
+
+| Address | Name |
+|---|---|
+| `0x0041C8F8` | `fatal_error` (a message box, then exit) |
+| `0x00446630` | `levels_sct_load` (`\silver\levels\levels.sct`) |
+| `0x00446668` | `sprites_sct_load` (`\silver\sprites\sprites.sct`) |
+| `0x00414E14` | `avi_play_file` |
+| `0x00414EF0` | `avi_play_default` |
+| `0x00445D50` | `game_new_init` |
+| `0x00444C90` | `game_level_enter` |
+
+## The main menu
+
+`state_main_menu` (`0x004132D0`), on its first call, opens
+`silver2.smk`, loads `menu.raw` (`menu_parchment_load`), `fixed.pal`
+(`fixed_pal_load`), the banks `SLIDER`, `FONT`, `SMALFONT`, `MOUSE`, and
+opens the page `g_menu_main` (`0x0056ADC0`). The palette is the video's
+with colour 0 black and colours 1 to 31 from `fixed.pal` (the first
+0x60 bytes are copied over). It fades in over 64 ticks
+(`palette_fade_start`, `palette_fade_step`, 16.16 steps).
+
+`main_menu_tick` (`0x0041360C`) plays a video frame a tick, runs the
+menu (`menu_run`), draws the cursor, and plays an ambient sound every
+100 ticks. `menu_run` returns 2 (quit: fade, state 3), 4 (START: fade,
+state 15) or 5 (a loaded game: state 7). After 2000 ticks with no
+input, it plays `INTRO.AVI` if there is one (state 4).
+
+| Address | Name | What it does |
+|---|---|---|
+| `0x0053183C` | `menu_open` | Sets the font (FONT, its line height) and the page. |
+| `0x00533C9C` | `menu_run` | Lays out and draws the page, then does the action (`g_menu_action`, `0x00692FE8`): 1 quit, 2 back (pop the page, call its close callback), 3, 4 (sets `g_menu_start` `0x00692FA4`), 5 .. 11 open the item's page (open callback item[3], close callback item[4]). The page stack is at `0x006927F0`, its depth `0x00692FF4`. |
+| `0x00531E14` | `menu_layout` | The page's first y: 240 minus half the height of its text lines (line = font + 8; types 8 and 9 not counted), at least 32. Then each item by type. |
+| `0x005322A8` | `menu_button` | A text item. Under the pointer (`point_in_rect` `0x0053274C`, half open) when no question is open; a click or the item's hotkey (`0x00533C30`) sets the action and the current item; type 10 sets its variable to 1 instead. Drawn with `style[0]`, or `style[1]` under the pointer. |
+| `0x0053391C` | `menu_question` | Type 14: "question (yes/no)" on one line, centred; writes 1 or 0 to its variable. Escape is no. QUIT's variable is `g_menu_quit_answer` (`0x00692FA0`): 1 becomes action 1, 0 action 2. |
+| `0x005321BC` | `menu_line` | Type 16: a literal string in SMALFONT, 6 pixels a character, centred, shade -7. It upper-cases the text first (the call is into the encrypted runtime; SMALFONT has capitals only). |
+| `0x0053437C` | `menu_hover_sound` | Plays sound 1 when the pointer reaches a new item. |
+| `0x0053111C` | `menu_parchment_enter` | The LOAD and OPTIONS pages' open callback (`0x00530E50`): saves the palette, takes `menu.raw`'s (`g_parchment_palette` `0x006924F0`), and draws `menu.raw` (`menu_parchment_draw`, `blit_640x480`). `0x00530E80` goes back. |
+| `0x00531478` | `menu_blend_table` | A 256 entry table (`0x00692B98`): for each colour, the nearest to `colour * 2.3 + colour[120] * 0.4`. Not used yet. |
+
+Items are 24 bytes: the text record, a parameter, the action, the open
+and close callbacks, the type (low 16 bits) and flags (high 16 bits; 4
+centred). A text record is the key, the text (filled at run time) and
+two style indexes. A style is 8 shades; the main page's
+(`0x00569EFC`) starts -3, 0, the parchment pages' (`0x00569F1C`) 144,
+160.
+
+| Type | What |
+|---|---|
+| 1, 4, 7, 8, 10 | A button (`menu_button`). 8 is BACK; 10 sets a variable. |
+| 2 | A button and a choice, its value at x = 466 (`0x005324A0`). |
+| 3 | A button and a slider at x = 466 (`0x0053286C`). |
+| 5, 6, 11 | The LOAD page's save slots (`0x00532E70`, `0x0053352C`, `0x00534CC4`). |
+| 9 | A heading at y = 80. |
+| 12 | Sets y. |
+| 13 | Sets the style. |
+| 14 | A question (`menu_question`). |
+| 15 | `0x00534728`, 21 lines high. |
+| 16 | A literal line (`menu_line`). |
+
+The pages, from `g_menu_main`: MAIN (START, LOAD, OPTIONS, QUIT, the
+copyright line), LOAD `0x0056A6B0`, OPTIONS `0x0056AC28` (PREFS
+`0x0056A878`, SOUND `0x0056A7B8`), QUIT `0x0056AD78`. `src/menu.c`
+transcribes them.
+
+## Scripts
+
+`interp.c` in the original. `src/script.c` follows it routine for
+routine; docs/formats.md has the bytecode.
+
+| Address | Name | What it does |
+|---|---|---|
+| `0x004F8CC8` | `script_load` | Reads the file, checks the sum ("Script File Checksum Error"), then relocates. |
+| `0x004F8AC8` | `script_relocate` | Makes the entry table, data and relocations into addresses. |
+| `0x004F8C44` | `script_run` | Runs entry n ("Trying To Call Script #%d"). |
+| `0x004F7800` | `script_run_block` | The statement loop; calls itself for blocks. Its state is global: `g_script_returning` (`0x00691A14`), `g_script_depth` (`0x0056825C`), the switch stack (`0x00691A2C`, top `0x00568258`, 128 words), `g_script_breaking` (`0x00568254`). A while gives up after 10000 turns. |
+| `0x004F82E8` | `script_evaluate` | An expression: two values and a pending operator, paired left to right. |
+| `0x004F87E8` | `script_operate` | The operators. |
+| `0x004F8010` | `script_assign` | The assignment operators. |
+| `0x004F902C` | `script_modify` | The label modifiers. |
+| `0x004F9000` | `script_to_float` | The result as a float (keyword 14). |
+| `0x004F80E8` | `script_object_base` | The object a field label reads: kinds 0 and 7 the running object (`g_script_object`, `0x00691A28`), 12 its +0x64, 1 and 11 the pointer at +0x64, 3 +0x6C, 4 +0x70, 5 +0x7C, 6 +0x80, 10 +0xD8, 8 `0x00691660`, 9 the scene's entry (`g_scene_entry`, `0x00691668`), 2 `0x00691860`. |
+| `0x00403AB0` | `script_call_native` | Calls engine function n from the table at `0x00568264` (308 functions) with up to four arguments in `eax`, `edx`, `ebx`, `ecx`. |
+
+The engine variables the scripts see are a table of 102 addresses
+(`g_script_variables`, `0x00562954`). Known: 0 the level (`0x005C9B14`),
+1 the scene (`0x005C9B10`), 4 and 5 the mouse (`0x0055CFEC`,
+`0x0055CFF0`), 26 the level table (`0x0069166C`), 85 the menu page.
+
+## A new game
+
+`game_new_init` (`0x00445D50`) resets the memory pools and many
+systems, runs `sprites.sct` (`sprites_sct_load`: engine function 185,
+`native_load_banks` `0x0044A518`, loads each bank of the list through
+`sprbank_load_by_name`; `sprbank_find` `0x0044A4B0` compares all 50
+name slots, free ones included) and `levels.sct`, then
+`game_start_place` (`0x004466F4`) finds level "VERDANTE", scene
+"DOCKSIDE" in the level table, comparing without case (the table has
+"Dockside"), into variables 0 and 1. `game_level_enter` (`0x00444C90`)
+loads the scene: `scene_background_load` (`0x004B7CC8`) opens the
+scene's folder and its name, or `repN` when the scene entry's +4 is N,
+and `.PAK`.
+
+## Scenes and their scripts
+
+`scene_enter` (`0x004BBBD8`, from `game_level_enter`) keeps the last
+level and scene (`0x00595698`, `0x005956A0`), sets the scene entry's
++0x30 bit 0, stops on bit 2 ("Can't Run Scene"), and loads the scene's
+script `SILVER\LEVELS\<level>\<scene>\<scene>.SCT` through
+`script_load_scene` (`0x004F81D8`) into `g_scene_script`
+(`0x00565D00`). It then loads the background, the text (`.ENG`) and
+the rest, and last runs the script's **entry 0** and gives the script
+an object (`0x004BC4F8`, pool `0x005D3C7C`, magic `0x05464563`).
+`scene_leave` (`0x004BB4AC`) runs **entry 2** unless a save is being
+loaded (`0x00692490`). `object_run_script` (`0x004BC8B4`) runs
+**entry 1** of the script at an object's +0x64 each tick;
+`object_free_script` (`0x004BC8EC`) frees it.
+
+Scene animations: engine function 160, `native_scene_anim`
+(`0x00512240`), builds "`<level>\<scene>\<name>.smk`" and
+`scene_anim_open` (`0x0051233C`) opens it with SmackOpen (flags 0x200
+when preloaded, else 0xFE000) at `g_place_x`, `g_place_y`
+(`0x0069235C`, `0x00692358`, script variables 22 and 23), drawing with
+SmackToBuffer into the background. The control block (4th argument):
+word 0 at 0 holds the video, `scene_anim_destroy` (`0x005125C8`) sets it
+to -1; word 1 is the frame shown (Smacker +0x374). Without flag 1 the
+video stops at its last frame and ends after two more ticks
+(`scene_anim_tick` `0x00512670`, +0x1C). `src/sceneanim.c`.
+
+Field kinds (`script_object_base` `0x004F80E8`): 0 and 7 the running
+object (`0x00691A28`, variable 37), 12 its +0x64, 1 and 11 the pointer
+at its +0x64, 3 +0x6C, 4 +0x70, 5 +0x7C, 6 +0x80, 10 +0xD8; 2
+`0x00691860`, 8 the pointer at `0x00691660`, 9 the scene entry.
+
+`./silver --scene-scripts` enters every scene in `levels.sct` and runs
+its entry 0: 266 of the 397 scenes are in the data (131 were cut), 2
+have no script, and 96 starts stop when they write to a character that
+engine function 147 (`0x00432754`) should have made. The list of
+functions still missing, by calls, is in `build/scene-scripts.txt`.
+`./silver --script=<name>` prints a script as C-like code.
+
+## Characters
+
+A new game loads and runs, besides `sprites` and `levels`,
+`game_load_extra_scripts` (`0x0044631C`: `chars/extra`,
+`sprites/alphamap`) and `game_load_char_scripts` (`0x00446424`:
+`damage`, `door_key`, `charstat`, `fxscrdef`, `chartemp`; run in the
+order damage, chartemp, fxscrdef, charstat, door_key). They stay
+loaded: variables point into their data.
+
+Engine function 147, `native_new_character` (`0x00432754`), takes
+(&position, name, angle, word). It fills `g_place` (`0x00691860`, field
+kind 2): the word at +0, x, y, z at +0x10 (the original shifts them by
+16 and back), the angle at +0x1C (360 added when negative). It then
+calls `object_new_by_name` (`0x004BC294`), which upper-cases the name
+and goes by its first letter: H, F, N and B make a character
+(`object_new_character` `0x004C4774`), E an effect (`0x004BC3C0`, FIRE
+and CHIM), I an item (`0x004F3954`). Errors -1 to -3 are fatal:
+"Invalid Character Name", "Exceeded List Nodes", "Exceeded Char Slots".
+
+`object_new_character`: at most 15 in the hero, enemy, NPC and
+inanimate lists (`0x00445A8C`: HERO_L 8, ENEMY_L 8, NPC_L 16, ITEM_L 32,
+INANIMATE_L 8, nodes of 0x68 bytes, the object at +0x64); an OBJECT of
+0x27C bytes (pool `g_object_pool`, 512), magic `0x05464563`, flags
++0x20 = 2 | H 0x1004, F 8, N 0x20000, B 0x80000, and by a last '.'
+0x220000, '!' 0x400000 (0x420000 on a hero), '*' 0x2020000, which is
+taken off. The name goes to +0x24, without its letter at +0x25.
+`character_id_by_name` (`0x00446B54`) takes off a last digit (the
+instance) and finds the name in the table: +0x10 = (index + 1) << 16 |
+digit. `object_parts_alloc` (`0x004C636C`) makes the parts: +0x6C 0x120,
++0x70 0x60C, +0xD8 0xA44, +0x7C 0x38C, +0x80 0x15C, +0xDC; the model
++0x64 (`object_model_new` `0x0046D280`, 0xE8 bytes) comes from the
+`.CHR`. `object_character_setup` (`0x004C5EDC`) runs the character
+script's entry 1, then `object_new_character` its entry 0, both with
+variable 37 the object. `object_place` (`0x004BC474`): +0x14 = the
+place's word, the model's +0x10 and +0x1C = x, y, z as floats.
+
+Engine function 151, `native_new_from_template` (`0x00432864`):
+(template, instance, &position, angle), the name from the templates
+(`g_character_templates` `0x0068D370`, variable 70) with "%s%d" when the
+instance is above 0, the place word from the template. 150,
+`native_init_char_at_door` (`0x004346B0`), puts it at a door of the
+scene instead (the scene's doors, `0x00691674`, entries of 0x80 bytes).
+105, `native_find_character` (`0x0042FC84`), finds an id in the hero,
+enemy, NPC and inanimate lists; not finding it is fatal. 114,
+`native_get_first_selected_char` (`0x004345A4`), returns
+`g_first_selected_char` (`0x0068D688`). `heros_cfg_load` (`0x004BA364`)
+reads `heros.cfg` (`heros.pla` in mode 2), which no release has.
+
+`src/object.c` makes the object and its parts in script memory, runs the
+character's script and places it; no model, animation or behaviour.
+With them `--scene-scripts` stops in 13 scene starts (from 96): those
+need a hero an earlier scene made (DAVID is made by `Davhouse.SCT`),
+the selected hero (114) or a door (150).
+
+## Heroes and doors
+
+`hero_add` (`0x004DFB04`), from `object_new_character` for a hero (flag
+4): DAVID (id 0x10000) goes first in HERO_L (`list_push_front`
+`0x00447078`), other heroes last (`list_append` `0x00446FF0`), and the
+node is kept at the object's +0x90. If the hero has no flag 0x20000 and
+no one is selected, `select_char_add` (`0x005395E0`) puts it in the
+SELECTED CHAR LIST (`g_selected_list` `0x0068D65C`, 8) with state 1 (a
+byte at part +0x80's +0x24) and `select_char` (`0x005392B0`) selects
+it: state 6, `g_first_selected_char` (`0x0068D688`), which engine
+function 114 returns. The player picks another through
+`select_char_by_player` (`0x0044DAB0`, from `select_event`
+`0x004B3B30`). `objects_leave_scene` (`0x00448B60`), when a scene is
+left, frees every object but those with flag 0x1000 (heroes) or 0x400;
+a hero's +0x50 handler (`0x004C5B88`) runs instead.
+
+Doors: `scene_map_load` reads the map from the `.PAK` (chunk 4,
+`src/scenemap.h`) into `g_scene_map` (`0x00691674`). The zones are a run
+of its polygons; type 3 is a door, its letter in the low nibble of
++0x2B and a slot of the header in the high nibble. `scene_door_find`
+(`0x004B7C28`) finds a door by letter ("Door %c Does Not Exist in
+Destination Room." when none); engine function 150 puts a character
+where the slot says, the floats truncated.
+
+`--scene-scripts` runs every scene alone, then again after `Davhouse`
+(where the game makes HDAVID) with the heroes kept: 11 starts stop
+alone, 3 after `Davhouse`, which need heroes later scenes make
+(GRANDAD, SEKUNE, TYRONIS).
+
+## Sound effects
+
+From the original's `sfx_res.c` and `sevent.c` (their names are in its
+messages), `0x00410AD0` .. `0x004132A4`; `src/sfx.c`, `src/mixer.c`,
+`src/wave.c`.
+
+`sound_init` (`0x00469EE4`) opens Miles on DirectSound at 44100 Hz,
+stereo, 16 bit, takes twelve sample handles (`g_sfx_samples`
+`0x005D8120`), builds the pitch table (`g_sfx_pitch_table` `0x0058C010`:
+49 rates a quarter tone apart, 11025 .. 44099 Hz, 22050 in the middle)
+and sets `g_sound_enabled` (`0x0055C9BC`). The Miles calls go through
+thunks at `0x005538F6` .. `0x00553932`, told from their arguments:
+`AIL_sample_status` (2 done, 4 playing), `AIL_init_sample`,
+`AIL_set_sample_file`, `AIL_set_sample_loop_count`, `AIL_start_sample`,
+`AIL_set_sample_volume`, `AIL_set_sample_pan`,
+`AIL_set_sample_playback_rate`, `AIL_end_sample`.
+
+| Address | Name | What it does |
+|---|---|---|
+| `0x00412C90` | `sfx_load_defs` | A new game (from `game_load_char_scripts`) and the main menu: loads `sound\sfxdefs.sct`, runs entry 0 (variable 14: 85 lists, a race each; 65 and 66 the override lists), and loads list 0, the general sounds, for good. |
+| `0x00412D10` | `sfx_load_sound_event_list` | Engine function 189: loads a list's samples (`sfx_load_race` `0x00413044`, `sfx_load_event_samples` `0x00412F28`, `sfx_load_sound_effect` `0x004131EC`: `\SILVER\SOUND\%s.wav`, `BLANK.wav` when missing) into entry +8, counted; at most 32 lists. `sfx_free_lists` (`0x00412DB0`) frees them when the scene is left. |
+| `0x00410E74` | `sfx_play` | Engine function 162 (event, object, race, place): "EventNdx = %d, RaceType = %d" when the event's sample is not loaded, else `sfx_init_sound_event`. 117 (`sfx_play_following` `0x00410DD4`) makes the sound follow the place. |
+| `0x00410F3C` | `sfx_init_sound_event` | Runs an event's entries (layout in `src/sfx.c`): 0 plays, -2 plays for ever where the place is, -3 picks one of the next entries at random, -5 sets the last sound to fade out after a while, -8 shifts the pitch, -1 ends. An entry > 0 waits: the rest becomes a "Sound Event" object that `sevent_tick` (`0x00411E9C`) runs each tick, waiting on the clock (-6 jumps and restarts it, -7 waits on the character's animation, `SFX_EVENT_ANIM_SYNC`). A character has one such event (its +0x80 part's +8); a new one deletes the old. 255 entries without an end: "Timeout in init_sound_event". |
+| `0x004113C0` | `sfx_play_entry` | Takes the first channel that is done (`g_sfx_channels` `0x005D7E70`, 0x34 bytes; "Used all 12 Channels"), plays once, or for ever when the object is -1. The handle is `g_tick_count` * 16 + channel + 1. Volume: the entry's (0 .. 255) * 240 / 255 (`g_sfx_master_volume` `0x00569DC4`) / 2. With a place, `sfx_place_sound` (`0x004117D4`) pans from where the place is on the screen ((x - scroll) / 640 * 64 + 64, through the camera at `0x00475CA4`, `0x0046B120`, not read). A random pitch (`sfx_pitch_rate` `0x00410B24`) when the entry's +0x10 or the shift is not 0: a rate between two of the table's. |
+| `0x00412578` | `sfx_update` | Once a frame: the -5 countdowns, the fades' factor (+0x18 by +0x1C a tick; below 0 ends the sound, and the rest of the channels wait for the next frame), the places followed. |
+| `0x004128E4`, `0x0041296C` | `sfx_fade_in`, `sfx_fade_out` | Engine functions 127 and 159 (handle, hundredths): the factor from 0 or 1, over hundredths / 100 * 60 ticks. |
+| `0x0041188C`, `0x004119F8` | `sfx_set_volume`, `sfx_set_pan` | `SetSfxVolume` (0 .. 255, function 284) and `SetSfxPan` (0 .. 127, functions 281 and 282). |
+| `0x00412AD4`, `0x00412514` | `sfx_stop`, `sfx_end` | Functions 89 (a fade of 60, or at once when variable 86 is 1) and 293 (at once). 251 (`sfx_set_rate`) sets the rate; 283 (`0x00410B08`) does nothing. |
+| `0x00412434` | `sfx_stop_all` | When a scene is left. |
+| `0x00411AEC` | `sfx_play_override` | Function 149: an event from the object's own list (+0xDC). Not done. |
+
+`_fade_sfx@4` (`0x00412B70`), one of the program's two exports, is a
+Miles timer callback that lowers a channel's volume; the timers are
+made (60 Hz) but never started.
+
+The clock: `clock_frame_time` (`0x0041D814`) gives the frame's time in
+1/70 s (at most 5); `state_in_game` runs that many logic ticks, each
+adding 1 to `g_tick_count` (`0x005D3C8C`) and 0.5 to `g_clock`
+(`0x005636C0`, through `g_clock_step` `0x005636C4`): 35 units a second.
+Random numbers: `clock_random` (`0x00406AF6`, `g_random_seed`
+`0x00559988` = 0x27F81EC1, * 0xFFFFFFFB + 0x8FC71626 + the tick count's
+low bit) and `clock_random_range` (`0x00406B20`).
+
+`--sounds` decodes all 3203 `.wav` of the CD release (IMA ADPCM and
+PCM; the ADPCM checked against macOS's decoder, the same samples) and
+finds every sample sfxdefs.SCT names. `--scene-scripts` plays 1423
+sound events, none missing. The Steam release has the sounds in Ogg
+Vorbis, not decoded yet: it is silent.
+
+## Music and speech
+
+`0x0046A114` .. `0x0046B114`; `src/stream.c`. Four Miles streams:
+`g_stream_old` (`0x005631EC`), `g_stream_music` (`0x005631F0`),
+`g_stream_next` (`0x005631F4`) and `g_stream_speech` (`0x005631F8`). A
+track opens as the next, then moves down (next to music, music to old);
+the old one closes when the next track opens.
+
+The music table, `g_music_table` (`0x00563244`), is in the program:
+41 entries of 0x18 bytes. +0 the kind (1 a track: stops the music and
+starts; 2 a second part: starts when no music plays), +1 the name
+(`sound\<name>.wav`), +0x0D how it plays (3 once, 4 for ever, 5 once and
+then the next entry, 6 the stings, as 3), +0x10 its volume (a float,
+0.17 .. 1), +0x14 1 when it follows the effects' volume and starts
+silent (SEWERPT1, DEADIN1, DEADPT1).
+
+The volume: `g_music_level` (`0x005D8154`, 0 .. 240, the options'
+`g_music_master_volume` `0x00569DC8`); the stream plays at level / 2
+times the track's volume. A Miles timer at 60 Hz (`g_music_timer`
+`0x005D8150`, `music_fade_tick` `0x0046A950`) moves the level by its
+user value a tick towards `g_music_target` (`0x005D8158`). Down to 0, the
+music closes, or pauses after function 270.
+
+| Address | Name | What it does |
+|---|---|---|
+| `0x0046A114` | `music_play` | Engine function 200 (name). Nothing when the name's first 6 letters are the track playing (`g_music_name` `0x005631FC`). Looks it up (`music_find` `0x0046A51C`, which also takes its volumes; "Having trouble finding %s in music table.") and opens it as the next stream ("Having trouble opening %s."). |
+| `0x0046A3B8` | `music_start` | Starts the next stream as the music, its loops, its name; for +0x0D 5 it calls `music_play` on the next entry (`0x00563234` set), which waits as the next stream until `music_ended` (`0x0046ABE8`, the stream's end callback) starts it. A second part named GNO takes the name, so asking for GNO later does nothing. |
+| `0x0046A8A4` | `music_fade_out` | Function 88 (step): the level from the volume, to 0. |
+| `0x0046AB00` | `music_fade_up` | Function 90 (step, -1 in the scripts): back to the options' volume. |
+| `0x0046AC58` | `music_set_volume` | Function 276: at once (1 in the scripts, before 90). |
+| `0x0046B050`, `0x0046B0AC` | `music_pause`, `music_go_on` | Functions 270 and 61 (`g_music_paused` `0x0056323C`). |
+| `0x0046AFF8` | `music_done` | Function 76: done, stopped or none. |
+| `0x0046A7E8` | `streams_stop` | Function 292: closes all four. |
+| `0x0046A588` | `speech_play` | From the dialogue (`0x0042B9F8`): `SILVER\LEVELS\<level>\<name>.WAV` (the prefix at `0x006915C0`) at the options' speech volume / 2 (`0x00569DCC`). The music goes down (`music_duck` `0x0046ACAC`, step 3). |
+| `0x0046A6A0`, `0x0046A6F8` | `speech_done`, `speech_log_status` | Function 195 logs SMP_DONE, SMP_PLAYING, SMP_STOPPED. |
+| `0x0046ADDC` | `sound_pause_all` | The window behind others, the game's menu: pauses the streams and stops the playing effects, then starts them again. `speech_pause` and `speech_go_on` (`0x0046AF0C`, `0x0046AF5C`) the speech alone. |
+
+`music_fade_tick` calls `0x00547E2B` on its step and treats a result of
+50 apart (one level every 5 ticks). That address is in the part of the
+program that is not read (copy protection); it is taken to be `abs`.
+
+`debug_print` (`0x00430DF0`, function 205) writes to the debug log
+(`log_write` `0x0043CC58`, `g_debug_log` `0x005D3A0C`, channel 0x80): the
+scripts' "act1", "it's_raining"; `src/script.c` logs them.
+
+`--sounds` opens all 41 tracks. `src/wave.c` decodes a stream a block
+at a time, so a 13 MB track does not become 50 MB of samples.
+
+## Drawing the characters
+
+| Address | Name | What |
+|---|---|---|
+| `0x0046D048` | `model_load` | a `.CHR` (resource `0x005D83E0`) |
+| `0x0046CF28` | `chunk_walk` | calls a handler for each chunk of a tag |
+| `0x0046D310` | `model_chunks` | the handlers of `0x7F01`, `0x7F04`, `0x7F03`, `0x7F05`, `0x7F06` |
+| `0x0046D3D8` | `model_texture_offsets` | `0x7F01` |
+| `0x0046D424` | `model_meshes` | `0x7F03`, then each `0x7F02` |
+| `0x0046D550` | `model_texture` | `0x7F04`: the pixels at +0x18 |
+| `0x0046D398` | `model_skeleton` | `0x7F05` |
+| `0x0046D65C` | `mesh_fixup` | a mesh's pointers |
+| `0x0046CA18` | `anim_load` | a `.ANM` (resource `0x005D83B4`) |
+| `0x0046D8B8` | `templates_load` | `chars/TEMPLATE.GBL` (`g_templates`, `0x005D83F4`) |
+| `0x0046C050` | `bones_create` | a model's bones, 0x118 bytes each |
+| `0x0046C4E0` | `anim_bone_deltas` | each bone's offset minus the template's |
+| `0x0046C7C0` | `bones_draw_items` | a draw item for each mesh of each bone |
+| `0x004774BC` | `mesh_to_shape` | a mesh made ready to draw: its screen vertices, its matrices |
+| `0x00473388` | `anim_rotations_step` | steps each bone's rotation to the next key |
+| `0x00402640` | `quat_from_axis_angle` | through the sine tables (`0x005D8E7C`, `0x00632E7C`, 1/256 degree) |
+| `0x00402672` | `quat_mul` | |
+| `0x00476644` | `quat_normalise` | |
+| `0x004026F6` | `quat_to_matrix` | scaled; see docs/formats.md for its axes |
+| `0x00403ED0` | `shape_draw` | each polygon through the table at `0x00556320` by its style |
+| `0x0040480C` | `poly_facing` | drawn when (p2 - p1) x (p1 - p0) >= 0 on the screen |
+| `0x0040458C` | `poly_fill_flat` | styles 0, 1 |
+| `0x00404A66` | `poly_texture` | style 2 |
+| `0x00404E18` | `span_texture` | |
+| `0x00405653` | `span_gouraud` | style 8 |
+| `0x00408CCE`, `0x00408FF8`, `0x0040938A` | `edges_flat`, `edges_gouraud`, `edges_texture` | the edges' 0x20 byte records |
+
+| `0x0046BF3C` | `camera_set` | a scene's camera from its chunk 5, into `0x005D3A18` |
+| `0x0046BC94` | `camera_build` | its matrix, focal length and centre |
+| `0x0046BA78` | `camera_look_at` | heading and pitch toward the point looked at |
+| `0x0046B9B8` | `camera_roll` | |
+| `0x00475CA4` | `camera_to_eye` | a point into the camera's space |
+| `0x004028EC` | `matrix_apply` | a packed 3 x 3 times a vector |
+| `0x004BC948` | `object_set_facing` | the root bone's angle about the up axis, degrees x 256 |
+| `0x004B7BD4` | `pak_read_named` | a scene `.PAK`'s chunk by its name (`.MAP`, `.CAM`) |
+| `0x00477E80` | `scene_depth_load` | chunk 3 (`g_depth`, `g_depth_tiles`, `g_depth_layers`, `g_depth_masks`, `g_depth_tiles_x`, `g_depth_tiles_y`, `g_depth_tile`) |
+| `0x004786E8` | `scene_depth_cover` | puts back the picture in front of a character, tile by tile |
+| `0x00409880`, `0x00409790` | `mask_copy_clipped`, `mask_copy` | a tile's mask copied from the picture |
+| `0x0040981B` | `mask_hit` | whether a mask covers a pixel |
+| `0x004E3A50` | `script_add_item_to_char_inventory` | engine function 6 (the original's name, from its error): an item of `g_items` (`0x00691A08`, variable 34, 0x60 bytes each, `chars/ITEMS/weapons.SCT`) into a character's inventory |
+| `0x004BC654` | `native_anim_load` | engine function 183: `SILVER\CHARS\ANIMS\<name>.ANM` into the scene's list of 64 (`0x00691760`) |
+| `0x0043794C` | `native_anim_play` | engine function 300: an animation on an object at a frame |
+| `0x00473188` | `anim_start` | the animation player at the model's +0x28: frame and speed (+0x5C) |
+| `0x00473304` | `anim_restart` | again from (clock - start + 1) modulo the frames: animations loop |
+| `0x004730A0` | `anim_blend_reset` | |
+| `0x004E3494` | `native_character_script` | engine function 188 |
+| `0x0047A428` | `load_findpath_graph` | the findpath graph at the end of a scene's map (docs/formats.md) |
+| `0x0047B768` | `character_walk_to` | the target's zone, then a new findpath |
+| `0x004DDC38` | `findpath_target_zone` | |
+| `0x0047B454` | `initialise_new_findpath` | the A* search's start (findpath.c) |
+| `0x0042E5BC`, `0x0042FFCC`, `0x0042EDCC` | `native_walk_to`, `native_arrived`, `native_face_point` | engine functions 24, 37, 54 |
+| `0x004CCF34` | `behaviour_face_point` | 54's handler, through `angle_between` (`0x004DBA2C`) and `vec_normalise` (`0x0047605C`) |
+| `0x004BC8B4` | `object_run_script` | runs entry 1 of the script at an object's +0x64 |
+
+Each logic tick (`state_in_game`, `0x00444FCA`): `0x00447D94`, the
+objects' updates (the pool walk `0x004479DC`), the tick count, the
+clock, and one more to variable 29 (`0x00691654`, the scripts' tick
+counter) and to `0x00562CA0`.
+
+The animations a character has by name: `chars/anims/gen_anim.sct`
+(variable 15) is a table of 165 entries of 0x14 bytes, a name and four
+words: 0 UStand, 2 Walk, 8 Run, 57 Stand, and on; variable 69 points at
+a second table in it, not read yet.
+
+`src/model.c`, `src/anim.c` and `src/render3d.c` read and draw them;
+`--model=NAME --shot=x.ppm [--anim=NAME] [--frame=N]` draws one in four
+views. `src/camera.c` and `src/scenedepth.c` put them in their scene,
+`src/actors.c` draws every object there (`--new-game`, `--floor` in
+the viewer). Ours: the polygons are sorted one by one, far to near (the
+original sorts meshes). Not yet: the 0x10 styles' colour value, and the
+characters' animations from their actions.
+
+## Conversations
+
+The scene's `.eng` is read when the scene starts (`0x004BBEB8`:
+`0x0042C4D0` dialog_load, kept in `g_dialog_file` `0x00592A88`); the
+layout is in docs/formats.md. Names given:
+
+| Address | Name |
+|---|---|
+| `0x0042DDE8` | native_conversation_start (75) |
+| `0x0042DFA8` | dialog_start_conversation |
+| `0x0042D98C` | dialog_cannot_start (its four messages) |
+| `0x0042E188` | dialog_find_conversation (by both names) |
+| `0x0042E120` | dialog_pick_sequence (500 skipped, under 1000 a place) |
+| `0x0042B3AC` | dialog_find_sequence |
+| `0x0042E260` | dialog_find_item (a text, or a mark from `0x0055FA90` / `0x0055FB0C`) |
+| `0x0042DE20` | dialog_halt_characters |
+| `0x0042CD90` | dialog_update (each tick) |
+| `0x0042B9F8` | dialog_start_line |
+| `0x0042B880` | dialog_find_speaker (hero, enemy, NPC lists) |
+| `0x0042D2E8` | dialog_option_changed |
+| `0x00429700` | dialog_box_update, `0x0042A3DC` dialog_box_layout |
+| `0x0042D4C4` | native_conversation_break (109) |
+| `0x0042D3AC` | native_conversation_resume (223) |
+| `0x0042D36C` | native_conversation_stop (210) |
+| `0x0046A588` | speech_play (`"%s%s.WAV"`), `0x0046A6A0` speech_done |
+| `0x00434C58`, `0x00434C88`, `0x00434CCC` | native_timer_mark, native_timer_past, native_timer_between (213, 297, 298) |
+| `0x0043112C` | native_anim_changed (92) |
+| `0x004B6904`, `0x004B69B0` | control_set (273), control_mode (118) |
+| `0x004BAC00` | script_exit_scene (230); `0x004BAAB0` level_find_by_name, `0x004BAB4C` scene_find_by_name |
+
+Data: `g_dialog_sequence` `0x00592A78`, `g_dialog_paused` `0x00592A5C`,
+`g_dialog_interrupt` `0x00592A54`, `g_dialog_goes_on` `0x00592A9C`,
+`g_dialog_control` `0x00592A90`, `g_dialog_line_mode` `0x0055FB94`,
+`g_dialog_box` `0x0055FB98`, `g_option_speech_text` `0x00569DDC`
+(default 2, speech alone), `input_control_system` `0x00565BD8` (IC_USER
+1, IC_DIALOG 4, IC_PIE_MENU 5), `g_timer_mark` `0x00592A8C`,
+`g_timer_now` `0x00691658` (variables 54 and 91).
+
+An animation without loop flag (`.ANM` +0x08 = 0; 362 of 1595 loop)
+ends at its last frame: the player clears its animation
+(`0x00472FA8`, player +0x18 = model +0x40). Function 92 remembers the
+model's +0x40 at +0x80 and answers when it changes.
+
+A scene change (`f230`) is kind 2 of `0x00693618`; the game loop
+(`0x004453FC`) enters the scene and `0x004BAA98` places the party.
+
+## Next
+
+- The functions most called at a scene's start: 6, 188, 183, 84, 262,
+  273, 80, 263. 188 loads a character's script
+  (`SILVER\CHARS\<name>\<name>.SCT`) and 183 an animation
+  (`SILVER\CHARS\ANIMS\...`); 6 and 84 call the 3D code at
+  `0x005003B4` ..: they come with drawing the characters.
+- Sound: pan through the scene's camera, function 149 (a character's
+  own sounds), the menu's sounds, the dialogue's speech, Ogg Vorbis for
+  the Steam release.
+- Scene changes: leaving by a door to the next scene (the script's
+  change, 230, is done).
+- Characters in their scenes: function 188, the animations by name
+  (`gen_anim.sct`, variable 69), the findpath search itself
+  (`0x00483458` on) and the turning animations.
+- The cutscene functions of dialog.c: 84, 262, 80, 263, 14, 1, 268,
+  34, 72, 79, 32, 226, 23 (the most called); the text box and the
+  choices (`0x00429700`); the speaker's talking (`0x0053D570`).
+- The rest of the states: what 5, 6, 8, 9, 11, 13, 14 are.
+- The menu's choices, sliders, save slots and sounds.
+- The Steam release's `.smg` videos.
+- The type 1 sprite blitter (blending through `alphamap.SCT`?).
+- `.SCT` files: `sprites.SCT` starts with a table of bank names.

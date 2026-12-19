@@ -1,0 +1,16 @@
+# Game data, the original program and our reverse engineering of it:
+# never committed (see README.md).
+/data/
+/decomp/
+
+# Build output
+/build/
+/dist/
+/silver
+*.ppm
+
+# Tools
+.venv-tools/
+
+.DS_Store
+__pycache__/

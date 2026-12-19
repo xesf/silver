@@ -1,0 +1,175 @@
+/*
+ * level.c - the levels and their scenes (level.h).
+ */
+
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+
+#include "banks.h"
+#include "level.h"
+#include "script.h"
+#include "util.h"
+
+#define SPRITES_SCRIPT "sprites/sprites.SCT"
+#define LEVELS_SCRIPT "levels/levels.SCT"
+#define LEVELS_MAX 64       /* a guard while walking the tables */
+#define SCENES_MAX 256
+
+static struct script s_sprites, s_levels;
+static int s_loaded;
+
+static u32 word_at(u32 address)
+{
+    const u8 *p = script_memory(address, 4);
+
+    return p != NULL ? rd_u32(p) : 0;
+}
+
+static u32 level_entry(int level)
+{
+    u32 table = (u32)script_variable(SCRIPT_VAR_LEVELS);
+
+    return level >= 0 && level < level_count() ? table + LEVEL_ENTRY_SIZE * (u32)level : 0;
+}
+
+int level_count(void)
+{
+    u32 table = (u32)script_variable(SCRIPT_VAR_LEVELS);
+    int n = 0;
+
+    if (!s_loaded) {
+        return 0;
+    }
+    while (n < LEVELS_MAX && script_memory(table + LEVEL_ENTRY_SIZE * (u32)n, 4) != NULL
+           && word_at(table + LEVEL_ENTRY_SIZE * (u32)n) != 0) {
+        n++;
+    }
+    return n;
+}
+
+const char *level_name(int level)
+{
+    u32 entry = level_entry(level);
+
+    return entry != 0 ? script_string(word_at(entry)) : NULL;
+}
+
+int level_scene_count(int level)
+{
+    u32 entry = level_entry(level), scenes;
+    int n = 0;
+
+    if (entry == 0) {
+        return 0;
+    }
+    scenes = word_at(entry + 4);
+    while (n < SCENES_MAX && script_memory(scenes + SCENE_ENTRY_SIZE * (u32)n, 4) != NULL
+           && word_at(scenes + SCENE_ENTRY_SIZE * (u32)n) != 0) {
+        n++;
+    }
+    return n;
+}
+
+u32 level_scene_entry(int level, int scene)
+{
+    u32 entry = level_entry(level);
+
+    if (entry == 0 || scene < 0 || scene >= level_scene_count(level)) {
+        return 0;
+    }
+    return word_at(entry + 4) + SCENE_ENTRY_SIZE * (u32)scene;
+}
+
+const char *level_scene_name(int level, int scene)
+{
+    u32 entry = level_scene_entry(level, scene);
+
+    return entry != 0 ? script_string(word_at(entry)) : NULL;
+}
+
+/* silver.exe 0x00446668 sprites_sct_load, 0x00446630 levels_sct_load */
+int level_load_tables(void)
+{
+    level_free_tables();
+    banks_init_natives();
+    if (!script_load(&s_sprites, SPRITES_SCRIPT) || !script_run(&s_sprites, 0)) {
+        slv_log("%s did not run\n", SPRITES_SCRIPT);
+        return 0;
+    }
+    if (!script_load(&s_levels, LEVELS_SCRIPT) || !script_run(&s_levels, 0)) {
+        slv_log("%s did not run\n", LEVELS_SCRIPT);
+        return 0;
+    }
+    s_loaded = 1;
+    if (level_count() == 0) {
+        slv_log("%s made no level table\n", LEVELS_SCRIPT);
+        s_loaded = 0;
+        return 0;
+    }
+    return 1;
+}
+
+void level_free_tables(void)
+{
+    if (s_sprites.bytes != NULL) {
+        script_free(&s_sprites);
+    }
+    if (s_levels.bytes != NULL) {
+        script_free(&s_levels);
+    }
+    s_loaded = 0;
+}
+
+/* The names compare without regard to case: the program asks for
+ * "DOCKSIDE", the table has "Dockside".
+ * silver.exe 0x004466F4 game_start_place */
+int level_find_start(int *level, int *scene)
+{
+    return level_find(LEVEL_START, SCENE_START, level, scene);
+}
+
+int level_find(const char *level_wanted, const char *scene_wanted, int *level, int *scene)
+{
+    int l, s, n = level_count();
+
+    for (l = 0; l < n; l++) {
+        const char *name = level_name(l);
+
+        if (name != NULL && strcasecmp(name, level_wanted) == 0) {
+            break;
+        }
+    }
+    if (l == n) {
+        slv_log("Invalid level specified\n");
+        return 0;
+    }
+    for (s = 0; s < level_scene_count(l); s++) {
+        const char *name = level_scene_name(l, s);
+
+        if (name != NULL && strcasecmp(name, scene_wanted) == 0) {
+            *level = l;
+            *scene = s;
+            return 1;
+        }
+    }
+    slv_log("Invalid scene specified\n");
+    return 0;
+}
+
+/* silver.exe 0x004B7CC8 scene_background_load (its file name) */
+void level_scene_file(int level, int scene, char *out, size_t size)
+{
+    u32 entry = level_scene_entry(level, scene);
+    const char *lname = level_name(level), *sname = level_scene_name(level, scene);
+    u32 version = entry != 0 ? word_at(entry + SCENE_ENTRY_VERSION) : 0;
+
+    if (lname == NULL || sname == NULL) {
+        snprintf(out, size, "?");
+    } else if (version == 0) {
+        snprintf(out, size, "levels/%s/%s/%s.PAK", lname, sname, sname);
+    } else {
+        /* "repX", X the character '0' + version */
+        snprintf(out, size, "levels/%s/%s/rep%c.PAK", lname, sname, (char)('0' + version));
+    }
+}

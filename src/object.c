@@ -1,0 +1,808 @@
+/*
+ * object.c - the engine's objects as the scripts see them (object.h).
+ */
+
+#include <stdio.h>
+#include <string.h>
+
+#include "charanim.h"
+#include "control.h"
+#include "dialog.h"
+#include "movement.h"
+#include "object.h"
+#include "scenemap.h"
+#include "script.h"
+
+/* The global character scripts, in the order they run
+ * (silver.exe 0x0044631C, then 0x00446424). */
+static const char *const GLOBAL_SCRIPTS[] = {
+    "chars/extra.SCT",          /* 0x005D39D0 */
+    "sprites/alphamap.SCT",     /* 0x005D39EC */
+    "chars/damage.SCT",         /* 0x005D39F0 */
+    "chars/chartemp.SCT",       /* 0x005D39E4 */
+    "chars/fxscrdef.SCT",       /* 0x005D39D8 */
+    "chars/charstat.SCT",       /* 0x005D39F4: the character table */
+    "chars/door_key.SCT"        /* 0x005D3A04 */
+};
+#define GLOBAL_SCRIPT_COUNT ((int)(sizeof(GLOBAL_SCRIPTS) / sizeof(GLOBAL_SCRIPTS[0])))
+
+/* The object (silver.exe 0x004C4774 object_new_character). */
+#define OBJECT_SIZE 0x27C
+#define OBJECT_MAGIC 0x05464563u
+#define OBJECT_ID 0x10          /* (table index + 1) << 16 | instance digit */
+#define OBJECT_INSTANCE_MASK 0xFFFFu
+#define OBJECT_PLACE_WORD 0x14  /* the place's word 0 */
+#define OBJECT_FLAGS 0x20
+#define OBJECT_NAME 0x24        /* the name as given, its kind letter first */
+#define OBJECT_NAME_SIZE 40     /* with its NUL */
+#define OBJECT_MODEL 0x64
+#define OBJECT_STATS 0x6C
+#define OBJECT_PART_70 0x70
+#define OBJECT_PART_7C 0x7C
+#define OBJECT_PART_80 0x80
+#define OBJECT_PART_D8 0xD8
+
+/* Its parts and their sizes (0x004C636C, 0x0046D280). */
+static const u32 PARTS[][2] = {
+    { OBJECT_MODEL, 0xE8 },
+    { OBJECT_STATS, 0x120 },
+    { OBJECT_PART_70, 0x60C },
+    { OBJECT_PART_7C, 0x38C },
+    { OBJECT_PART_80, 0x15C },
+    { OBJECT_PART_D8, 0xA44 }
+};
+#define PART_COUNT ((int)(sizeof(PARTS) / sizeof(PARTS[0])))
+
+/* The model's position: the place, as floats, twice (0x004BC474). */
+#define MODEL_POSITION 0x10
+#define MODEL_POSITION_2 0x1C
+
+/* The object flags its name gives. */
+#define OBJECT_FLAGS_NEW 0x2u
+#define FLAG_HERO 0x1004u           /* H */
+#define FLAG_ENEMY 0x8u             /* F */
+#define FLAG_NPC 0x20000u           /* N */
+#define FLAG_INANIMATE 0x80000u     /* B */
+#define FLAG_HERO_BIT 0x4u
+#define FLAG_KEPT 0x1000u           /* stays when the scene is left: heroes (0x00448B60) */
+#define FLAG_NOT_FREED 0x400u       /* not freed when the scene is left either */
+#define FLAG_NOT_SELECTED 0x20000u  /* a hero the player does not get */
+
+/* The character's state, a byte in part +0x80 (0x005392B0). */
+#define STATE_PART 4                /* PARTS[4], +0x80 */
+#define STATE 0x24
+#define STATE_IN_PARTY 1
+#define STATE_SELECTED 6
+
+#define HERO_FIRST_ID 0x10000u      /* DAVID: (table index 0 + 1) << 16 */
+#define ID_CHARACTER 0xFFFF0000u    /* the id without the instance */
+#define SELECTED_MAX 8              /* SELECTED CHAR LIST (0x00445B6D) */
+#define SUFFIX_DOT 0x220000u        /* a name ending in '.' */
+#define SUFFIX_BANG 0x400000u       /* '!' */
+#define SUFFIX_BANG_HERO 0x420000u  /* '!' on a hero */
+#define SUFFIX_STAR 0x2020000u      /* '*' */
+
+/* The lists a character goes in, by its name's first letter
+ * (0x00445A8C): HERO_L, ENEMY_L, NPC_L, INANIMATE_L. */
+enum { LIST_HERO, LIST_ENEMY, LIST_NPC, LIST_INANIMATE, LIST_COUNT };
+static const int LIST_MAX[LIST_COUNT] = { 8, 8, 16, 8 };
+#define LISTS_MAX 15                /* in all four */
+
+/* Engine function 147's answers when it cannot (0x00432754). */
+#define NEW_BAD_NAME (-1)           /* "Invalid Character Name %s" */
+#define NEW_LIST_FULL (-2)          /* "Exceeded List Nodes (Hero/Enemy/NPC?)" */
+#define NEW_SLOTS_FULL (-3)         /* "Exceeded Char Slots ... HEROS.CFG" */
+
+/* The place structure (SCRIPT_OBJECT_PLACE, 0x00691860). */
+#define PLACE_SIZE 0x20
+#define PLACE_WORD 0x00             /* engine function 147's 4th argument */
+#define PLACE_X 0x10                /* 0x00691870 */
+#define PLACE_Y 0x14
+#define PLACE_Z 0x18
+#define PLACE_ANGLE 0x1C            /* degrees, 0 to 359 */
+#define FULL_TURN 360
+
+/* The character table (SCRIPT_VAR_CHARACTERS): entries of 7 words, the
+ * first the name, until a name of 0. */
+#define CHARACTER_ENTRY 0x1C
+#define CHARACTER_TABLE_MAX 1024
+
+/* A character's script runs entry 1 when its parts are made
+ * (0x004C6173), then entry 0 (0x004C4AF2). */
+enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
+
+#define NATIVE_NEW_CHARACTER 147    /* 0x00432754 */
+#define NATIVE_NEW_FROM_TEMPLATE 151    /* 0x00432864 */
+#define NATIVE_FIND_CHARACTER 105   /* 0x0042FC84 */
+#define NATIVE_NEW_AT_DOOR 150      /* 0x004346B0 */
+#define NATIVE_FIRST_SELECTED 114   /* 0x004345A4 */
+
+/* The character templates (SCRIPT_VAR_TEMPLATES): entries of 2 words,
+ * the first pointing at {name, place word}. */
+#define TEMPLATE_ENTRY 8
+#define TEMPLATE_INDEX_MASK 0xFF    /* engine function 151 takes a byte */
+#define OBJECTS_MAX OBJECT_VIEW_MAX /* the OBJECT pool */
+#define CHARACTER_SCRIPTS_MAX 32
+
+struct object {
+    u32 address;                    /* 0 when free */
+    u32 parts[PART_COUNT];
+    int list;
+    s32 order;                      /* its place in its list, smallest first */
+    char base[OBJECT_NAME_SIZE];    /* its character's name: no kind letter, suffix or instance */
+    float angle;                    /* degrees, from its place */
+};
+
+struct character_script {
+    char name[OBJECT_NAME_SIZE];
+    struct script script;           /* chars/<name>/<name>.SCT */
+};
+
+static struct script s_globals[GLOBAL_SCRIPT_COUNT];
+static int s_globals_loaded;
+static struct object s_objects[OBJECTS_MAX];
+static int s_list_count[LIST_COUNT];
+static struct character_script s_scripts[CHARACTER_SCRIPTS_MAX];
+static int s_script_count;
+static u32 s_place;
+static s32 s_made;
+static u32 s_selected[SELECTED_MAX];    /* 0x0068D65C SELECTED CHAR LIST */
+static int s_selected_count;
+static u32 s_first_selected;            /* 0x0068D688 g_first_selected_char */
+static const struct scenemap *s_map;
+
+static int upper(int c)
+{
+    return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
+}
+
+static int same_name(const char *a, const char *b)
+{
+    while (*a != 0 && upper((u8)*a) == upper((u8)*b)) {
+        a++;
+        b++;
+    }
+    return upper((u8)*a) == upper((u8)*b);
+}
+
+static void put_float(u8 *p, float f)
+{
+    u32 bits;
+
+    memcpy(&bits, &f, sizeof(bits));
+    wr_u32(p, bits);
+}
+
+/* silver.exe 0x00446CF0, 0x00446B54: the character table's entry for a
+ * name, a last digit being the instance; -1 when there is none. */
+static int character_index(char *name, int *instance)
+{
+    u32 table = (u32)script_variable(SCRIPT_VAR_CHARACTERS);
+    size_t n = strlen(name);
+    int i;
+
+    *instance = 0;
+    if (n > 0 && name[n - 1] >= '0' && name[n - 1] <= '9') {
+        *instance = name[n - 1] - '0';
+        name[n - 1] = 0;
+    }
+    for (i = 0; table != 0 && i < CHARACTER_TABLE_MAX; i++) {
+        u8 *entry = script_memory(table + (u32)i * CHARACTER_ENTRY, CHARACTER_ENTRY);
+        const char *entry_name;
+
+        if (entry == NULL || rd_u32(entry) == 0) {
+            break;
+        }
+        entry_name = script_string(rd_u32(entry));
+        if (entry_name != NULL && same_name(entry_name, name)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* The character's own script, loaded once for every object of it. */
+static struct script *character_script(const char *name)
+{
+    char path[128];
+    int i;
+
+    for (i = 0; i < s_script_count; i++) {
+        if (same_name(s_scripts[i].name, name)) {
+            return &s_scripts[i].script;
+        }
+    }
+    if (s_script_count == CHARACTER_SCRIPTS_MAX) {
+        slv_log("character %s: too many character scripts\n", name);
+        return NULL;
+    }
+    snprintf(path, sizeof(path), "chars/%s/%s.SCT", name, name);
+    if (!script_load(&s_scripts[s_script_count].script, path)) {
+        slv_log("character %s: no script %s\n", name, path);
+        return NULL;
+    }
+    snprintf(s_scripts[s_script_count].name, OBJECT_NAME_SIZE, "%s", name);
+    return &s_scripts[s_script_count++].script;
+}
+
+static void object_free(struct object *o)
+{
+    int i;
+
+    for (i = 0; i < PART_COUNT; i++) {
+        script_heap_free(o->parts[i]);
+    }
+    script_heap_free(o->address);
+    s_list_count[o->list]--;
+    charanim_forget((int)(o - s_objects));
+    movement_forget((int)(o - s_objects));
+    memset(o, 0, sizeof(*o));
+}
+
+static u8 *state_of(u32 object)
+{
+    const struct object *o = NULL;
+    int i;
+
+    for (i = 0; i < OBJECTS_MAX && o == NULL; i++) {
+        if (s_objects[i].address == object) {
+            o = &s_objects[i];
+        }
+    }
+    return o != NULL ? script_memory(o->parts[STATE_PART] + STATE, 1) : NULL;
+}
+
+/* silver.exe 0x005392B0 select_char: the one selected, the rest of the
+ * party in it. Not done: what it does when the selection changed. */
+static void select_char(u32 object)
+{
+    int i;
+
+    s_first_selected = 0;
+    for (i = 0; i < s_selected_count; i++) {
+        u8 *state = state_of(s_selected[i]);
+
+        if (state != NULL) {
+            *state = s_selected[i] == object ? STATE_SELECTED : STATE_IN_PARTY;
+        }
+        if (s_selected[i] == object) {
+            s_first_selected = object;
+        }
+    }
+}
+
+/* silver.exe 0x005395E0 select_char_add: into the party, and selected
+ * when no one is. */
+static void select_char_add(u32 object)
+{
+    int i;
+
+    for (i = 0; i < s_selected_count; i++) {
+        if (s_selected[i] == object) {
+            if (s_first_selected == 0) {
+                select_char(object);
+            }
+            return;
+        }
+    }
+    if (s_selected_count == SELECTED_MAX) {
+        slv_log("the party is full\n");
+        return;
+    }
+    s_selected[s_selected_count++] = object;
+    *state_of(object) = STATE_IN_PARTY;
+    if (s_first_selected == 0) {
+        select_char(object);
+    }
+}
+
+/* silver.exe 0x004DFB04 hero_add: DAVID goes first in the hero list (the
+ * others after the last), and the first hero made is selected. */
+static void hero_add(struct object *o)
+{
+    const u8 *object = script_memory(o->address, OBJECT_SIZE);
+
+    if (s_list_count[LIST_HERO] > 1 && (rd_u32(object + OBJECT_ID) & ID_CHARACTER) != HERO_FIRST_ID) {
+        o->order = ++s_made;
+    } else {
+        o->order = -(++s_made);
+    }
+    if (!(rd_u32(object + OBJECT_FLAGS) & FLAG_NOT_SELECTED) && s_first_selected == 0) {
+        select_char_add(o->address);
+    }
+}
+
+/* The list of a name's first letter and the flags it gives; -1 for the
+ * kinds that are not characters. */
+static int name_list(int letter, u32 *flags)
+{
+    switch (letter) {
+    case 'H': *flags = FLAG_HERO; return LIST_HERO;
+    case 'F': *flags = FLAG_ENEMY; return LIST_ENEMY;
+    case 'N': *flags = FLAG_NPC; return LIST_NPC;
+    case 'B': *flags = FLAG_INANIMATE; return LIST_INANIMATE;
+    default: return -1;
+    }
+}
+
+/* The flags of a name's last character, which is taken off. */
+static u32 name_suffix(char *name, u32 flags)
+{
+    size_t n = strlen(name);
+    u32 more = 0;
+
+    if (n == 0) {
+        return 0;
+    }
+    switch (name[n - 1]) {
+    case '.': more = SUFFIX_DOT; break;
+    case '!': more = flags & FLAG_HERO_BIT ? SUFFIX_BANG_HERO : SUFFIX_BANG; break;
+    case '*': more = SUFFIX_STAR; break;
+    default: return 0;
+    }
+    name[n - 1] = 0;
+    return more;
+}
+
+/* silver.exe 0x004C4774 object_new_character: an object, its parts, its
+ * script run, at the place. The object's address, or a NEW_ value. */
+static s32 new_character(const char *given)
+{
+    char name[OBJECT_NAME_SIZE];
+    struct object *o = NULL;
+    struct script *script;
+    u8 *object, *place, *model;
+    u32 flags = 0;
+    int list, index, instance, total, i;
+
+    snprintf(name, sizeof(name), "%s", given);
+    for (i = 0; name[i] != 0; i++) {
+        name[i] = (char)upper((u8)name[i]);
+    }
+    total = s_list_count[LIST_HERO] + s_list_count[LIST_ENEMY] + s_list_count[LIST_NPC]
+          + s_list_count[LIST_INANIMATE];
+    if (total >= LISTS_MAX) {
+        return NEW_SLOTS_FULL;
+    }
+    list = name_list(name[0], &flags);
+    if (list < 0) {
+        return NEW_BAD_NAME;
+    }
+    if (s_list_count[list] >= LIST_MAX[list]) {
+        return NEW_LIST_FULL;
+    }
+    flags |= name_suffix(name, flags);
+    index = character_index(name + 1, &instance);
+    if (index < 0) {
+        return NEW_BAD_NAME;
+    }
+    for (i = 0; i < OBJECTS_MAX && o == NULL; i++) {
+        if (s_objects[i].address == 0) {
+            o = &s_objects[i];
+        }
+    }
+    if (o == NULL || (o->address = script_heap_new(OBJECT_SIZE)) == 0) {
+        return NEW_SLOTS_FULL;
+    }
+    o->list = list;
+    o->order = ++s_made;
+    snprintf(o->base, sizeof(o->base), "%s", name + 1);
+    s_list_count[list]++;
+    for (i = 0; i < PART_COUNT; i++) {
+        o->parts[i] = script_heap_new(PARTS[i][1]);
+        if (o->parts[i] == 0) {
+            object_free(o);
+            return NEW_SLOTS_FULL;
+        }
+        wr_u32(script_memory(o->address + PARTS[i][0], 4), o->parts[i]);
+    }
+    object = script_memory(o->address, OBJECT_SIZE);
+    wr_u32(object, OBJECT_MAGIC);
+    wr_u32(object + OBJECT_ID, ((u32)(index + 1) << 16) + (u32)instance);
+    wr_u32(object + OBJECT_FLAGS, OBJECT_FLAGS_NEW | flags);
+    snprintf((char *)object + OBJECT_NAME, OBJECT_NAME_SIZE, "%s", name);
+
+    script_set_variable(SCRIPT_VAR_OBJECT, (s32)o->address);
+    script = character_script(name + 1);
+    if (script != NULL) {
+        script_run(script, CHARACTER_ENTRY_PARTS);
+        script_set_variable(SCRIPT_VAR_OBJECT, (s32)o->address);
+        script_run(script, CHARACTER_ENTRY_SETUP);
+    }
+
+    /* 0x004BC474: the place. */
+    place = script_memory(s_place, PLACE_SIZE);
+    model = script_memory(o->parts[0], PARTS[0][1]);
+    wr_u32(object + OBJECT_PLACE_WORD, rd_u32(place + PLACE_WORD));
+    for (i = 0; i < 3; i++) {
+        float f = (float)(s32)rd_u32(place + PLACE_X + 4 * (u32)i);
+
+        put_float(model + MODEL_POSITION + 4 * (u32)i, f);
+        put_float(model + MODEL_POSITION_2 + 4 * (u32)i, f);
+    }
+    o->angle = (float)(s32)rd_u32(place + PLACE_ANGLE);
+    if (flags & FLAG_HERO_BIT) {
+        hero_add(o);
+    }
+    return (s32)o->address;
+}
+
+/* Sets the place (SCRIPT_OBJECT_PLACE) and makes the object
+ * (silver.exe 0x004BC294 object_new_by_name). 0 when it cannot. */
+static s32 make_at(const char *name, const s32 at[3], s32 angle, u32 word)
+{
+    u8 *place = script_memory(s_place, PLACE_SIZE);
+    s32 result;
+    int i;
+
+    if (name == NULL || place == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        wr_u32(place + PLACE_X + 4 * (u32)i, (u32)at[i]);
+    }
+    wr_u32(place + PLACE_ANGLE, (u32)(angle < 0 ? angle + FULL_TURN : angle));
+    wr_u32(place + PLACE_WORD, word);
+    if (name[0] == 'E' || name[0] == 'e' || name[0] == 'I' || name[0] == 'i') {
+        /* Effects (0x004BC3C0) and items (0x004F3954): not done. */
+        slv_log("object %s: effects and items not done yet\n", name);
+        return 0;
+    }
+    result = new_character(name);
+    switch (result) {
+    case NEW_BAD_NAME: slv_log("Invalid Character Name %s\n", name); return 0;
+    case NEW_LIST_FULL: slv_log("Exceeded List Nodes (Hero/Enemy/NPC?) with character %s\n", name); return 0;
+    case NEW_SLOTS_FULL: slv_log("Exceeded Char Slots with character %s\n", name); return 0;
+    default: return result;
+    }
+}
+
+/* Engine function 105 (silver.exe 0x0042FC84): the character with an id
+ * ((table index + 1) << 16 | instance), from the hero, enemy, NPC and
+ * inanimate lists in turn. The original stops the game when there is
+ * none ("Character Handle 0x%x For Character '%s' Not Found"). The
+ * original's lists are linked; here a list is searched in the order its
+ * objects were made. */
+static s32 native_find_character(s32 id, s32 b, s32 c, s32 d)
+{
+    int list, i;
+    const struct object *found = NULL;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    for (list = 0; list < LIST_COUNT && found == NULL; list++) {
+        for (i = 0; i < OBJECTS_MAX; i++) {
+            const struct object *o = &s_objects[i];
+            u8 *object = o->address != 0 ? script_memory(o->address + OBJECT_ID, 4) : NULL;
+
+            if (object != NULL && o->list == list && rd_u32(object) == (u32)id
+                && (found == NULL || o->order < found->order)) {
+                found = o;
+            }
+        }
+    }
+    if (found == NULL) {
+        slv_log("Character Handle 0x%x Not Found In Hero/Enemy/NPC/Inanimate Lists\n", (unsigned)id);
+        return 0;
+    }
+    return (s32)found->address;
+}
+
+/* x, y, z from script memory. */
+static int read_position(s32 address, s32 at[3])
+{
+    const u8 *p = script_memory((u32)address, 12);
+    int i;
+
+    for (i = 0; p != NULL && i < 3; i++) {
+        at[i] = (s32)rd_u32(p + 4 * (u32)i);
+    }
+    return p != NULL;
+}
+
+/* Engine function 114 (silver.exe 0x004345A4 get_first_selected_char):
+ * the selected hero. The original stops when there is none ("NULL
+ * Character Pointer In 'get_first_selected_char'. Should Only Be NULL If
+ * All Heros Are Dead."). */
+static s32 native_first_selected(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    if (s_first_selected == 0) {
+        slv_log("NULL Character Pointer In 'get_first_selected_char'\n");
+    }
+    return (s32)s_first_selected;
+}
+
+/* Engine function 147 (silver.exe 0x00432754): a character by name at a
+ * position, facing an angle. f147(&position, name, angle, word). */
+static s32 native_new_character(s32 position, s32 name_address, s32 angle, s32 word)
+{
+    s32 at[3];
+
+    if (!read_position(position, at)) {
+        return 0;
+    }
+    return make_at(script_string((u32)name_address), at, angle, (u32)word);
+}
+
+/* Engine function 151 (silver.exe 0x00432864): a character from the
+ * templates, its name followed by the instance when there is one.
+ * f151(template, instance, &position, angle). Not done: it counts the
+ * makings of template 0xB2 (0x0055FD8C) and sets variable 46 around the
+ * making from an engine flag (0x00562D70). */
+/* A template's name, with the instance when there is one, and its place
+ * word. 0 when there is no such template. */
+static int template_name(s32 index, s32 instance, char *full, u32 *word)
+{
+    u32 table = (u32)script_variable(SCRIPT_VAR_TEMPLATES);
+    const u8 *entry, *template;
+    const char *name;
+
+    entry = script_memory(table + ((u32)index & TEMPLATE_INDEX_MASK) * TEMPLATE_ENTRY, 4);
+    template = entry != NULL ? script_memory(rd_u32(entry), 8) : NULL;
+    name = template != NULL ? script_string(rd_u32(template)) : NULL;
+    if (name == NULL) {
+        slv_log("no character template %d\n", (int)index);
+        return 0;
+    }
+    if (instance > 0) {
+        snprintf(full, OBJECT_NAME_SIZE, "%s%d", name, (int)instance);
+    } else {
+        snprintf(full, OBJECT_NAME_SIZE, "%s", name);
+    }
+    *word = rd_u32(template + 4);
+    return 1;
+}
+
+static s32 native_new_from_template(s32 index, s32 instance, s32 position, s32 angle)
+{
+    char full[OBJECT_NAME_SIZE];
+    s32 at[3];
+    u32 word;
+
+    if (!template_name(index, instance, full, &word) || !read_position(position, at)) {
+        return 0;
+    }
+    return make_at(full, at, angle, word);
+}
+
+/* Engine function 150 (silver.exe 0x004346B0 init_char_at_door): a
+ * character from the templates at a door of the scene, its position
+ * truncated to whole numbers. f150(template, instance, door, angle),
+ * door 0 = A. Not done: the same counter and variable 46 as 151. */
+static s32 native_new_at_door(s32 index, s32 instance, s32 letter, s32 angle)
+{
+    const struct scenemap_door *door = s_map != NULL ? scenemap_door(s_map, (int)letter) : NULL;
+    char full[OBJECT_NAME_SIZE];
+    s32 at[3];
+    u32 word;
+
+    if (door == NULL) {
+        /* The original stops: "Door %c Does Not Exist in Destination Room." */
+        slv_log("Door %c Does Not Exist in Destination Room.\n", (int)('A' + letter));
+        return 0;
+    }
+    if (!template_name(index, instance, full, &word)) {
+        return 0;
+    }
+    at[0] = (s32)door->x;
+    at[1] = (s32)door->y;
+    at[2] = (s32)door->z;
+    return make_at(full, at, angle, word);
+}
+
+/* silver.exe 0x0042B880 dialog_find_speaker. The original's lists are
+ * linked; here a list is searched in the order its objects were made. */
+u32 object_find_speaker(const char *speaker)
+{
+    char name[OBJECT_NAME_SIZE];
+    const struct object *found = NULL;
+    size_t n;
+    u32 instance = 0;
+    int list, i;
+
+    snprintf(name, sizeof(name), "%s", speaker);
+    n = strlen(name);
+    if (n > 0 && name[n - 1] >= '0' && name[n - 1] <= '9') {
+        instance = (u32)(name[n - 1] - '0');
+        name[n - 1] = 0;
+    }
+    for (list = LIST_HERO; list <= LIST_NPC && found == NULL; list++) {
+        for (i = 0; i < OBJECTS_MAX; i++) {
+            const struct object *o = &s_objects[i];
+            const u8 *object = o->address != 0 ? script_memory(o->address, OBJECT_SIZE) : NULL;
+
+            if (object != NULL && o->list == list
+                && same_name((const char *)object + OBJECT_NAME + 1, name)
+                && (rd_u32(object + OBJECT_ID) & OBJECT_INSTANCE_MASK) == instance
+                && (found == NULL || o->order < found->order)) {
+                found = o;
+            }
+        }
+    }
+    return found != NULL ? found->address : 0;
+}
+
+void object_set_scene_map(const struct scenemap *map)
+{
+    s_map = map;
+}
+
+int object_load_globals(void)
+{
+    int i, ok = 1;
+
+    object_shutdown();
+    s_place = script_heap_new(PLACE_SIZE);
+    script_set_object(SCRIPT_OBJECT_PLACE, s_place);
+    for (i = 0; i < GLOBAL_SCRIPT_COUNT; i++) {
+        if (!script_load(&s_globals[i], GLOBAL_SCRIPTS[i])) {
+            slv_log("cannot load %s\n", GLOBAL_SCRIPTS[i]);
+            ok = 0;
+        }
+    }
+    s_globals_loaded = 1;
+    for (i = 0; i < GLOBAL_SCRIPT_COUNT && ok; i++) {
+        ok = script_run(&s_globals[i], 0);
+    }
+    script_set_native(NATIVE_NEW_CHARACTER, native_new_character);
+    script_set_native(NATIVE_NEW_FROM_TEMPLATE, native_new_from_template);
+    script_set_native(NATIVE_FIND_CHARACTER, native_find_character);
+    script_set_native(NATIVE_NEW_AT_DOOR, native_new_at_door);
+    script_set_native(NATIVE_FIRST_SELECTED, native_first_selected);
+    charanim_init_natives();
+    movement_init_natives();
+    dialog_init_natives();
+    control_init_natives();
+    return ok;
+}
+
+/* Takes an object out of the party. */
+static void unselect(u32 object)
+{
+    int i, j = 0;
+
+    for (i = 0; i < s_selected_count; i++) {
+        if (s_selected[i] != object) {
+            s_selected[j++] = s_selected[i];
+        }
+    }
+    s_selected_count = j;
+    if (s_first_selected == object) {
+        s_first_selected = 0;
+    }
+}
+
+/* silver.exe 0x00448B60 objects_leave_scene: every object but the heroes
+ * and those flagged to stay is freed. Not done: the heroes' own
+ * scene-change handler (+0x50, 0x004C5B88). */
+void object_leave_scene(void)
+{
+    int i;
+
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        struct object *o = &s_objects[i];
+        u32 flags;
+
+        if (o->address == 0) {
+            continue;
+        }
+        flags = rd_u32(script_memory(o->address + OBJECT_FLAGS, 4));
+        if (!(flags & (FLAG_KEPT | FLAG_NOT_FREED))) {
+            unselect(o->address);
+            object_free(o);
+        }
+    }
+    script_set_variable(SCRIPT_VAR_OBJECT, 0);
+}
+
+void object_free_all(void)
+{
+    int i;
+
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        if (s_objects[i].address != 0) {
+            object_free(&s_objects[i]);
+        }
+    }
+    s_selected_count = 0;
+    s_first_selected = 0;
+    for (i = 0; i < s_script_count; i++) {
+        script_free(&s_scripts[i].script);
+    }
+    s_script_count = 0;
+    script_set_variable(SCRIPT_VAR_OBJECT, 0);
+}
+
+void object_shutdown(void)
+{
+    int i;
+
+    object_free_all();
+    if (s_globals_loaded) {
+        for (i = 0; i < GLOBAL_SCRIPT_COUNT; i++) {
+            if (s_globals[i].bytes != NULL) {
+                script_free(&s_globals[i]);
+            }
+        }
+        memset(s_globals, 0, sizeof(s_globals));
+        s_globals_loaded = 0;
+    }
+    if (s_place != 0) {
+        script_heap_free(s_place);
+        s_place = 0;
+    }
+    script_set_object(SCRIPT_OBJECT_PLACE, 0);
+    script_set_native(NATIVE_NEW_CHARACTER, NULL);
+    script_set_native(NATIVE_NEW_FROM_TEMPLATE, NULL);
+    script_set_native(NATIVE_FIND_CHARACTER, NULL);
+    script_set_native(NATIVE_NEW_AT_DOOR, NULL);
+    script_set_native(NATIVE_FIRST_SELECTED, NULL);
+    s_map = NULL;
+}
+
+void object_place(int index, const float position[3], float angle)
+{
+    u8 *model;
+    int i;
+
+    if (index < 0 || index >= OBJECTS_MAX || s_objects[index].address == 0
+        || (model = script_memory(s_objects[index].parts[0], PARTS[0][1])) == NULL) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        put_float(model + MODEL_POSITION + 4 * (u32)i, position[i]);
+        put_float(model + MODEL_POSITION_2 + 4 * (u32)i, position[i]);
+    }
+    s_objects[index].angle = angle;
+}
+
+void object_place_heroes(const float position[3])
+{
+    int i;
+
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        if (s_objects[i].address != 0 && s_objects[i].list == LIST_HERO) {
+            object_place(i, position, s_objects[i].angle);
+        }
+    }
+}
+
+int object_index(u32 address)
+{
+    int i;
+
+    for (i = 0; address != 0 && i < OBJECTS_MAX; i++) {
+        if (s_objects[i].address == address) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int object_view(int index, struct object_view *out)
+{
+    const struct object *o;
+    const u8 *model;
+    int i;
+
+    if (index < 0 || index >= OBJECTS_MAX || s_objects[index].address == 0) {
+        return 0;
+    }
+    o = &s_objects[index];
+    model = script_memory(o->parts[0], PARTS[0][1]);
+    if (model == NULL) {
+        return 0;
+    }
+    out->name = o->base;
+    for (i = 0; i < 3; i++) {
+        out->position[i] = rd_f32(model + MODEL_POSITION + 4 * (u32)i);
+    }
+    out->angle = o->angle;
+    out->hero = o->list == LIST_HERO;
+    return 1;
+}

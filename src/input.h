@@ -1,0 +1,91 @@
+/*
+ * input.h - actions from every kind of input.
+ *
+ * The original reads DirectInput's mouse and keyboard, and its whole game
+ * (walking, picking up, the mouse gesture combat) is driven by the mouse.
+ * Here every device feeds one set of actions and two vectors, and the game
+ * reads only those, never a key code or a pad button:
+ *
+ *   - pointer devices (mouse, touch) give a position and two buttons;
+ *   - direct devices (gamepad, keyboard) give a movement vector, a camera
+ *     vector and verbs. No mouse pointer is emulated (docs/controls.md).
+ *
+ * Only the actions the scene viewer needs exist so far; the game's own
+ * (combat moves, hero selection, the spell and item rings) come with it.
+ */
+
+#ifndef SLV_INPUT_H
+#define SLV_INPUT_H
+
+#include "platform.h"
+
+enum input_device {
+    INPUT_DEVICE_MOUSE,
+    INPUT_DEVICE_TOUCH,
+    INPUT_DEVICE_KEYBOARD,
+    INPUT_DEVICE_PAD
+};
+
+enum input_action {
+    INPUT_POINTER_PRIMARY,      /* left click, tap */
+    INPUT_POINTER_SECONDARY,    /* right click */
+
+    INPUT_CONFIRM,
+    INPUT_CANCEL,
+
+    /* Steps for menus and lists, from the left stick, the d-pad or the
+     * arrows: pressed when the direction is taken, then again every
+     * INPUT_REPEAT_MS while it is held. */
+    INPUT_UP,
+    INPUT_DOWN,
+    INPUT_LEFT,
+    INPUT_RIGHT,
+
+    INPUT_TOGGLE_VIEW,          /* wide <-> 4:3 with bars */
+    INPUT_TOGGLE_FULLSCREEN,
+    INPUT_SCREENSHOT,
+    INPUT_QUIT,                 /* the window was closed */
+
+    INPUT_PAGE_NEXT,            /* viewer: the next scene */
+    INPUT_PAGE_PREV,
+
+    INPUT_ACTION_COUNT
+};
+
+#define INPUT_REPEAT_DELAY_MS 400
+#define INPUT_REPEAT_MS 120
+
+SLV_STATIC_ASSERT(INPUT_ACTION_COUNT <= 32, input_actions_fit_a_mask);
+
+struct input_state {
+    u32 down;       /* bit (1 << enum input_action): held now */
+    u32 pressed;    /* went down this frame */
+    u32 released;   /* went up this frame */
+
+    int pointer_x, pointer_y;   /* frame pixels */
+    int pointer_dx, pointer_dy; /* movement this frame while a button is held */
+
+    /* -1 .. 1 each, dead zone applied: the left stick, d-pad or arrows,
+     * and the right stick. */
+    float move_x, move_y;
+    float camera_x, camera_y;
+
+    enum input_device last_device;
+};
+
+extern struct input_state g_input;
+
+/* Reads every pending event and the pads; updates g_input. */
+void input_update(void);
+
+static inline int input_pressed(enum input_action a)
+{
+    return (g_input.pressed >> a) & 1;
+}
+
+static inline int input_down(enum input_action a)
+{
+    return (g_input.down >> a) & 1;
+}
+
+#endif /* SLV_INPUT_H */

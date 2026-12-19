@@ -1,0 +1,700 @@
+/*
+ * game.c - the game's states and its loop (game.h).
+ *
+ * Only the main menu is reimplemented so far. START comes back to the
+ * menu (the game is not there yet), QUIT ends the program.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "background.h"
+#include "banks.h"
+#include "clock.h"
+#include "font.h"
+#include "game.h"
+#include "input.h"
+#include "level.h"
+#include "menu.h"
+#include "mixer.h"
+#include "object.h"
+#include "platform.h"
+#include "sceneanim.h"
+#include "scenemap.h"
+#include "screen.h"
+#include "script.h"
+#include "sfx.h"
+#include "stream.h"
+#include "actors.h"
+#include "camera.h"
+#include "charanim.h"
+#include "control.h"
+#include "dialog.h"
+#include "movement.h"
+#include "smacker.h"
+#include "sprite.h"
+#include "text.h"
+#include "util.h"
+
+#define MENU_VIDEO "intro/silver2.smk"     /* 0x00574B00 */
+/* The fixed colours: the original reads "%sfixed.pal" from its install
+ * folder (0x004467F4), where the CD's installer copies SETUP/FIXED.PAL; the
+ * Steam release has it next to silver/. */
+static const char *const FIXED_PALETTE[] = { "fixed.pal", "../fixed.pal", "../setup/fixed.pal" };
+#define FIXED_COLOURS 32                    /* 0x60 bytes over the video's palette */
+#define MENU_PARCHMENT "levels/MENU.RAW"    /* 0x00531654: SILVER\\LEVELS\\menu.raw */
+#define MENU_FONT "FONT"
+#define MENU_SMALL_FONT "SMALFONT"
+#define CURSOR_BANK "MOUSE"
+#define CURSOR_FRAME 0                      /* 0x00413A98 */
+#define FADE_TICKS 64                       /* 0x00413E14: 0x40 */
+#define TICK_MS 16                          /* see main_menu below */
+#define SHOT_TICKS (FADE_TICKS + 10)        /* --shot: past the fade in */
+
+static struct {
+    enum game_state state;
+    int running;
+    int window;                 /* 0 when making a --shot */
+
+    /* The main menu's resources (state_main_menu 0x004132D0). */
+    int menu_open;
+    struct smacker video;
+    struct background parchment;
+    struct font font, small_font;
+    struct sprite_bank cursor;
+    struct text_file text;
+    u32 video_clock;            /* ms of video still to show */
+    u8 fixed[768];              /* fixed.pal */
+    u8 palette[768];            /* the video's, with the fixed colours */
+    enum menu_result leaving;   /* fading out towards it */
+    int fade;                   /* ticks of the fade still to run */
+    int fading_out;
+} g;
+
+/* ---- the palette fade ------------------------------------------------- */
+
+/* silver.exe 0x00413E14 palette_fade_start, 0x004140B8 palette_fade_step
+ * The palette at `level` (0 black .. FADE_TICKS full). The original
+ * steps each component in 16.16 fixed point; this scales it, which
+ * differs by at most one step. */
+static void set_faded_palette(const u8 *rgb, int level)
+{
+    u8 out[768];
+    int i;
+
+    for (i = 0; i < 768; i++) {
+        out[i] = (u8)((rgb[i] * level) / FADE_TICKS);
+    }
+    screen_set_palette(out);
+}
+
+/* ---- the main menu ---------------------------------------------------- */
+
+/* silver.exe 0x004467F4 fixed_pal_load
+ * fixed.pal, 256 colours of 8-bit components. Its first
+ * FIXED_COLOURS are the text and cursor colours of every screen. */
+static void load_fixed_palette(void)
+{
+    size_t size = 0;
+    u8 *data = NULL;
+    size_t i;
+
+    for (i = 0; i < sizeof(FIXED_PALETTE) / sizeof(FIXED_PALETTE[0]) && data == NULL; i++) {
+        data = slv_load_file(FIXED_PALETTE[i], &size);
+    }
+    if (data == NULL || size != sizeof(g.fixed)) {
+        slv_fatal("Cannot read fixed.pal. It is SETUP/FIXED.PAL on CD 1, and next to the Steam "
+                  "release's silver/ folder: copy it into the data folder (README.md).");
+    }
+    memcpy(g.fixed, data, sizeof(g.fixed));
+    free(data);
+}
+
+/* silver.exe 0x00413449 state_main_menu (its palette), 0x0053111C
+ * menu_parchment_enter: the video's palette, its first colours
+ * from fixed.pal. The parchment's pages (0x0053111C) use its own whole
+ * palette. Either way the first colour is black. */
+static void menu_palette(void)
+{
+    if (menu_on_parchment()) {
+        memcpy(g.palette, g.parchment.palette, sizeof(g.palette));
+    } else {
+        memcpy(g.palette, g.video.palette, sizeof(g.palette));
+        memcpy(g.palette, g.fixed, FIXED_COLOURS * 3);
+    }
+    g.palette[0] = g.palette[1] = g.palette[2] = 0;
+}
+
+static void main_menu_close(void)
+{
+    smacker_close(&g.video);
+    background_free(&g.parchment);
+    font_free(&g.font);
+    font_free(&g.small_font);
+    sprite_bank_free(&g.cursor);
+    text_free(&g.text);
+    g.menu_open = 0;
+}
+
+/* silver.exe 0x004132D0 state_main_menu (its first call): the video, the banks, the
+ * text, the cursor at the centre. */
+static void main_menu_enter(void)
+{
+    load_fixed_palette();
+    if (!smacker_open(&g.video, MENU_VIDEO)) {
+        slv_fatal("Cannot read %s. Copy the game's files into data/ (README.md).", MENU_VIDEO);
+    }
+    if (!background_load_raw(&g.parchment, MENU_PARCHMENT)) {
+        slv_fatal("Cannot read %s", MENU_PARCHMENT);
+    }
+    if (!font_load(&g.font, MENU_FONT) || !font_load(&g.small_font, MENU_SMALL_FONT)
+        || !sprite_bank_load(&g.cursor, CURSOR_BANK)) {
+        slv_fatal("Cannot read the menu's sprites (sprites/FONT.SPR, SMALFONT.SPR, MOUSE.SPR)");
+    }
+    if (!text_load(&g.text, TEXT_GLOBAL)) {
+        slv_fatal("Cannot read %s", TEXT_GLOBAL);
+    }
+    if (!smacker_next(&g.video)) {
+        slv_fatal("%s is damaged", MENU_VIDEO);
+    }
+    g.video_clock = 0;
+    menu_open(g_menu_main, &g.font, &g.small_font, &g.text);
+    g.leaving = MENU_RESULT_NONE;
+    g.fade = FADE_TICKS;
+    g.fading_out = 0;
+    g.menu_open = 1;
+}
+
+static void draw_cursor(void)
+{
+    if (g_input.last_device != INPUT_DEVICE_MOUSE) {
+        return; /* no pointer is drawn for a pad, the keyboard or touch */
+    }
+    sprite_draw(&g.cursor, CURSOR_FRAME, g_input.pointer_x, g_input.pointer_y, g_screen.pixels,
+                g_screen.width, 0, 0, g_screen.width, g_screen.height);
+}
+
+/* silver.exe 0x0041360C main_menu_tick: the video, the menu, the cursor, and the
+ * fade before the next state. The original runs a tick a screen refresh
+ * and the video a frame a tick; here the loop runs at about 60 ticks a
+ * second and the video at its own rate (40 ms a frame). */
+static enum game_state main_menu_tick(void)
+{
+    enum menu_result result;
+    int level;
+
+    if (!g.menu_open) {
+        main_menu_enter();
+    }
+
+    if (g.leaving == MENU_RESULT_NONE) {
+        result = menu_step();
+        if (result != MENU_RESULT_NONE) {
+            g.leaving = result;
+            g.fading_out = 1;
+            g.fade = FADE_TICKS;
+        }
+    }
+
+    /* Over the parchment the video stands still (0x00530EAC draws the
+     * parchment once). */
+    screen_clear(0);
+    if (menu_on_parchment()) {
+        screen_draw_image(g.parchment.pixels, g.parchment.width, g.parchment.height, 0, 0);
+    } else {
+        g.video_clock += TICK_MS;
+        while (g.video_clock >= (u32)g.video.frame_ms) {
+            g.video_clock -= (u32)g.video.frame_ms;
+            if (!smacker_next(&g.video)) {
+                slv_fatal("%s is damaged", MENU_VIDEO);
+            }
+        }
+        screen_draw_image(g.video.pixels, g.video.width, g.video.height, 0, 0);
+    }
+    menu_draw();
+    draw_cursor();
+    screen_draw_bars();
+
+    if (g.fade > 0) {
+        g.fade--;
+    }
+    level = g.fading_out ? g.fade : FADE_TICKS - g.fade;
+    menu_palette();
+    set_faded_palette(g.palette, level);
+
+    if (g.fading_out && g.fade == 0) {
+        enum menu_result leaving = g.leaving;
+
+        main_menu_close();
+        if (leaving == MENU_RESULT_QUIT) {
+            return GAME_STATE_QUIT;
+        }
+        return GAME_STATE_NEW_GAME;
+    }
+    return GAME_STATE_MAIN_MENU;
+}
+
+/* ---- a new game, the game --------------------------------------------- */
+
+#define CAMERA_SPEED 8.0f   /* pixels a tick at full stick */
+
+/* A scene script's entries the engine runs (silver.exe 0x004BBBD8). */
+enum {
+    SCENE_ENTRY_START = 0,      /* the scene is set up */
+    SCENE_ENTRY_OBJECT = 1,     /* each tick, by its object (0x004BC8B4) */
+    SCENE_ENTRY_LEAVE = 2       /* the scene is left (0x004BB4AC) */
+};
+
+static struct {
+    int level, scene;
+    int scene_loaded;
+    struct background background;
+    struct script script;       /* the scene's script (0x00565D00) */
+    struct scenemap map;        /* its walk map and doors (0x00691674) */
+    struct camera camera;       /* its camera (0x005D3A18) */
+    int camera_ok;
+    struct scenedepth depth;    /* what of the picture is in front (0x0068CEA8) */
+    int depth_ok;
+    int script_loaded;
+    int script_stopped;         /* its start stopped on an error */
+    float camera_x, camera_y;
+    u32 tick_time;              /* toward the next logic tick, in ms * CLOCK_TICKS_PER_SECOND */
+    struct {                    /* a scene change the script asked for (0x00693618) */
+        int pending;
+        char level[32], scene[32];
+        int placed;
+        float position[3];      /* 0x00693644 */
+    } exit;
+} play;
+
+static void play_leave_scene(void);
+static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state);
+
+#define NATIVE_EXIT_SCENE 230   /* 0x004BAC00 */
+
+static void play_close(void)
+{
+    play_leave_scene();
+    actors_free();
+    stream_shutdown();
+    sfx_shutdown();
+    object_shutdown();
+    level_free_tables();
+    banks_free_all();
+    memset(&play, 0, sizeof(play));
+}
+
+/* silver.exe 0x00445D50 game_new_init, the parts done: the scripts that
+ * load the sprite banks and the level table, and the start
+ * (0x004466F4) into the level and scene variables. */
+static enum game_state game_new(void)
+{
+    play_close();
+    clock_reset();
+    control_reset();
+    if (!sfx_load_defs()) {
+        slv_log("no sound effects: sound/sfxdefs.SCT does not load\n");
+    }
+    stream_init();
+    if (!level_load_tables() || !object_load_globals()
+        || !level_find_start(&play.level, &play.scene)) {
+        slv_log("a new game could not start\n");
+        play_close();
+        return GAME_STATE_MAIN_MENU;
+    }
+    script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
+    script_set_variable(SCRIPT_VAR_LEVEL, play.level);
+    script_set_variable(SCRIPT_VAR_SCENE, play.scene);
+    return GAME_STATE_IN_GAME;
+}
+
+/* silver.exe 0x00444C90 game_level_enter and 0x004BBBD8 scene_enter, the
+ * parts done: the scene's background (0x004B7CC8), its script
+ * levels/<level>/<scene>/<scene>.SCT and the script's entry 0 once the
+ * scene is set up (0x004BC13F). */
+static int play_enter_scene(void)
+{
+    char name[256];
+    int max_x, max_y;
+    const char *level, *scene;
+
+    play.level = script_variable(SCRIPT_VAR_LEVEL);
+    play.scene = script_variable(SCRIPT_VAR_SCENE);
+    level_scene_file(play.level, play.scene, name, sizeof(name));
+    if (!background_load_pak(&play.background, name)) {
+        slv_log("cannot read the scene %s\n", name);
+        return 0;
+    }
+    slv_log("scene %s (%d x %d)\n", name, play.background.width, play.background.height);
+    script_set_object(SCRIPT_OBJECT_SCENE, level_scene_entry(play.level, play.scene));
+    if (!scenemap_read(&play.map, play.background.chunk[BACKGROUND_CHUNK_MAP],
+                       play.background.chunk_size[BACKGROUND_CHUNK_MAP])) {
+        slv_log("the scene %s has no readable map\n", name);
+    }
+    object_set_scene_map(&play.map);
+    movement_set_scene_map(&play.map);
+    play.camera_ok = camera_read(&play.camera, play.background.chunk[BACKGROUND_CHUNK_5],
+                                 play.background.chunk_size[BACKGROUND_CHUNK_5], play.background.width,
+                                 play.background.height);
+    play.depth_ok = scenedepth_read(&play.depth, play.background.chunk[BACKGROUND_CHUNK_3],
+                                    play.background.chunk_size[BACKGROUND_CHUNK_3]);
+    level = level_name(play.level);
+    scene = level_scene_name(play.level, play.scene);
+    sceneanim_begin(level, scene, &play.background);
+    dialog_enter_scene(level, scene);   /* 0x004BBEB8, before the script starts */
+    snprintf(name, sizeof(name), "levels/%s/%s/%s.SCT", level, scene, scene);
+    play.script_loaded = script_load(&play.script, name);
+    if (play.script_loaded) {
+        play.script_stopped = !script_run(&play.script, SCENE_ENTRY_START);
+    } else {
+        slv_log("the scene %s has no script\n", name);
+    }
+    screen_set_palette(play.background.palette);
+    screen_camera_range(play.background.width, play.background.height, &max_x, &max_y);
+    play.camera_x = (float)(max_x / 2);
+    play.camera_y = (float)(max_y / 2);
+    play.scene_loaded = 1;
+    return 1;
+}
+
+/* Engine function 230 (silver.exe 0x004BAC00 script_exit_scene):
+ * f230(level, scene, position, state) leaves for the scene by its
+ * names, the heroes at the position (three words). The original also
+ * sets the control mode 0, and runs the new scene's script to the state
+ * (0x00565D0C, scene_enter 0x004BBDC4) when it is above 1; not done. */
+static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state)
+{
+    const char *level_name_p = script_string((u32)level);
+    const char *scene_name_p = script_string((u32)scene);
+    const u8 *at = position != 0 ? script_memory((u32)position, 12) : NULL;
+    int i;
+
+    (void)state;
+    if (level_name_p == NULL || scene_name_p == NULL) {
+        slv_log("f230: no scene name\n");
+        return 0;
+    }
+    snprintf(play.exit.level, sizeof(play.exit.level), "%s", level_name_p);
+    snprintf(play.exit.scene, sizeof(play.exit.scene), "%s", scene_name_p);
+    play.exit.placed = at != NULL;
+    if (at == NULL) {
+        slv_log("script_exit_scene: No position in new scene given in script\n");
+    }
+    for (i = 0; at != NULL && i < 3; i++) {
+        play.exit.position[i] = (float)(s32)rd_u32(at + 4 * i);
+    }
+    play.exit.pending = 1;
+    control_set(0);
+    return 0;
+}
+
+/* silver.exe 0x004453FC (state 2 of 0x00693618): the scene by its names
+ * (0x004BAAB0, 0x004BAB4C), then scene_enter. */
+static int play_take_exit(void)
+{
+    int level, scene;
+
+    play.exit.pending = 0;
+    if (!level_find(play.exit.level, play.exit.scene, &level, &scene)) {
+        slv_log("f230: no scene %s/%s\n", play.exit.level, play.exit.scene);
+        return 1;
+    }
+    play_leave_scene();
+    script_set_variable(SCRIPT_VAR_LEVEL, level);
+    script_set_variable(SCRIPT_VAR_SCENE, scene);
+    if (!play_enter_scene()) {
+        return 0;
+    }
+    if (play.exit.placed) {
+        object_place_heroes(play.exit.position);
+    }
+    return 1;
+}
+
+/* silver.exe 0x00444D3C state_in_game, one logic tick: the objects'
+ * updates (0x004479DC: the scene's object runs its script's entry 1,
+ * 0x004BC8B4 object_run_script; the characters move), then the clock
+ * and the tick counters. Not done: 0x00447D94 before them, and the
+ * counter at 0x00562CA0. */
+static void play_tick(void)
+{
+    if (play.script_loaded && !play.script_stopped) {
+        play.script_stopped = !script_run(&play.script, SCENE_ENTRY_OBJECT);
+    }
+    dialog_update();
+    movement_tick();
+    charanim_tick();
+    clock_tick();
+    script_set_variable(SCRIPT_VAR_TICKS, script_variable(SCRIPT_VAR_TICKS) + 1);
+    dialog_tick();
+}
+
+/* Leaves the scene, keeping the level table. */
+static void play_leave_scene(void)
+{
+    sfx_leave_scene();
+    dialog_leave_scene();
+    sceneanim_end();
+    object_leave_scene();
+    charanim_leave_scene();
+    object_set_scene_map(NULL);
+    movement_set_scene_map(NULL);
+    scenemap_free(&play.map);
+    if (play.script_loaded) {
+        script_free(&play.script);
+    }
+    if (play.scene_loaded) {
+        background_free(&play.background);
+    }
+    script_set_object(SCRIPT_OBJECT_SCENE, 0);
+    play.script_loaded = play.scene_loaded = play.script_stopped = 0;
+}
+
+/* The engine functions most waited for, first. */
+static void print_missing_natives(void)
+{
+    int order[SCRIPT_NATIVE_COUNT], n = 0, i, j;
+
+    for (i = 0; i < SCRIPT_NATIVE_COUNT; i++) {
+        if (script_native_missing(i) == 0) {
+            continue;
+        }
+        for (j = n; j > 0 && script_native_missing(order[j - 1]) < script_native_missing(i); j--) {
+            order[j] = order[j - 1];
+        }
+        order[j] = i;
+        n++;
+    }
+    printf("%d engine functions not done:", n);
+    for (i = 0; i < n; i++) {
+        printf("%s%d x%u", i % 8 == 0 ? "\n   " : "  ", order[i], (unsigned)script_native_missing(order[i]));
+    }
+    printf("\n");
+}
+
+/* The scene where the game makes DAVID, the first hero. */
+#define CHECK_PARTY_LEVEL "VERDANTE"
+#define CHECK_PARTY_SCENE "Davhouse"
+
+/* Enters a scene and leaves it; 0 when it does not load. Counts it. */
+static int check_scene(int level, int scene, int *no_script, int *stopped)
+{
+    script_set_variable(SCRIPT_VAR_LEVEL, level);
+    script_set_variable(SCRIPT_VAR_SCENE, scene);
+    if (!play_enter_scene()) {
+        return 0;
+    }
+    *no_script += !play.script_loaded;
+    *stopped += play.script_stopped;
+    play_leave_scene();
+    return 1;
+}
+
+int game_check_scenes(void)
+{
+    int level, scene, scenes = 0, failed = 0, absent = 0, no_script = 0, stopped = 0;
+    int party_level, party_scene, party_stopped = 0, unused = 0;
+    char name[256], path[512];
+
+    memset(&play, 0, sizeof(play));
+    clock_reset();
+    stream_init();
+    if (!sfx_load_defs() || !level_load_tables() || !object_load_globals()) {
+        fprintf(stderr, "silver: no sound events, level table or character scripts\n");
+        return 1;
+    }
+    script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
+    for (level = 0; level < level_count(); level++) {
+        for (scene = 0; scene < level_scene_count(level); scene++) {
+            scenes++;
+            level_scene_file(level, scene, name, sizeof(name));
+            if (!platform_find_data_file(name, path, sizeof(path))) {
+                absent++;   /* in levels.sct, but not in the data: cut */
+                continue;
+            }
+            if (!check_scene(level, scene, &no_script, &stopped)) {
+                printf("%s/%s: does not load\n", level_name(level), level_scene_name(level, scene));
+                failed++;
+            }
+            object_free_all();  /* each scene on its own, without the heroes */
+            /* Again with the heroes Davhouse makes, kept when it is left. */
+            if (level_find(CHECK_PARTY_LEVEL, CHECK_PARTY_SCENE, &party_level, &party_scene)) {
+                check_scene(party_level, party_scene, &unused, &unused);
+                check_scene(level, scene, &unused, &party_stopped);
+                object_free_all();
+            }
+        }
+    }
+    printf("%d scenes: %d not in the data, %d do not load, %d without a script, %d starts stopped"
+           " (%d after %s, which makes the hero)\n",
+           scenes, absent, failed, no_script, stopped, party_stopped, CHECK_PARTY_SCENE);
+    print_missing_natives();
+    play_close();
+    return failed != 0;
+}
+
+/* silver.exe 0x00444D3C state_in_game, the part done: the scene, and a
+ * camera to look around it. Cancel leaves the game (the original leaves
+ * through its in-game menu, not done yet). */
+static enum game_state in_game_tick(void)
+{
+    int max_x, max_y, ticks;
+
+    if (!play.scene_loaded && !play_enter_scene()) {
+        return GAME_STATE_LEAVE_GAME;
+    }
+    if (input_pressed(INPUT_CANCEL)) {
+        return GAME_STATE_LEAVE_GAME;
+    }
+    play.camera_x += (g_input.move_x + g_input.camera_x) * CAMERA_SPEED - (float)g_input.pointer_dx;
+    play.camera_y += (g_input.move_y + g_input.camera_y) * CAMERA_SPEED - (float)g_input.pointer_dy;
+    screen_camera_range(play.background.width, play.background.height, &max_x, &max_y);
+    play.camera_x = SLV_CLAMP(play.camera_x, 0.0f, (float)max_x);
+    play.camera_y = SLV_CLAMP(play.camera_y, 0.0f, (float)max_y);
+
+    /* The logic runs CLOCK_TICKS_PER_SECOND times a second, the
+     * original's way: as many ticks as the frame's time holds. */
+    play.tick_time += TICK_MS * CLOCK_TICKS_PER_SECOND;
+    ticks = 0;
+    while (play.tick_time >= 1000) {
+        play.tick_time -= 1000;
+        play_tick();
+        sfx_events_tick();
+        ticks++;
+        if (play.exit.pending && !play_take_exit()) {
+            return GAME_STATE_LEAVE_GAME;
+        }
+    }
+    sfx_update(ticks);
+    stream_update(TICK_MS);
+    sceneanim_tick(TICK_MS);
+    screen_clear(0);
+    screen_draw_image(play.background.pixels, play.background.width, play.background.height,
+                      (int)play.camera_x, (int)play.camera_y);
+    if (play.camera_ok) {
+        struct render3d_target t;
+        struct actors_scene scene;
+
+        scene.camera = &play.camera;
+        scene.depth = play.depth_ok ? &play.depth : NULL;
+        scene.picture = play.background.pixels;
+        scene.picture_width = play.background.width;
+        scene.picture_height = play.background.height;
+        screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
+                            (int)play.camera_y, &t.origin_x, &t.origin_y);
+        t.pixels = g_screen.pixels;
+        t.pitch = g_screen.width;
+        t.clip_x0 = g_screen.origin_x;
+        t.clip_x1 = g_screen.origin_x + g_screen.view_width;
+        t.clip_y0 = 0;
+        t.clip_y1 = g_screen.height;
+        actors_draw(&scene, &t);
+    }
+    screen_draw_bars();
+    return GAME_STATE_IN_GAME;
+}
+
+/* silver.exe 0x00445F68: leaves the game for the main menu. */
+static enum game_state game_leave(void)
+{
+    play_close();
+    return GAME_STATE_MAIN_MENU;
+}
+
+/* ---- the state machine ------------------------------------------------ */
+
+/* silver.exe 0x0041A16C game_state_step */
+static void game_state_step(void)
+{
+    switch (g.state) {
+    case GAME_STATE_MAIN_MENU:
+        g.state = main_menu_tick();
+        break;
+    case GAME_STATE_NEW_GAME:
+        g.state = game_new();
+        break;
+    case GAME_STATE_IN_GAME:
+        g.state = in_game_tick();
+        break;
+    case GAME_STATE_LEAVE_GAME:
+        g.state = game_leave();
+        break;
+    case GAME_STATE_QUIT:
+        g.running = 0;
+        break;
+    default:
+        slv_log("game state %d is not reimplemented yet\n", (int)g.state);
+        g.state = GAME_STATE_MAIN_MENU;
+        break;
+    }
+}
+
+int game_run(const struct game_options *opt)
+{
+    memset(&g, 0, sizeof(g));
+    g.state = opt->new_game ? GAME_STATE_NEW_GAME : GAME_STATE_MAIN_MENU;
+    g.running = 1;
+
+    if (opt->shot != NULL) {
+        int t;
+
+        g_input.last_device = INPUT_DEVICE_KEYBOARD;
+        for (t = 0; t < SHOT_TICKS + opt->shot_ticks; t++) {
+            game_state_step();
+        }
+        if (!screen_write_ppm(opt->shot)) {
+            slv_fatal("Cannot write %s", opt->shot);
+        }
+        if (g.menu_open) {
+            main_menu_close();
+        }
+        play_close();
+        return 0;
+    }
+
+    if (!platform_video_init("Silver", g_screen.width, g_screen.height)) {
+        slv_fatal("Cannot open a window");
+    }
+    platform_show_system_cursor(0);
+    if (!mixer_open()) {
+        slv_log("no sound output: the game runs silent\n");
+    }
+    g_input.pointer_x = g_screen.fixed_x + SCREEN_WIDTH / 2;
+    g_input.pointer_y = SCREEN_HEIGHT / 2;
+    while (g.running) {
+        u32 start = platform_ticks(), spent;
+
+        input_update();
+        if (input_pressed(INPUT_QUIT)) {
+            break;
+        }
+        if (input_pressed(INPUT_TOGGLE_FULLSCREEN)) {
+            platform_video_toggle_fullscreen();
+        }
+        if (input_pressed(INPUT_TOGGLE_VIEW)) {
+            screen_toggle_view();
+        }
+        game_state_step();
+        if (input_pressed(INPUT_SCREENSHOT)) {
+            char path[1200];
+
+            snprintf(path, sizeof(path), "%s/shot-%u.ppm", platform_save_dir(), platform_ticks());
+            if (screen_write_ppm(path)) {
+                printf("saved %s\n", path);
+            }
+        }
+        screen_present();
+        spent = platform_ticks() - start;
+        if (spent < TICK_MS) {
+            platform_delay(TICK_MS - spent);
+        }
+    }
+    if (g.menu_open) {
+        main_menu_close();
+    }
+    play_close();
+    mixer_close();
+    platform_video_shutdown();
+    return 0;
+}

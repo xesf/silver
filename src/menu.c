@@ -1,0 +1,482 @@
+/*
+ * menu.c - the menu pages (menu.h).
+ *
+ * Each frame the page is laid out (0x00531E14), the input picks the
+ * focused item and what is chosen, and the page is drawn. The original
+ * does all three in one pass, with the mouse only; here the focus also
+ * follows the gamepad and the keyboard, and the pointer when it moves.
+ *
+ * Not done yet: the LOAD page (save slots), the values of PREFS and
+ * SOUND (choices and sliders), the hover sound (0x0053437C plays effect
+ * 1), the letter hotkeys (0x00533C30), and the page callbacks of LOAD
+ * and OPTIONS (0x00530E50 on opening, 0x00530E80 on closing).
+ */
+
+#include <string.h>
+
+#include "font.h"
+#include "input.h"
+#include "menu.h"
+#include "screen.h"
+#include "sprite.h"
+#include "text.h"
+
+#define MENU_CENTRE_X 320       /* centred items: 320 - width / 2 */
+#define MENU_CENTRE_Y 240
+#define MENU_LEFT_X 32          /* other items (0x00692FE4) */
+#define MENU_TOP_MIN 32         /* the page never starts higher */
+#define MENU_LINE_GAP 8         /* line height: font + 8 */
+#define MENU_HEADING_Y 80
+#define MENU_VALUE_X 466        /* choices' and sliders' values */
+#define MENU_LINE_ADVANCE 6     /* MENU_ITEM_LINE: y after it, and x a character */
+#define MENU_LINE_SHADE (-7)
+#define MENU_MAX_DEPTH 16       /* the original keeps 16 pages (0x006927F0) */
+#define MENU_MAX_TARGETS 32
+
+/* Text shades (style[0] normal, style[1] under the pointer). */
+static const int STYLE_MAIN[8] = { -3, 0, 144, 144, 128, 160, 144, 176 };    /* 0x00569EFC */
+static const int STYLE_PAGE[8] = { 144, 160, 144, 144, 128, 160, 144, 176 }; /* 0x00569F1C */
+
+/* ---- the pages, transcribed from silver.exe ---------------------------- */
+
+/* Each page is defined before the pages that open it. */
+
+/* 0x0056A38C: "SURE (YES/NO)". The answer goes to 0x00692FA0: YES is
+ * the quit action, NO the back action. */
+static const struct menu_question QUESTION_QUIT = { "SURE", "YES", "NO" };
+
+#define END { (enum menu_item_type)0, 0, NULL, 0, NULL, 0, NULL, NULL, NULL }
+
+/* 0x0056A878: the choices' values are not done yet. */
+static const struct menu_item PAGE_PREFS[] = {
+    { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_PAGE, NULL, NULL },
+    { MENU_ITEM_HEADING, MENU_FLAG_CENTRED, "PREFS", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SLIDER, 0, "BRIGHT", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_CHOICE, 0, "MENU_SET", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_CHOICE, 0, "ENERGY", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_CHOICE, 0, "AUTO_RAN", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_CHOICE, 0, "COM_DIA", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_CHOICE, 0, "LFTMOUSE", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL },
+    { MENU_ITEM_BACK, MENU_FLAG_CENTRED, "BACK", MENU_ACTION_BACK, NULL, 0, NULL, NULL, NULL },
+    END
+};
+
+/* 0x0056A7B8: the sliders are not done yet. */
+static const struct menu_item PAGE_SOUND[] = {
+    { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_PAGE, NULL, NULL },
+    { MENU_ITEM_HEADING, MENU_FLAG_CENTRED, "SOUND", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SLIDER, 0, "SFX_VOL", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SLIDER, 0, "MUS_VOL", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SLIDER, 0, "SPEC_VOL", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL },
+    { MENU_ITEM_BACK, MENU_FLAG_CENTRED, "BACK", MENU_ACTION_BACK, NULL, 0, NULL, NULL, NULL },
+    END
+};
+
+/* 0x0056A6B0: the save slots (types 11, 6, 5) are not done yet. */
+static const struct menu_item PAGE_LOAD[] = {
+    { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_PAGE, NULL, NULL },
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL },
+    { MENU_ITEM_BACK, MENU_FLAG_CENTRED, "BACK", MENU_ACTION_BACK, NULL, 0, NULL, NULL, NULL },
+    END
+};
+
+/* 0x0056AC28 */
+static const struct menu_item PAGE_OPTIONS[] = {
+    { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_PAGE, NULL, NULL },
+    { MENU_ITEM_HEADING, MENU_FLAG_CENTRED, "OPTIONS", 0, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "PREFS", 8, PAGE_PREFS, 0, NULL, NULL, NULL },
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "SOUND", 9, PAGE_SOUND, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL },
+    { MENU_ITEM_BACK, MENU_FLAG_CENTRED, "BACK", MENU_ACTION_BACK, NULL, 0, NULL, NULL, NULL },
+    END
+};
+
+/* 0x0056AD78 */
+static const struct menu_item PAGE_QUIT[] = {
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 432, NULL, NULL, NULL },
+    { MENU_ITEM_QUESTION, MENU_FLAG_CENTRED, NULL, 1, NULL, 0, NULL, NULL, &QUESTION_QUIT },
+    END
+};
+
+/* 0x0056ADC0 */
+const struct menu_item g_menu_main[] = {
+    { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_MAIN, NULL, NULL },
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 368, NULL, NULL, NULL },
+    { MENU_ITEM_FLAG, MENU_FLAG_CENTRED, "START", 3, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED | MENU_FLAG_PARCHMENT, "LOAD", 5, PAGE_LOAD, 0, NULL, NULL, NULL },
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED | MENU_FLAG_PARCHMENT, "OPTIONS", 7, PAGE_OPTIONS, 0, NULL, NULL, NULL },
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "QUIT", 11, PAGE_QUIT, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 474, NULL, NULL, NULL },
+    { MENU_ITEM_LINE, MENU_FLAG_CENTRED, NULL, 0, NULL, 0, NULL,
+      "(C)Copyright Infogrames United Kingdom Ltd 1999.", NULL },
+    END
+};
+
+/* ---- state ------------------------------------------------------------ */
+
+/* Something the player can choose: a text item, or one answer of a
+ * question. */
+struct target {
+    const struct menu_item *item;
+    int answer;                 /* questions: 1 yes, 0 no; else -1 */
+    int x, y, w, h;             /* the pointer's rectangle */
+};
+
+static struct {
+    const struct font *font, *small_font;
+    const struct text_file *text;
+    const struct menu_item *page;
+    const struct menu_item *stack[MENU_MAX_DEPTH];
+    int depth;
+    int parchment_depth;        /* the depth the parchment was opened at; 0 none */
+    const int *style;
+    int focus;                  /* index into targets, -1 none */
+    int new_game;               /* 0x00692FA4, set by START */
+    struct target targets[MENU_MAX_TARGETS];
+    int target_count;
+} s;
+
+static const char *text_of(const char *key)
+{
+    return text_get(s.text, key);
+}
+
+static int line_height(void)
+{
+    return s.font->line_height + MENU_LINE_GAP;
+}
+
+static int is_target(const struct menu_item *item)
+{
+    switch (item->type) {
+    case MENU_ITEM_BUTTON_1:
+    case MENU_ITEM_BUTTON:
+    case MENU_ITEM_BUTTON_7:
+    case MENU_ITEM_BACK:
+    case MENU_ITEM_FLAG:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static int text_x(const struct menu_item *item, int width)
+{
+    return item->flags & MENU_FLAG_CENTRED ? MENU_CENTRE_X - slv_sar(width, 1) : MENU_LEFT_X;
+}
+
+static void add_target(const struct menu_item *item, int answer, const char *text, int x, int y)
+{
+    struct target *t;
+
+    if (s.target_count == MENU_MAX_TARGETS) {
+        return;
+    }
+    t = &s.targets[s.target_count++];
+    t->item = item;
+    t->answer = answer;
+    /* 0x005322A8: from the first glyph's offset, at the font's top. */
+    t->x = x + s.font->bank.frames[(u8)text[0]].x_offset;
+    t->y = y + s.font->top;
+    t->w = font_width(s.font, text);
+    t->h = s.font->line_height;
+}
+
+/* silver.exe 0x00531E14 menu_layout (its first part): the first y of the
+ * page, its text lines centred on line 240. */
+static int first_y(const struct menu_item *page)
+{
+    const struct menu_item *item;
+    int total = 0, y;
+
+    for (item = page; item->type != 0; item++) {
+        if (item->key != NULL && item->type != MENU_ITEM_BACK
+            && item->type != MENU_ITEM_HEADING) {
+            total += line_height();
+        }
+    }
+    total -= line_height() - s.font->line_height;
+    y = MENU_CENTRE_Y - slv_sar(total, 1);
+    return y < MENU_TOP_MIN ? MENU_TOP_MIN : y;
+}
+
+/* ---- drawing ---------------------------------------------------------- */
+
+static void draw_text(const char *text, int x, int y, int shade)
+{
+    font_draw(s.font, text, g_screen.fixed_x + x, y, shade, g_screen.pixels, g_screen.width, 0, 0,
+              g_screen.width, g_screen.height);
+}
+
+/* silver.exe 0x005321BC menu_line
+ * MENU_ITEM_LINE: small font, 6 pixels a character.
+ * SMALFONT has capitals only: the original upper-cases the text first
+ * (its call at 0x00546B59 is in the encrypted runtime; the effect is
+ * read from the font, whose small letters are empty). */
+static void draw_line(const char *text, int y)
+{
+    int x = MENU_CENTRE_X - slv_sar((int)strlen(text) * MENU_LINE_ADVANCE, 1);
+
+    for (; *text != 0; text++, x += MENU_LINE_ADVANCE) {
+        int c = (u8)*text;
+
+        if (c >= 'a' && c <= 'z') {
+            c -= 'a' - 'A';
+        }
+        if (c != ' ') {
+            sprite_draw_shaded(&s.small_font->bank, c, g_screen.fixed_x + x, y,
+                               MENU_LINE_SHADE, g_screen.pixels, g_screen.width, 0, 0,
+                               g_screen.width, g_screen.height);
+        }
+    }
+}
+
+static int focused(const struct menu_item *item, int answer)
+{
+    return s.focus >= 0 && s.targets[s.focus].item == item && s.targets[s.focus].answer == answer;
+}
+
+/* silver.exe 0x0053391C menu_question
+ * One line "question (yes/no)", centred. */
+static void question(const struct menu_item *item, int y, int draw)
+{
+    const struct menu_question *q = item->question;
+    const char *parts[6];
+    int widths[6], x, total = 0, i;
+
+    parts[0] = text_of(q->question);
+    parts[1] = " (";
+    parts[2] = text_of(q->yes);
+    parts[3] = "/";
+    parts[4] = text_of(q->no);
+    parts[5] = ")";
+    for (i = 0; i < 6; i++) {
+        widths[i] = font_width(s.font, parts[i]);
+        total += widths[i];
+    }
+    x = MENU_CENTRE_X - slv_sar(total, 1);
+    for (i = 0; i < 6; i++) {
+        int answer = i == 2 ? 1 : i == 4 ? 0 : -1;
+
+        if (!draw && answer >= 0) {
+            add_target(item, answer, parts[i], x, y);
+        } else if (draw) {
+            draw_text(parts[i], x, y, s.style[answer >= 0 && focused(item, answer)]);
+        }
+        x += widths[i];
+    }
+}
+
+/* silver.exe 0x00531E14 menu_layout, with 0x005322A8 menu_button
+ * Lays the page out (draw 0: finds the targets) or draws it (draw 1). */
+static void walk_page(int draw)
+{
+    const struct menu_item *item;
+    int y = first_y(s.page);
+
+    if (!draw) {
+        s.target_count = 0;
+    }
+    for (item = s.page; item->type != 0; item++) {
+        const char *text = item->key != NULL ? text_of(item->key) : NULL;
+        int x = text != NULL ? text_x(item, font_width(s.font, text)) : 0;
+
+        switch (item->type) {
+        case MENU_ITEM_STYLE:
+            s.style = item->style;
+            break;
+        case MENU_ITEM_SET_Y:
+            y = item->value;
+            break;
+        case MENU_ITEM_HEADING:
+            if (draw) {
+                draw_text(text, x, MENU_HEADING_Y, s.style[0]);
+            }
+            break;
+        case MENU_ITEM_CHOICE:
+        case MENU_ITEM_SLIDER:
+            /* The label; the value at MENU_VALUE_X is not done yet. */
+            if (draw) {
+                draw_text(text, x, y, s.style[0]);
+            }
+            y += line_height();
+            break;
+        case MENU_ITEM_QUESTION:
+            question(item, y, draw);
+            break;
+        case MENU_ITEM_LINE:
+            if (draw) {
+                draw_line(item->literal, y);
+            }
+            y += MENU_LINE_ADVANCE;
+            break;
+        case MENU_ITEM_SAVE_NAME:
+            y += line_height();
+            break;
+        case MENU_ITEM_SAVE_LIST:
+        case MENU_ITEM_SAVE_SLOT:
+        case MENU_ITEM_15:
+            break;
+        default:
+            if (is_target(item)) {
+                if (draw) {
+                    draw_text(text, x, y, s.style[focused(item, -1)]);
+                } else {
+                    add_target(item, -1, text, x, y);
+                }
+                y += line_height();
+            }
+            break;
+        }
+    }
+}
+
+/* ---- running ---------------------------------------------------------- */
+
+static int pointer_target(void)
+{
+    int px = g_input.pointer_x - g_screen.fixed_x, py = g_input.pointer_y, i;
+
+    for (i = 0; i < s.target_count; i++) {
+        const struct target *t = &s.targets[i];
+
+        if (px >= t->x && px < t->x + t->w && py >= t->y && py < t->y + t->h) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int pointer_device(void)
+{
+    return g_input.last_device == INPUT_DEVICE_MOUSE || g_input.last_device == INPUT_DEVICE_TOUCH;
+}
+
+static void set_page(const struct menu_item *page)
+{
+    s.page = page;
+    s.focus = -1;
+    walk_page(0);
+    if (!pointer_device() && s.target_count > 0) {
+        /* A question starts on its safe answer: NO. */
+        s.focus = s.targets[0].answer >= 0 && s.target_count > 1 ? 1 : 0;
+    }
+}
+
+/* silver.exe 0x0053183C menu_open */
+void menu_open(const struct menu_item *page, const struct font *font,
+               const struct font *small_font, const struct text_file *text)
+{
+    memset(&s, 0, sizeof(s));
+    s.font = font;
+    s.small_font = small_font;
+    s.text = text;
+    s.style = STYLE_MAIN;
+    set_page(page);
+}
+
+/* silver.exe 0x00533C9C menu_run (its actions)
+ * The action of a target, as menu_button sets it and menu_run does it. */
+static enum menu_result choose(const struct target *t)
+{
+    const struct menu_item *item = t->item;
+    int action = item->action;
+
+    if (item->type == MENU_ITEM_FLAG) {
+        s.new_game = 1;
+        return MENU_RESULT_NEW_GAME;
+    }
+    if (item->type == MENU_ITEM_QUESTION) {
+        action = t->answer == 1 ? MENU_ACTION_QUIT : MENU_ACTION_BACK;
+    }
+    if (action == MENU_ACTION_QUIT) {
+        return MENU_RESULT_QUIT;
+    }
+    if (action == MENU_ACTION_BACK) {
+        if (s.depth > 0) {
+            set_page(s.stack[--s.depth]);
+            if (s.depth < s.parchment_depth) {
+                s.parchment_depth = 0;
+            }
+        }
+        return MENU_RESULT_NONE;
+    }
+    if (action >= MENU_ACTION_OPEN_FIRST && action <= MENU_ACTION_OPEN_LAST) {
+        const struct menu_item *page = item->page;
+
+        if (page != NULL && s.depth < MENU_MAX_DEPTH) {
+            s.stack[s.depth++] = s.page;
+            if ((item->flags & MENU_FLAG_PARCHMENT) && s.parchment_depth == 0) {
+                s.parchment_depth = s.depth;
+            }
+            set_page(page);
+        }
+    }
+    return MENU_RESULT_NONE;
+}
+
+/* Cancel: the page's BACK, or NO to a question. */
+static enum menu_result cancel(void)
+{
+    int i;
+
+    for (i = 0; i < s.target_count; i++) {
+        const struct target *t = &s.targets[i];
+
+        if (t->item->type == MENU_ITEM_BACK || (t->item->type == MENU_ITEM_QUESTION
+                                                 && t->answer == 0)) {
+            return choose(t);
+        }
+    }
+    return MENU_RESULT_NONE;
+}
+
+int menu_on_parchment(void)
+{
+    return s.parchment_depth != 0;
+}
+
+/* silver.exe 0x00533C9C menu_run */
+enum menu_result menu_step(void)
+{
+    enum menu_result result = MENU_RESULT_NONE;
+
+    walk_page(0);
+    if (s.focus >= s.target_count) {
+        s.focus = -1;
+    }
+
+    /* The pointer: the item under it has the focus while it is used. */
+    if (pointer_device()) {
+        s.focus = pointer_target();
+        if (s.focus >= 0 && (g_input.released >> INPUT_POINTER_PRIMARY & 1)) {
+            result = choose(&s.targets[s.focus]);
+        }
+    }
+
+    /* The gamepad and the keyboard: steps between the targets. */
+    if (s.target_count > 0) {
+        int step = 0;
+
+        if (input_pressed(INPUT_UP) || input_pressed(INPUT_LEFT)) step = -1;
+        if (input_pressed(INPUT_DOWN) || input_pressed(INPUT_RIGHT)) step = 1;
+        if (step != 0) {
+            s.focus = s.focus < 0 ? 0 : (s.focus + step + s.target_count) % s.target_count;
+        }
+        if (input_pressed(INPUT_CONFIRM) && s.focus >= 0 && result == MENU_RESULT_NONE) {
+            result = choose(&s.targets[s.focus]);
+        }
+    }
+    if (input_pressed(INPUT_CANCEL) && result == MENU_RESULT_NONE) {
+        result = cancel();
+    }
+
+    return result;
+}
+
+void menu_draw(void)
+{
+    walk_page(1);
+}
