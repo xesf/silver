@@ -22,7 +22,7 @@ Here every device feeds the same actions (`src/input.h`). The engine
 never sees a key or a button, and no mouse pointer is emulated on a
 gamepad.
 
-## Gamepad (planned)
+## Gamepad (started: walking)
 
 Direct control instead of click to move:
 
@@ -52,7 +52,7 @@ The focus rules (what is "in reach", what A uses) follow
 `../sanitarium/src/focus.c`: facing decides, reach by the thing's box,
 and doors and exits count as things.
 
-## Touch (planned)
+## Touch (started: tap to walk)
 
 Touch keeps the original's way of playing, since its combat already is
 gestures:

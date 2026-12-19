@@ -26,6 +26,7 @@ struct mover {
     int next;                       /* the path point it goes to */
     float step;                     /* units a tick */
     int had;                        /* the animation it had, to take back */
+    int steering;                   /* walked by movement_steer */
 };
 
 static const struct scenemap *s_map;
@@ -78,6 +79,7 @@ int movement_walk_to(int object, const float target[3])
         m->had = charanim_handle(object);
     }
     m->walking = 1;
+    m->steering = 0;
     m->next = 1;
     m->step = root_step(charanim_get(walk));
     charanim_play(object, walk, 0);
@@ -91,7 +93,7 @@ int movement_walking(int object)
 
 int movement_holds_root(int object)
 {
-    return movement_walking(object);
+    return movement_walking(object) || (object >= 0 && object < OBJECT_VIEW_MAX && s_movers[object].steering);
 }
 
 void movement_face(int object, const float point[3])
@@ -157,10 +159,63 @@ void movement_tick(void)
     }
 }
 
+/* Where a step from `from` by dx dz lands on the floor; 0 when off it. */
+static int step_to(const float from[3], float dx, float dz, float out[3])
+{
+    int zone = scenemap_zone_at(s_map, from[0] + dx, from[2] + dz);
+
+    if (zone < 0) {
+        return 0;
+    }
+    out[0] = from[0] + dx;
+    out[1] = scenemap_floor(s_map, zone, out[0], from[2] + dz);
+    out[2] = from[2] + dz;
+    return 1;
+}
+
+void movement_steer(int object, float dx, float dz)
+{
+    struct mover *m;
+    struct object_view v;
+    float d = sqrtf(dx * dx + dz * dz), to[3];
+    int walk;
+
+    if (object < 0 || object >= OBJECT_VIEW_MAX || s_map == NULL || !object_view(object, &v)) {
+        return;
+    }
+    m = &s_movers[object];
+    if (d < 1e-6f) {
+        if (m->steering) {
+            m->steering = 0;
+            arrive(object, m);
+        }
+        return;
+    }
+    if (!m->steering) {
+        walk = charanim_load(WALK_ANIM);
+        if (!m->walking) {
+            m->had = charanim_handle(object);
+        }
+        m->walking = 0;
+        m->steering = 1;
+        m->step = root_step(charanim_get(walk));
+        charanim_play(object, walk, 0);
+    }
+    dx *= m->step / d;
+    dz *= m->step / d;
+    /* Straight on, else along one axis: slides along an edge. */
+    if (step_to(v.position, dx, dz, to) || step_to(v.position, dx, 0, to) || step_to(v.position, 0, dz, to)) {
+        object_place(object, to, heading(dx, dz));
+    } else {
+        object_place(object, v.position, heading(dx, dz));
+    }
+}
+
 void movement_forget(int object)
 {
     if (object >= 0 && object < OBJECT_VIEW_MAX) {
         s_movers[object].walking = 0;
+        s_movers[object].steering = 0;
     }
 }
 

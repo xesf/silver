@@ -103,6 +103,13 @@ The gamepad and touch controls of docs/controls.md: direct walking, the
 focus on things in reach, the combat stance and stick gestures, the
 rings. Result: the whole game played on a gamepad.
 
+Started (`src/player.c`): when the scripts give the player control
+(IC_USER), the first selected hero walks the way the left stick,
+d-pad or arrows point on screen, along the walk zones, and a click or
+tap walks it to the floor under the pointer by the scene's paths; the
+view follows it. Not yet: running, the focus, the stance, the rings,
+choosing heroes.
+
 ## 7. Widescreen
 
 The camera rules with a wider view, the per-scene checks of

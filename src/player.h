@@ -1,0 +1,34 @@
+/*
+ * player.h - the player's hand on the heroes (ours: the original's is
+ * the mouse, read in 0x004B27E8 and on, not yet).
+ *
+ * When the control mode is IC_USER (control.h), the first selected hero
+ * (0x0068D688) is the player's (docs/controls.md):
+ *  - the walk action (left stick, d-pad, arrows) walks it the way the
+ *    stick points on screen, along the floor, sliding along the walk
+ *    zones' edges;
+ *  - the pointer's action (a click, a tap) walks it to the floor under
+ *    the pointer, by the scene's paths, as the original's click does.
+ * The camera keeps the hero in the middle of the view.
+ */
+
+#ifndef SLV_PLAYER_H
+#define SLV_PLAYER_H
+
+#include "camera.h"
+#include "scenemap.h"
+
+/* The scene the player is in: its camera and walk map, and where the
+ * picture's top left is in the frame. NULL camera: none. */
+void player_set_scene(const struct camera *camera, const struct scenemap *map, int origin_x, int origin_y);
+
+/* Once a frame: the pointer. */
+void player_frame(void);
+
+/* Once a logic tick: the walk action. */
+void player_tick(void);
+
+/* The hero's place in the picture, to follow: 0 when there is none. */
+int player_focus(float *x, float *y);
+
+#endif

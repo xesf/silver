@@ -42,6 +42,11 @@ void movement_face(int object, const float point[3]);
 /* One logic tick: every walking object moves on. */
 void movement_tick(void);
 
+/* Ours, for the player's direct control: walks the object one tick's
+ * way along the floor direction dx dz (any length), sliding along the
+ * walk zones' edges; dx = dz = 0 stops it. */
+void movement_steer(int object, float dx, float dz);
+
 /* Whether an object's walk holds its root bone over its place. */
 int movement_holds_root(int object);
 

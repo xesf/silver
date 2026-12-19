@@ -54,6 +54,9 @@ void object_place(int index, const float position[3], float angle);
 int object_index(u32 address);
 
 /* Frees the objects and the global character scripts. */
+/* The pool index of the first selected hero (0x0068D688), or -1. */
+int object_first_selected(void);
+
 /* Puts every hero at `position`, as a scene change asks (engine
  * function 230). The original places the party around it (0x004BAA98,
  * 0x00486318, not read yet); here they all stand on it. */

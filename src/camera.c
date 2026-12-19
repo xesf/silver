@@ -114,6 +114,19 @@ void camera_to_eye(const struct camera *cam, const float world[3], float eye[3])
     }
 }
 
+void camera_ray(const struct camera *cam, float x, float y, float dir[3])
+{
+    float e[3];
+    int i;
+
+    e[0] = (x - cam->centre_x) / cam->focal;
+    e[1] = -(y - cam->centre_y) / cam->focal;
+    e[2] = 1.0f;
+    for (i = 0; i < 3; i++) {
+        dir[i] = cam->to_eye[i] * e[0] + cam->to_eye[3 + i] * e[1] + cam->to_eye[6 + i] * e[2];
+    }
+}
+
 int camera_project(const struct camera *cam, const float world[3], float *x, float *y, float *depth)
 {
     float e[3];

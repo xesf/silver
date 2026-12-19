@@ -319,6 +319,41 @@ float scenemap_floor(const struct scenemap *map, int zone, float x, float z)
     return v[1] - (o->normal[0] * (x - v[0]) + o->normal[2] * (z - v[2])) / o->normal[1];
 }
 
+int scenemap_hit(const struct scenemap *map, const float from[3], const float dir[3], float out[3])
+{
+    float best = 0;
+    int i, k, found = -1;
+
+    for (i = 0; i < map->zone_count; i++) {
+        const struct scenemap_zone *z = &map->zones[i];
+        float v[3], p[3], t, along = 0, to = 0;
+
+        scenemap_vertex(map, rd_u16(z->vertices), v);
+        for (k = 0; k < 3; k++) {
+            along += z->normal[k] * dir[k];
+            to += z->normal[k] * (v[k] - from[k]);
+        }
+        if (along > -1e-6f && along < 1e-6f) {
+            continue;
+        }
+        t = to / along;
+        if (t <= 0 || (found >= 0 && t >= best)) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            p[k] = from[k] + dir[k] * t;
+        }
+        if (inside(map, z, p[0], p[2])) {
+            best = t;
+            found = i;
+            out[0] = p[0];
+            out[1] = scenemap_floor(map, i, p[0], p[2]);
+            out[2] = p[2];
+        }
+    }
+    return found;
+}
+
 /* silver.exe 0x004BCA64 scene_map_load, the walk to the polygons, and
  * its loop over the zones' doors. */
 int scenemap_read(struct scenemap *map, const u8 *data, u32 size)

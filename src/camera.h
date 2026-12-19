@@ -49,6 +49,10 @@ void camera_look(struct camera *cam, const float eye[3], const float target[3], 
 /* World to the camera's space. */
 void camera_to_eye(const struct camera *cam, const float world[3], float eye[3]);
 
+/* The direction from the eye through picture point x y, in the world
+ * (camera_project undone; the camera's rotation is orthonormal). */
+void camera_ray(const struct camera *cam, float x, float y, float dir[3]);
+
 /* World to the picture: 0 when behind the eye. */
 int camera_project(const struct camera *cam, const float world[3], float *x, float *y, float *depth);
 

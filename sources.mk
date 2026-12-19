@@ -30,6 +30,7 @@ ENGINE_SRC := \
 	src/dialog.c \
 	src/findpath.c \
 	src/movement.c \
+	src/player.c \
 	src/scenedepth.c \
 	src/modelview.c \
 	src/mixer.c \

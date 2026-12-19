@@ -105,6 +105,10 @@ int scenemap_zone_at(const struct scenemap *map, float x, float z);
 /* A zone's floor height at x z. */
 float scenemap_floor(const struct scenemap *map, int zone, float x, float z);
 
+/* The nearest point of a walk zone along the ray from `from` in
+ * direction `dir`: its zone, the point in out; -1 when it meets none. */
+int scenemap_hit(const struct scenemap *map, const float from[3], const float dir[3], float out[3]);
+
 /* The door with a letter (0 = A), or NULL. */
 const struct scenemap_door *scenemap_door(const struct scenemap *map, int letter);
 

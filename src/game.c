@@ -32,6 +32,7 @@
 #include "control.h"
 #include "dialog.h"
 #include "movement.h"
+#include "player.h"
 #include "smacker.h"
 #include "sprite.h"
 #include "text.h"
@@ -423,6 +424,7 @@ static void play_tick(void)
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_OBJECT);
     }
     dialog_update();
+    player_tick();
     movement_tick();
     charanim_tick();
     clock_tick();
@@ -440,6 +442,7 @@ static void play_leave_scene(void)
     charanim_leave_scene();
     object_set_scene_map(NULL);
     movement_set_scene_map(NULL);
+    player_set_scene(NULL, NULL, 0, 0);
     scenemap_free(&play.map);
     if (play.script_loaded) {
         script_free(&play.script);
@@ -534,12 +537,38 @@ int game_check_scenes(void)
     return failed != 0;
 }
 
+/* The view: on the player's hero when there is one (ours), else moved
+ * by the stick and a drag. Then the player's pointer, on that view. */
+static void play_camera(void)
+{
+    int max_x, max_y, origin_x, origin_y;
+    float x, y;
+
+    screen_camera_range(play.background.width, play.background.height, &max_x, &max_y);
+    screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
+                        (int)play.camera_y, &origin_x, &origin_y);
+    player_set_scene(play.camera_ok ? &play.camera : NULL, &play.map, origin_x, origin_y);
+    if (player_focus(&x, &y)) {
+        play.camera_x = x - (float)(g_screen.view_width / 2);
+        play.camera_y = y - (float)(g_screen.height / 2);
+    } else {
+        play.camera_x += (g_input.move_x + g_input.camera_x) * CAMERA_SPEED - (float)g_input.pointer_dx;
+        play.camera_y += (g_input.move_y + g_input.camera_y) * CAMERA_SPEED - (float)g_input.pointer_dy;
+    }
+    play.camera_x = SLV_CLAMP(play.camera_x, 0.0f, (float)max_x);
+    play.camera_y = SLV_CLAMP(play.camera_y, 0.0f, (float)max_y);
+    screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
+                        (int)play.camera_y, &origin_x, &origin_y);
+    player_set_scene(play.camera_ok ? &play.camera : NULL, &play.map, origin_x, origin_y);
+    player_frame();
+}
+
 /* silver.exe 0x00444D3C state_in_game, the part done: the scene, and a
  * camera to look around it. Cancel leaves the game (the original leaves
  * through its in-game menu, not done yet). */
 static enum game_state in_game_tick(void)
 {
-    int max_x, max_y, ticks;
+    int ticks;
 
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
@@ -547,11 +576,7 @@ static enum game_state in_game_tick(void)
     if (input_pressed(INPUT_CANCEL)) {
         return GAME_STATE_LEAVE_GAME;
     }
-    play.camera_x += (g_input.move_x + g_input.camera_x) * CAMERA_SPEED - (float)g_input.pointer_dx;
-    play.camera_y += (g_input.move_y + g_input.camera_y) * CAMERA_SPEED - (float)g_input.pointer_dy;
-    screen_camera_range(play.background.width, play.background.height, &max_x, &max_y);
-    play.camera_x = SLV_CLAMP(play.camera_x, 0.0f, (float)max_x);
-    play.camera_y = SLV_CLAMP(play.camera_y, 0.0f, (float)max_y);
+    play_camera();
 
     /* The logic runs CLOCK_TICKS_PER_SECOND times a second, the
      * original's way: as many ticks as the frame's time holds. */
