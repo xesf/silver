@@ -33,6 +33,7 @@
 #include "dialog.h"
 #include "movement.h"
 #include "player.h"
+#include "door.h"
 #include "smacker.h"
 #include "sprite.h"
 #include "text.h"
@@ -263,6 +264,8 @@ static struct {
     u32 tick_time;              /* toward the next logic tick, in ms * CLOCK_TICKS_PER_SECOND */
     struct {                    /* a scene change the script asked for (0x00693618) */
         int pending;
+        int by_door;            /* kind 1: through a door, to the indexes below */
+        int door_level, door_scene, door_letter;
         char level[32], scene[32];
         int placed;
         float position[3];      /* 0x00693644 */
@@ -317,7 +320,7 @@ static enum game_state game_new(void)
 static int play_enter_scene(void)
 {
     char name[256];
-    int max_x, max_y;
+    int max_x, max_y, i;
     const char *level, *scene;
 
     play.level = script_variable(SCRIPT_VAR_LEVEL);
@@ -344,6 +347,13 @@ static int play_enter_scene(void)
     scene = level_scene_name(play.level, play.scene);
     sceneanim_begin(level, scene, &play.background);
     dialog_enter_scene(level, scene);   /* 0x004BBEB8, before the script starts */
+    door_enter_scene(-1);
+    for (i = 0; i < play.map.door_count; i++) {
+        const struct scenemap_door *d = &play.map.door[i];
+
+        slv_log("door %c at %.0f %.0f %.0f: to %s/%s door %c\n", 'A' + d->letter, d->x, d->y, d->z,
+                level_name(d->to_level), level_scene_name(d->to_level, d->to_scene), 'A' + d->to_door);
+    }
     snprintf(name, sizeof(name), "levels/%s/%s/%s.SCT", level, scene, scene);
     play.script_loaded = script_load(&play.script, name);
     if (play.script_loaded) {
@@ -386,6 +396,7 @@ static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state)
         play.exit.position[i] = (float)(s32)rd_u32(at + 4 * i);
     }
     play.exit.pending = 1;
+    play.exit.by_door = 0;
     control_set(0);
     return 0;
 }
@@ -397,7 +408,14 @@ static int play_take_exit(void)
     int level, scene;
 
     play.exit.pending = 0;
-    if (!level_find(play.exit.level, play.exit.scene, &level, &scene)) {
+    if (play.exit.by_door) {
+        level = play.exit.door_level;
+        scene = play.exit.door_scene;
+        if (level < 0 || level >= level_count() || scene < 0 || scene >= level_scene_count(level)) {
+            slv_log("door: no level %d scene %d\n", level, scene);
+            return 1;
+        }
+    } else if (!level_find(play.exit.level, play.exit.scene, &level, &scene)) {
         slv_log("f230: no scene %s/%s\n", play.exit.level, play.exit.scene);
         return 1;
     }
@@ -407,10 +425,43 @@ static int play_take_exit(void)
     if (!play_enter_scene()) {
         return 0;
     }
-    if (play.exit.placed) {
+    if (play.exit.by_door) {
+        /* 0x004BBF5A, then 0x0053BC98 puts the party at the door. */
+        const struct scenemap_door *door = scenemap_door(&play.map, play.exit.door_letter);
+
+        door_enter_scene(play.exit.door_letter);
+        if (door == NULL) {
+            slv_log("Door %c Does Not Exist in Destination Room.\n", 'A' + play.exit.door_letter);
+        } else {
+            float at[3];
+
+            at[0] = door->x;
+            at[1] = door->y;
+            at[2] = door->z;
+            object_place_heroes(at);
+        }
+    } else if (play.exit.placed) {
         object_place_heroes(play.exit.position);
     }
     return 1;
+}
+
+/* The player went through a door (0x0053AA32: exit kind 1). */
+static void play_door_exit(void)
+{
+    const struct scenemap_door *door = player_take_door();
+
+    if (door == NULL || play.exit.pending) {
+        return;
+    }
+    play.exit.pending = 1;
+    play.exit.by_door = 1;
+    play.exit.door_level = door->to_level;
+    play.exit.door_scene = door->to_scene;
+    play.exit.door_letter = door->to_door;
+    control_set(0);                     /* 0x0053AA1B */
+    slv_log("door %c: to %s/%s door %c\n", 'A' + door->letter, level_name(door->to_level),
+            level_scene_name(door->to_level, door->to_scene), 'A' + door->to_door);
 }
 
 /* silver.exe 0x00444D3C state_in_game, one logic tick: the objects'
@@ -425,11 +476,13 @@ static void play_tick(void)
     }
     dialog_update();
     player_tick();
+    play_door_exit();
     movement_tick();
     charanim_tick();
     clock_tick();
     script_set_variable(SCRIPT_VAR_TICKS, script_variable(SCRIPT_VAR_TICKS) + 1);
     dialog_tick();
+    door_tick();
 }
 
 /* Leaves the scene, keeping the level table. */
@@ -481,6 +534,84 @@ static void print_missing_natives(void)
 #define CHECK_PARTY_SCENE "Davhouse"
 
 /* Enters a scene and leaves it; 0 when it does not load. Counts it. */
+/* The doors the check saw: each scene's letters, and where each leads. */
+#define CHECK_LEVELS_MAX 32
+#define CHECK_SCENES_MAX 128
+#define CHECK_DOORS_MAX 4096
+static u32 s_check_letters[CHECK_LEVELS_MAX][CHECK_SCENES_MAX];
+static u8 s_check_seen[CHECK_LEVELS_MAX][CHECK_SCENES_MAX];
+static struct {
+    int level, scene, letter, to_level, to_scene, to_door;
+} s_check_door[CHECK_DOORS_MAX];
+static int s_check_doors;
+static int s_check_one_side;
+
+static float check_side(const float n[3], const float p[3], const float v[3])
+{
+    return n[0] * (v[0] - p[0]) + n[1] * (v[1] - p[1]) + n[2] * (v[2] - p[2]);
+}
+
+static void check_note_doors(int level, int scene)
+{
+    int i;
+
+    if (level >= CHECK_LEVELS_MAX || scene >= CHECK_SCENES_MAX || s_check_seen[level][scene]) {
+        return;
+    }
+    s_check_seen[level][scene] = 1;
+    for (i = 0; i < play.map.door_count; i++) {
+        const struct scenemap_door *d = &play.map.door[i];
+        float stand[3];
+
+        s_check_letters[level][scene] |= 1u << d->letter;
+        stand[0] = d->x;
+        stand[1] = d->y;
+        stand[2] = d->z;
+        s_check_one_side += check_side(d->normal, d->point, d->near_point) * check_side(d->normal, d->point, stand) >= 0;
+        if (s_check_doors < CHECK_DOORS_MAX) {
+            s_check_door[s_check_doors].level = level;
+            s_check_door[s_check_doors].scene = scene;
+            s_check_door[s_check_doors].letter = d->letter;
+            s_check_door[s_check_doors].to_level = d->to_level;
+            s_check_door[s_check_doors].to_scene = d->to_scene;
+            s_check_door[s_check_doors].to_door = d->to_door;
+            s_check_doors++;
+        }
+    }
+}
+
+/* Each door's way: to a scene of the table that has the door it comes
+ * in by. Prints the counts; the number that do not. */
+static int check_doors(void)
+{
+    int i, nowhere = 0, no_scene = 0, no_door = 0;
+
+    for (i = 0; i < s_check_doors; i++) {
+        int l = s_check_door[i].to_level, sc = s_check_door[i].to_scene, d = s_check_door[i].to_door;
+
+        if (l < 0 || sc < 0) {
+            nowhere++;
+        } else if (l >= level_count() || sc >= level_scene_count(l)) {
+            no_scene++;
+            printf("%s/%s door %c: to level %d scene %d, not in the table\n",
+                   level_name(s_check_door[i].level),
+                   level_scene_name(s_check_door[i].level, s_check_door[i].scene),
+                   'A' + s_check_door[i].letter, l, sc);
+        } else if (l < CHECK_LEVELS_MAX && sc < CHECK_SCENES_MAX && s_check_letters[l][sc] != 0
+                   && (d < 0 || !(s_check_letters[l][sc] >> d & 1))) {
+            no_door++;
+            printf("%s/%s door %c: to %s/%s door %c, which it has not\n",
+                   level_name(s_check_door[i].level),
+                   level_scene_name(s_check_door[i].level, s_check_door[i].scene),
+                   'A' + s_check_door[i].letter, level_name(l), level_scene_name(l, sc), d < 0 ? '-' : 'A' + d);
+        }
+    }
+    printf("%d doors: %d lead nowhere (-1), %d to a scene not in the table, %d to a door it has not\n",
+           s_check_doors, nowhere, no_scene, no_door);
+    printf("%d doors with their near and arrival points on one side of the door\n", s_check_one_side);
+    return no_scene + no_door;
+}
+
 static int check_scene(int level, int scene, int *no_script, int *stopped)
 {
     script_set_variable(SCRIPT_VAR_LEVEL, level);
@@ -488,6 +619,7 @@ static int check_scene(int level, int scene, int *no_script, int *stopped)
     if (!play_enter_scene()) {
         return 0;
     }
+    check_note_doors(level, scene);
     *no_script += !play.script_loaded;
     *stopped += play.script_stopped;
     play_leave_scene();
@@ -533,6 +665,7 @@ int game_check_scenes(void)
            " (%d after %s, which makes the hero)\n",
            scenes, absent, failed, no_script, stopped, party_stopped, CHECK_PARTY_SCENE);
     print_missing_natives();
+    check_doors();
     play_close();
     return failed != 0;
 }

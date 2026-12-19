@@ -54,6 +54,9 @@ void object_place(int index, const float position[3], float angle);
 int object_index(u32 address);
 
 /* Frees the objects and the global character scripts. */
+/* How many enemies are in the scene (ENEMY_L, 0x005D3C74). */
+int object_enemy_count(void);
+
 /* The pool index of the first selected hero (0x0068D688), or -1. */
 int object_first_selected(void);
 

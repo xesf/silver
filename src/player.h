@@ -9,6 +9,8 @@
  *    zones' edges;
  *  - the pointer's action (a click, a tap) walks it to the floor under
  *    the pointer, by the scene's paths, as the original's click does.
+ *  - a tap on a door, or walking into one, uses it (door.h); ours: the
+ *    original's click on a door (0x004B447C).
  * The camera keeps the hero in the middle of the view.
  */
 
@@ -27,6 +29,9 @@ void player_frame(void);
 
 /* Once a logic tick: the walk action. */
 void player_tick(void);
+
+/* The door the player used this tick or frame, once: NULL when none. */
+const struct scenemap_door *player_take_door(void);
 
 /* The hero's place in the picture, to follow: 0 when there is none. */
 int player_focus(float *x, float *y);

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <math.h>
+
 #include "scenemap.h"
 
 #define MAP_HEADER 0x468
@@ -15,11 +17,18 @@
 #define MAP_SLOTS 0x30              /* door slots, 0x80 bytes each */
 #define MAP_SLOT_SIZE 0x80
 #define MAP_SLOT_STAND 0x10         /* x, y, z where a character stands */
+#define MAP_SLOT_NEAR_NORMAL 0x1C   /* a plane on the scene's side: its normal, */
+#define MAP_SLOT_NEAR_POINT 0x28    /* and a point of it (0x0053AE22) */
+#define MAP_SLOT_DOOR_NORMAL 0x34   /* the door's plane: its normal, */
+#define MAP_SLOT_DOOR_POINT 0x40    /* and a point of it (0x0053ADBB) */
 #define MAP_WORDS 0x450             /* count of u16 */
 #define SPAN_SIZE 8
 #define POLYGON_SIZE 0x30
 #define POLYGON_TYPE 0x24
 #define POLYGON_DOOR 0x2B
+#define POLYGON_TO_LEVEL 0x28       /* a door's: signed bytes */
+#define POLYGON_TO_SCENE 0x29
+#define POLYGON_TO_DOOR 0x2A
 #define POLYGON_VERTICES 0x2C
 #define POLYGON_TYPE_DOOR 3
 #define TRIANGLE_WORDS 3
@@ -359,7 +368,7 @@ int scenemap_hit(const struct scenemap *map, const float from[3], const float di
 int scenemap_read(struct scenemap *map, const u8 *data, u32 size)
 {
     u32 p = MAP_HEADER, vertex_words, edge_words, triangle_words, spans, words, polygons;
-    u32 used_vertices = 0, used_edges = 0, used_triangles = 0, first, zones, i, edge_list;
+    u32 used_vertices = 0, used_edges = 0, used_triangles = 0, first, zones, i, k, edge, edge_list;
 
     memset(map, 0, sizeof(*map));
     if (size < MAP_HEADER || !skip_list(data, size, &p, 2, &vertex_words)) {
@@ -427,18 +436,167 @@ int scenemap_read(struct scenemap *map, const u8 *data, u32 size)
             return 0;
         }
         slot = zone[POLYGON_DOOR] >> 4;
-        if (MAP_SLOTS + (u32)slot * MAP_SLOT_SIZE + MAP_SLOT_STAND + 12 > MAP_HEADER) {
+        if (MAP_SLOTS + (u32)slot * MAP_SLOT_SIZE + MAP_SLOT_DOOR_POINT + 12 > MAP_HEADER) {
             scenemap_free(map);
             return 0;
         }
         stand = data + MAP_SLOTS + (u32)slot * MAP_SLOT_SIZE + MAP_SLOT_STAND;
         door = &map->door[map->door_count++];
         door->letter = zone[POLYGON_DOOR] & 0x0F;
+        door->to_level = (s8)zone[POLYGON_TO_LEVEL];
+        door->to_scene = (s8)zone[POLYGON_TO_SCENE];
+        door->to_door = (s8)zone[POLYGON_TO_DOOR];
+        door->vertex_count = rd_u16(zone + POLYGON_VERTICES);
+        edge = 0;
+        for (k = 0; k < i; k++) {
+            edge += rd_u16(data + p + k * POLYGON_SIZE + POLYGON_VERTICES);
+        }
+        door->vertices = data + edge_list + 2 * edge;
+        for (k = 0; k < (u32)door->vertex_count; k++) {
+            if (rd_u16(door->vertices + 2 * k) >= (u32)map->vertex_count) {
+                scenemap_free(map);
+                return 0;
+            }
+        }
         door->x = rd_float(stand);
         door->y = rd_float(stand + 4);
         door->z = rd_float(stand + 8);
+        for (k = 0; k < 3; k++) {
+            door->near_normal[k] = rd_float(stand - MAP_SLOT_STAND + MAP_SLOT_NEAR_NORMAL + 4 * k);
+            door->near_point[k] = rd_float(stand - MAP_SLOT_STAND + MAP_SLOT_NEAR_POINT + 4 * k);
+            door->normal[k] = rd_float(stand - MAP_SLOT_STAND + MAP_SLOT_DOOR_NORMAL + 4 * k);
+            door->point[k] = rd_float(stand - MAP_SLOT_STAND + MAP_SLOT_DOOR_POINT + 4 * k);
+        }
     }
     return 1;
+}
+
+/* Whether p, on the plane of polygon v[0..n), is inside it: the signs
+ * of the edges' crossings with the normal agree. */
+static int inside_3d(const struct scenemap *map, const struct scenemap_door *door, const float normal[3], const float p[3])
+{
+    int i, k, sign = 0;
+
+    for (i = 0; i < door->vertex_count; i++) {
+        float a[3], b[3], e[3], q[3], c[3], dot;
+
+        scenemap_vertex(map, rd_u16(door->vertices + 2 * i), a);
+        scenemap_vertex(map, rd_u16(door->vertices + 2 * ((i + 1) % door->vertex_count)), b);
+        for (k = 0; k < 3; k++) {
+            e[k] = b[k] - a[k];
+            q[k] = p[k] - a[k];
+        }
+        c[0] = e[1] * q[2] - e[2] * q[1];
+        c[1] = e[2] * q[0] - e[0] * q[2];
+        c[2] = e[0] * q[1] - e[1] * q[0];
+        dot = c[0] * normal[0] + c[1] * normal[1] + c[2] * normal[2];
+        if (dot != 0) {
+            if (sign != 0 && (dot > 0) != (sign > 0)) {
+                return 0;
+            }
+            sign = dot > 0 ? 1 : -1;
+        }
+    }
+    return 1;
+}
+
+const struct scenemap_door *scenemap_door_hit(const struct scenemap *map, const float from[3], const float dir[3])
+{
+    const struct scenemap_door *found = NULL;
+    float best = 0;
+    int i, k;
+
+    for (i = 0; i < map->door_count; i++) {
+        const struct scenemap_door *d = &map->door[i];
+        float a[3], b[3], c[3], n[3], p[3], t, along = 0, to = 0;
+
+        if (d->vertex_count < 3) {
+            continue;
+        }
+        scenemap_vertex(map, rd_u16(d->vertices), a);
+        scenemap_vertex(map, rd_u16(d->vertices + 2), b);
+        scenemap_vertex(map, rd_u16(d->vertices + 4), c);
+        n[0] = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+        n[1] = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+        n[2] = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        for (k = 0; k < 3; k++) {
+            along += n[k] * dir[k];
+            to += n[k] * (a[k] - from[k]);
+        }
+        if (along == 0) {
+            continue;
+        }
+        t = to / along;
+        if (t <= 0 || (found != NULL && t >= best)) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            p[k] = from[k] + dir[k] * t;
+        }
+        if (inside_3d(map, d, n, p)) {
+            found = d;
+            best = t;
+        }
+    }
+    return found;
+}
+
+static float side(const float n[3], const float p[3], const float v[3])
+{
+    return n[0] * (v[0] - p[0]) + n[1] * (v[1] - p[1]) + n[2] * (v[2] - p[2]);
+}
+
+/* Half the outline's widest span on the floor. */
+static float half_width(const struct scenemap *map, const struct scenemap_door *door)
+{
+    float best = 0;
+    int i, j;
+
+    for (i = 0; i < door->vertex_count; i++) {
+        float a[3];
+
+        scenemap_vertex(map, rd_u16(door->vertices + 2 * i), a);
+        for (j = i + 1; j < door->vertex_count; j++) {
+            float b[3], d;
+
+            scenemap_vertex(map, rd_u16(door->vertices + 2 * j), b);
+            d = sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[2] - b[2]) * (a[2] - b[2]));
+            if (d > best) {
+                best = d;
+            }
+        }
+    }
+    return best / 2;
+}
+
+const struct scenemap_door *scenemap_door_crossed(const struct scenemap *map, const float from[3], const float to[3])
+{
+    int i;
+
+    for (i = 0; i < map->door_count; i++) {
+        const struct scenemap_door *d = &map->door[i];
+        float stand[3], near_side, a, b, t, x, z;
+
+        stand[0] = d->x;
+        stand[1] = d->y;
+        stand[2] = d->z;
+        near_side = side(d->normal, d->point, d->near_point);
+        if (near_side * side(d->normal, d->point, stand) >= 0) {
+            continue;                   /* not a way out we can tell */
+        }
+        a = side(d->normal, d->point, from);
+        b = side(d->normal, d->point, to);
+        if (a * near_side < 0 || b * near_side > 0 || a == b) {
+            continue;
+        }
+        t = a / (a - b);
+        x = from[0] + (to[0] - from[0]) * t - d->point[0];
+        z = from[2] + (to[2] - from[2]) * t - d->point[2];
+        if (sqrtf(x * x + z * z) <= half_width(map, d)) {
+            return d;
+        }
+    }
+    return NULL;
 }
 
 /* silver.exe 0x004B7C28 scene_door_find */

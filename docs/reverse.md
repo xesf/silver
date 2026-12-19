@@ -298,6 +298,24 @@ of its polygons; type 3 is a door, its letter in the low nibble of
 Destination Room." when none); engine function 150 puts a character
 where the slot says, the floats truncated.
 
+Going through (`src/door.h`): `poly_clicked` (`0x004B447C`) calls
+`door_use` (`0x0053AAB4`) for a door polygon. The scene entry's +0x0C +
+letter * 4 holds each door's flags, named by the debug text there: 1
+Locked, 2 Cleared, 4 Secret, 8 Hidden. A door is used when Cleared and
+not Locked: `party_exit_by_door` (`0x0053ACA8`) checks the heroes
+(`0x0053AD08`) and starts each one's walk out (`door_walk_start`
+`0x0053AD70`: the hero's +0x98 the door, +0xA8 its state);
+`door_walk_tick` (`0x0053A794`) walks it and at the end sets exit kind 1
+(`0x00693618`) with the door, and control 0. The game loop enters the
+door's level and scene (`0x00445470`); `scene_enter` takes the arrival
+door from the polygon's +0x2A (`0x004BBF5A`) and clears it
+(`door_arrived` `0x0053C94C`). `door_clear_tick` (`0x0053B488`):
+entering a scene unclears every door (`doors_unclear` `0x0053B6D8`);
+then every 32 ticks it tests one enemy a tick (`enemy_harmless`
+`0x004BA578`), and when all are harmless clears every door without
+flag 0x10 (`doors_clear` `0x0053B63C`). A Locked, Cleared door tries
+the selected heroes' keys (`door_try_keys` `0x004BAD2C`).
+
 `--scene-scripts` runs every scene alone, then again after `Davhouse`
 (where the game makes HDAVID) with the heroes kept: 11 starts stop
 alone, 3 after `Davhouse`, which need heroes later scenes make
@@ -532,8 +550,8 @@ A scene change (`f230`) is kind 2 of `0x00693618`; the game loop
 - Sound: pan through the scene's camera, function 149 (a character's
   own sounds), the menu's sounds, the dialogue's speech, Ogg Vorbis for
   the Steam release.
-- Scene changes: leaving by a door to the next scene (the script's
-  change, 230, is done).
+- Doors: the walk out and in (`0x0053AD70`, `0x0053A794`), keys,
+  the enemy test that holds doors shut (`0x004BA578`).
 - Characters in their scenes: function 188, the animations by name
   (`gen_anim.sct`, variable 69), the findpath search itself
   (`0x00483458` on) and the turning animations.

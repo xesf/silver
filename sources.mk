@@ -31,6 +31,7 @@ ENGINE_SRC := \
 	src/findpath.c \
 	src/movement.c \
 	src/player.c \
+	src/door.c \
 	src/scenedepth.c \
 	src/modelview.c \
 	src/mixer.c \

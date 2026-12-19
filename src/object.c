@@ -761,6 +761,11 @@ void object_place(int index, const float position[3], float angle)
     s_objects[index].angle = angle;
 }
 
+int object_enemy_count(void)
+{
+    return s_list_count[LIST_ENEMY];
+}
+
 int object_first_selected(void)
 {
     return object_index(s_first_selected);
