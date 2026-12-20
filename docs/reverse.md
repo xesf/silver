@@ -1572,3 +1572,7 @@ that walked its AI list to the end goes on (`0x00511710`).
   effect that fades its model.
 - Ours: a dying character cannot be sent walking, so its death plays to
   the end (the COURTYRD imps were walked again by the scene's script).
+- A scene animation's control block +4 is the Smacker record's +0x374
+  (`0x005126B6`), FrameNum: the next frame to decode, which reaches the
+  frame count when the ring frame is next (SCREEN6 waits for 29).
+- Engine function 46 (`0x004323D8`): a group walks out by a door.

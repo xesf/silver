@@ -132,7 +132,7 @@ static void tick_one(struct anim *a, int ms)
         return;
     }
     if (c != NULL) {
-        wr_u32(c + 4, (u32)a->current);
+        wr_u32(c + 4, (u32)a->smk.frame);   /* the Smacker record's +0x374: the next frame */
         if (rd_u32(c) == 0) {
             if (!a->shown && !(flags & SCENEANIM_NO_FIRST)) {
                 copy_rect(a, 1);

@@ -31,6 +31,7 @@
 #define NATIVE_GROUP_NEW 98         /* 0x00485C38 (findpath.c) */
 #define NATIVE_GROUP_ADD 4          /* 0x00485DF4 */
 #define NATIVE_GROUP_WALK 99        /* 0x00485F98 */
+#define NATIVE_GROUP_WALK_OUT 46    /* 0x004323D8 (dialog.c) */
 #define NATIVE_GROUP_ARRIVED 45     /* 0x00485D28 */
 #define NATIVE_GROUP_FREE 69        /* 0x00485C84 */
 #define NATIVE_TURN_TO_POINT 29     /* 0x0049117C (ai.c) */
@@ -827,27 +828,13 @@ static float reach_of(int index)
  * by the arc of its own width, until the point sees the place clear
  * (0x00483D48; ours, a way found to it) or the ring is gone round.
  * 0x00487D2C walks each (AI +0x1C set till it arrives). */
-static s32 native_group_walk(s32 handle, s32 point, s32 c, s32 d)
+static void group_walk(const struct group *g, const float centre[3])
 {
     static struct findpath path;    /* ours: not on the stack, it is large */
-    struct group *g = group_of(handle, NATIVE_GROUP_WALK);
-    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
-    float centre[3], first;
+    float first;
     long angle = 0;
     int n;
 
-    (void)c;
-    (void)d;
-    if (g == NULL || g->count == 0) {
-        return 0;
-    }
-    if (p == NULL) {
-        slv_log("Accessing NULL Object (f%d)\n", NATIVE_GROUP_WALK);
-        return 0;
-    }
-    centre[0] = (float)(s32)rd_u32(p);
-    centre[1] = (float)(s32)rd_u32(p + 4);
-    centre[2] = (float)(s32)rd_u32(p + 8);
     movement_walk_to(g->member[0], centre);
     first = reach_of(g->member[0]);
     for (n = 1; n < g->count; n++) {
@@ -873,6 +860,67 @@ static s32 native_group_walk(s32 handle, s32 point, s32 c, s32 d)
             angle += step;
         }
     }
+}
+
+static s32 native_group_walk(s32 handle, s32 point, s32 c, s32 d)
+{
+    struct group *g = group_of(handle, NATIVE_GROUP_WALK);
+    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
+    float centre[3];
+
+    (void)c;
+    (void)d;
+    if (g == NULL || g->count == 0) {
+        return 0;
+    }
+    if (p == NULL) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_GROUP_WALK);
+        return 0;
+    }
+    centre[0] = (float)(s32)rd_u32(p);
+    centre[1] = (float)(s32)rd_u32(p + 4);
+    centre[2] = (float)(s32)rd_u32(p + 8);
+    group_walk(g, centre);
+    return 0;
+}
+
+/* silver.exe 0x004323D8: f46(group, letter), the group walks out by a
+ * door: each member's movement +0xF0 set (as engine function 43), then
+ * engine function 99 to the door's point, each coordinate cut to a
+ * whole number. The original stops the game for a door past 7. */
+static s32 native_group_walk_out(s32 handle, s32 letter, s32 c, s32 d)
+{
+    struct group *g = group_of(handle, NATIVE_GROUP_WALK_OUT);
+    float centre[3];
+    int i;
+
+    (void)c;
+    (void)d;
+    if (g == NULL || s_map == NULL) {
+        return 0;
+    }
+    for (i = 0; i < g->count; i++) {
+        u32 part = word_at(object_address(g->member[i]) + OBJECT_PART_7C);
+        u8 *p = part != 0 ? script_memory(part + MOVE_WALKS_OUT, 4) : NULL;
+
+        if (p != NULL) {
+            wr_u32(p, 1);
+        }
+    }
+    for (i = 0; i < s_map->door_count; i++) {
+        const struct scenemap_door *door = &s_map->door[i];
+
+        if (door->letter == letter) {
+            centre[0] = (float)(s32)door->point[0];
+            centre[1] = (float)(s32)door->point[1];
+            centre[2] = (float)(s32)door->point[2];
+            if (g->count > 0) {
+                group_walk(g, centre);
+            }
+            return 0;
+        }
+    }
+    slv_log("f%d: no door %c\n", NATIVE_GROUP_WALK_OUT, 'A' + letter);
     return 0;
 }
 
@@ -1079,6 +1127,7 @@ void movement_init_natives(void)
     script_set_native(NATIVE_GROUP_NEW, native_group_new);
     script_set_native(NATIVE_GROUP_ADD, native_group_add);
     script_set_native(NATIVE_GROUP_WALK, native_group_walk);
+    script_set_native(NATIVE_GROUP_WALK_OUT, native_group_walk_out);
     script_set_native(NATIVE_GROUP_ARRIVED, native_group_arrived);
     script_set_native(NATIVE_GROUP_FREE, native_group_free);
     script_set_native(NATIVE_TURN_TO_POINT, native_turn_to_point);
