@@ -433,6 +433,9 @@ static int play_enter_scene(void)
     screen_camera_range(play.background.width, play.background.height, &max_x, &max_y);
     play.camera_x = (float)(max_x / 2);
     play.camera_y = (float)(max_y / 2);
+    scroll_take_corner(g_screen.view_width, g_screen.height, &play.camera_x, &play.camera_y);
+    play.camera_x = SLV_CLAMP(play.camera_x, 0.0f, (float)max_x);
+    play.camera_y = SLV_CLAMP(play.camera_y, 0.0f, (float)max_y);
     play.scene_loaded = 1;
     return 1;
 }
@@ -798,7 +801,9 @@ static void play_camera(void)
     screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
                         (int)play.camera_y, &origin_x, &origin_y);
     player_set_scene(play.camera_ok ? &play.camera : NULL, &play.map, origin_x, origin_y);
-    if (scroll_held()) {
+    if (scroll_take_corner(g_screen.view_width, g_screen.height, &play.camera_x, &play.camera_y)) {
+        /* engine function 275 */
+    } else if (scroll_held()) {
         /* the scripts hold the view (scroll.c) */
     } else if (player_focus(&x, &y)) {
         play.camera_x = x - (float)(g_screen.view_width / 2);

@@ -14,6 +14,9 @@
 #define NATIVE_SCROLL_TO 256            /* 0x0044B058 */
 #define NATIVE_SCROLL_TO_POINT_AT 287   /* 0x0044B11C */
 #define NATIVE_SCROLL_TO_AT 288         /* 0x0044B0B8 */
+#define NATIVE_VIEW_AT 275              /* 0x004B8750 */
+#define ORIGINAL_VIEW_WIDTH 640         /* 0x004B876B */
+#define ORIGINAL_VIEW_HEIGHT 480        /* 0x004B8784 */
 
 #define SPEED_DEFAULT 4.0f              /* 0x40800000 */
 #define SPEED_UNIT (1.0f / 65536)       /* 0x0057C5B4, 0x0057C5B8: 16.16 */
@@ -29,6 +32,8 @@ static struct {
     u32 position;                       /* or a position in script memory */
     float speed;                        /* 0x00562DAC */
     float vx, vy;                       /* +0x78, +0x7C */
+    int corner_set;                     /* engine function 275 called */
+    float corner[2];                    /* 0x005D6FDC, 0x005D6FE0 */
 } s;
 
 void scroll_reset(void)
@@ -93,6 +98,18 @@ int scroll_tick(const struct camera *cam, int view_width, int view_height, float
         s.held = 0;
         s.vx = s.vy = 0;
     }
+    return 1;
+}
+
+int scroll_take_corner(int view_width, int view_height, float *x, float *y)
+{
+    if (!s.corner_set) {
+        return 0;
+    }
+    s.corner_set = 0;
+    /* Ours: the same middle as the original's 640 x 480 view. */
+    *x = s.corner[0] + (float)(ORIGINAL_VIEW_WIDTH - view_width) * 0.5f;
+    *y = s.corner[1] + (float)(ORIGINAL_VIEW_HEIGHT - view_height) * 0.5f;
     return 1;
 }
 
@@ -168,8 +185,23 @@ static s32 native_scroll_to_at(s32 at, s32 speed, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x004B8750 view_set_corner: f275(x, y), the view's top
+ * left corner in the background, at least 0 and at most the
+ * background's size less 640 x 480 (the caller clamps; ours, the game
+ * on taking it). Not done: its Direct3D texture rebuild (0x0055CFC8). */
+static s32 native_view_at(s32 x, s32 y, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    s.corner[0] = (float)(x < 0 ? 0 : x);
+    s.corner[1] = (float)(y < 0 ? 0 : y);
+    s.corner_set = 1;
+    return 0;
+}
+
 void scroll_init_natives(void)
 {
+    script_set_native(NATIVE_VIEW_AT, native_view_at);
     script_set_native(NATIVE_SCROLL_DONE, native_scroll_done);
     script_set_native(NATIVE_SCROLL_TO_POINT, native_scroll_to_point);
     script_set_native(NATIVE_SCROLL_TO, native_scroll_to);

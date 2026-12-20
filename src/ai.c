@@ -10,6 +10,7 @@
 #include "charanim.h"
 #include "clock.h"
 #include "combat.h"
+#include "control.h"
 #include "movement.h"
 #include "object.h"
 #include "script.h"
@@ -76,6 +77,8 @@
 
 #define BEHAVIOUR_SENSE 0               /* finds the foes it sees or hears (ai_sense.c) */
 #define BEHAVIOUR_FIGHT 2               /* its routine is engine function 83's variant */
+#define FULL_TURN_DEGREES 360
+#define PART_70_HIT_LAST 0x144          /* who hit it last (0x004D8CCC) */
 #define BEHAVIOUR_COMBAT 7              /* fights the target behaviour 0 chose */
 #define BEHAVIOUR_WAYPOINTS 10          /* walks or flies between waypoints */
 #define BEHAVIOUR_LIST 13               /* plays the script's action list */
@@ -186,6 +189,10 @@ enum {
 #define NATIVE_START 79                 /* 0x0048CF24 */
 #define NATIVE_START_MASK 80            /* 0x0048D2A4 */
 #define NATIVE_STATE 101                /* 0x0048CBF4 */
+#define NATIVE_VARIANT 83               /* 0x0048D0E8 */
+#define NATIVE_FIND_CHARACTER 22        /* 0x0042FE58 */
+#define NATIVE_FIGHT 199                /* 0x004E2A40 */
+#define NATIVE_SET_STATS_LEVEL 266      /* 0x004C38CC */
 #define NATIVE_LIST_ENDED 166           /* 0x004A984C */
 #define NATIVE_RUNNING 167              /* 0x0048CD8C */
 #define NATIVE_SET_LEVEL 260            /* 0x0048C984 */
@@ -1035,6 +1042,7 @@ static void behaviour_sense(u32 object)
 }
 
 static void start(u32 object, int fn);
+static void run_behaviour(u32 object, int fn);
 static s32 native_set_param(s32 object, s32 fn, s32 slot, s32 value);
 static s32 native_set_level(s32 object, s32 fn, s32 value, s32 d);
 
@@ -1119,11 +1127,282 @@ static void behaviour_combat(u32 object)
     }
 }
 
+/* ---- behaviour 2: the variants ---- */
+
+/* Behaviour 2 runs the routine engine function 83 gave it (record 2's
+ * +0x00, AI +0x38 its number): the 20 variants at 0x00564144, 0xB0
+ * apart: 0 0x004A7A40, 1 0x0049C6B0, 2 0x004A0650, 3 0x004A6420,
+ * 4 0x004A7020, 5 0x00495310, 6 0x00493F70, 7 0x00495240,
+ * 8 0x00409F3C, 9 0x0040DC80, ... */
+#define VARIANTS 20                     /* 0x0048D204: 0 .. 19 */
+#define VARIANT_COMPANION 4
+
+/* Variant 4's fields (0x004A7020). */
+#define AI_COMPANION_WAIT 0x08          /* ticks standing before it looks again */
+#define AI_LEADER 0x10                  /* the leader, character 1 (0x10000) */
+#define AI_48 0x48                      /* 1 when it starts, not read yet */
+#define AI_4C 0x4C                      /* 0 when it starts, not read yet */
+#define AI_60 0x60                      /* 360 when it starts, not read yet */
+#define LEADER_ID 0x10000               /* 0x004A722A: f22's character 1 */
+#define STATS_LEVEL 0x04                /* part +0x6C's level (engine function 266) */
+#define LEVEL_GUARDING 8                /* 0x004A72C2: its leader is down */
+#define LEVEL_ALONGSIDE 4               /* 0x004A7397 */
+#define LOOK_AFTER 80                   /* 0x004A76A6: ticks standing */
+#define FOLLOW_STANDING 800.0f          /* 0x44480000: its leader stands further */
+#define FOLLOW_RUNNING 1500.0f          /* 0x44BB8000: its leader runs further */
+#define FOLLOW_WALKING 800.0f           /* 0x44480000: its leader walks further */
+#define FOLLOW_NEAR 500.0f              /* 0x43FA0000: it stops this near */
+#define COMPANION_REPATH 20             /* ours: ticks between new ways to the leader */
+#define STATE_WALKING 1                 /* +0x14 of a character walking */
+#define STATE_RUNNING 2                 /* and running */
+
+/* Variant 4's states (record 2's +0x08). */
+enum { COMPANION_START, COMPANION_WATCH, COMPANION_FIGHT, COMPANION_FOLLOW };
+
+static float distance_between(u32 a, u32 b)
+{
+    struct object_view va, vb;
+    float dx, dz;
+
+    if (!object_view(object_index(a), &va) || !object_view(object_index(b), &vb)) {
+        return 0.0f;
+    }
+    dx = va.position[0] - vb.position[0];
+    dz = va.position[2] - vb.position[2];
+    return sqrtf(dx * dx + dz * dz);
+}
+
+static int enemy_count(void)
+{
+    return object_enemy_count();
+}
+
+/* The enemy nearest the leader but `not`, or 0. The original goes
+ * through the companion's sensed list (AI +0x54) by the movement
+ * part's distances (+0x12C, 0x1C each); ours through the scene's
+ * enemies by their places. */
+static u32 nearest_enemy(u32 leader, u32 not)
+{
+    float best = 0.0f, d;
+    u32 found = 0, other;
+    int i;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        if (object_kind(i) != 'F' || combat_dying(i) || (other = object_address(i)) == not) {
+            continue;
+        }
+        d = distance_between(leader, other);
+        if (found == 0 || d < best) {
+            best = d;
+            found = other;
+        }
+    }
+    return found;
+}
+
+static void companion_fight(u32 object, u32 record, u32 foe)
+{
+    if (foe != 0) {
+        script_call(NATIVE_FIGHT, (s32)object, (s32)foe, 0, 0);
+        wr(record + REC_STATE, COMPANION_FIGHT);
+    }
+}
+
+static void companion_level(u32 object, s32 level)
+{
+    u32 stats = rd(object + OBJECT_STATS);
+
+    if (stats != 0 && (s32)rd(stats + STATS_LEVEL) != level) {
+        script_call(NATIVE_SET_STATS_LEVEL, (s32)object, level, 0, 0);
+    }
+}
+
+/* Walks to the leader when further than `reach`. */
+static void companion_follow(u32 object, u32 leader, float reach)
+{
+    struct object_view v;
+
+    if (distance_between(object, leader) > reach && object_view(object_index(leader), &v)) {
+        movement_walk_to(object_index(object), v.position);
+    }
+}
+
+/* silver.exe 0x004A7020: variant 4, the companion. It follows character
+ * 1 (the leader) and fights beside him: the foe that hit him, the one
+ * that hit it, the one nearest him when he fights. Not done: its use of
+ * 0x0048F36C (movement +0x344, flags +0x1C bit 0x01000000), object
+ * flags +0x20 bit 0x00400000 at the start, the hits counters it keeps
+ * at 0x0068D3E0 and 0x0068D3E4 (ours: each time someone hit it, and
+ * him), running (movement +0xA0) and the leader's way (movement
+ * +0x104, 3 and 14: ours walks it to where he stands, again every
+ * 20 ticks), 0x00514FC0 in a cutscene, and the stand event
+ * 0x004C73A0 after 200 ticks. */
+static void variant_companion(u32 object)
+{
+    u32 block = block_of(object), record = record_of(object, BEHAVIOUR_FIGHT);
+    u32 part = rd(object + OBJECT_PART_70), leader = rd(block + AI_LEADER), lpart, hitter;
+    u32 state = rd(object + OBJECT_STATE), lstate;
+    int self = object_index(object), mode = control_mode();
+    s32 wait;
+
+    if (combat_dying(self) || part == 0) {
+        return;
+    }
+    if (leader != 0 && object_index(leader) < 0) {
+        wr(block + AI_LEADER, leader = 0);
+    }
+    if (mode == CONTROL_DIALOG || mode == CONTROL_2) {
+        if (combat_fighting(self)) {
+            combat_stop(self);
+        }
+        return;
+    }
+    lpart = leader != 0 ? rd(leader + OBJECT_PART_70) : 0;
+    lstate = leader != 0 ? rd(leader + OBJECT_STATE) : 0;
+    switch (rd(record + REC_STATE)) {
+    case COMPANION_START:
+        leader = (u32)script_call(NATIVE_FIND_CHARACTER, LEADER_ID, 0, 0, 0);
+        wr(block + AI_LEADER, leader);
+        if (leader != 0) {
+            slv_log("ai: %s follows %s\n", name_of(object), name_of(leader));
+            wr(block + AI_4C, 0);
+            wr(block + AI_48, 1);
+            take_pending(record);
+            wr(block + AI_60, FULL_TURN_DEGREES);
+            wr(record + REC_STATE, COMPANION_FOLLOW);
+            wr(block + AI_COMPANION_WAIT, 0);
+            wr(part + PART_70_HIT_LAST, 0);
+            if (lpart != 0) {
+                wr(lpart + PART_70_HIT_LAST, 0);
+            }
+        }
+        break;
+    case COMPANION_WATCH:
+        if (leader != 0 && lstate == OBJECT_STATE_DOWN) {
+            companion_level(object, LEVEL_GUARDING);
+            if (enemy_count() > 0) {
+                companion_fight(object, record, nearest_enemy(leader, 0));
+                break;
+            }
+        } else if (leader != 0) {
+            companion_level(object, LEVEL_ALONGSIDE);
+            if (lpart != 0 && (hitter = rd(lpart + PART_70_HIT_LAST)) != 0) {
+                wr(lpart + PART_70_HIT_LAST, 0);
+                if (object_index(hitter) >= 0 && (rd(hitter + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)) {
+                    companion_fight(object, record, hitter);
+                    break;
+                }
+            }
+            if ((hitter = rd(part + PART_70_HIT_LAST)) != 0) {
+                wr(part + PART_70_HIT_LAST, 0);
+                if (object_index(hitter) >= 0 && (rd(hitter + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)) {
+                    companion_fight(object, record, hitter);
+                    break;
+                }
+            }
+            if (lpart != 0 && rd(lpart + PART_70_TARGET) != 0 && combat_fighting(object_index(leader))) {
+                u32 his = rd(lpart + PART_70_TARGET), other = enemy_count() > 1 ? nearest_enemy(leader, his) : 0;
+
+                companion_fight(object, record, other != 0 ? other : his);
+                break;
+            }
+        }
+        if (enemy_count() == 0 && state == OBJECT_STANDING) {
+            wr(record + REC_STATE, COMPANION_FOLLOW);
+        }
+        break;
+    case COMPANION_FIGHT:
+        if (leader != 0) {
+            companion_level(object, lstate == OBJECT_STATE_DOWN ? LEVEL_GUARDING : LEVEL_ALONGSIDE);
+        }
+        if (!combat_fighting(self) || rd(part + PART_70_TARGET) == 0) {
+            wr(record + REC_STATE, COMPANION_WATCH);
+            wr(block + AI_COMPANION_WAIT, 0);
+            if (lpart != 0) {
+                wr(lpart + PART_70_HIT_LAST, 0);
+            }
+        }
+        break;
+    case COMPANION_FOLLOW:
+        if (enemy_count() > 0) {
+            wr(record + REC_STATE, COMPANION_WATCH);
+            break;
+        }
+        if (leader == 0 || lstate == OBJECT_STATE_DOWN) {
+            break;
+        }
+        wait = (s32)rd(block + AI_COMPANION_WAIT) + 1;
+        wr(block + AI_COMPANION_WAIT, (u32)wait);
+        if (state == OBJECT_STANDING && !movement_walking(self)) {
+            if (lstate == OBJECT_STANDING) {
+                if (wait > LOOK_AFTER) {
+                    companion_follow(object, leader, FOLLOW_STANDING);
+                    wr(block + AI_COMPANION_WAIT, 0);
+                }
+            } else if (lstate == STATE_RUNNING) {
+                companion_follow(object, leader, FOLLOW_RUNNING);
+            } else if (lstate == STATE_WALKING) {
+                companion_follow(object, leader, FOLLOW_WALKING);
+            }
+        } else if (movement_walking(self)) {
+            if (distance_between(object, leader) < FOLLOW_NEAR) {
+                struct object_view v;
+
+                if (object_view(self, &v)) {
+                    movement_walk_to(self, v.position);     /* ours: stop here */
+                }
+            } else if (wait > COMPANION_REPATH && lstate != OBJECT_STANDING) {
+                companion_follow(object, leader, FOLLOW_NEAR);
+                wr(block + AI_COMPANION_WAIT, 0);
+            }
+        }
+        break;
+    case STATE_STOPPING:
+        wr(record + REC_STATE, COMPANION_START);
+        wr(record + REC_RUNNING, 0);
+        break;
+    default:
+        break;
+    }
+}
+
+/* silver.exe 0x0048DB54: behaviour 2, the variant's routine. */
+static void behaviour_fight(u32 object)
+{
+    u32 variant = rd(block_of(object) + AI_VARIANT);
+    static u8 s_variant_missing[VARIANTS];
+
+    if (variant == VARIANT_COMPANION) {
+        variant_companion(object);
+    } else if (variant < VARIANTS && s_variant_missing[variant]++ == 0) {
+        slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);
+    }
+}
+
+/* silver.exe 0x0048D0E8 dialog_set_variant: f83(character, variant),
+ * behaviour 2's routine (record 2 running), run once now. */
+static s32 native_variant(s32 object, s32 variant, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    if (variant < 0 || variant >= VARIANTS) {
+        slv_log("Invalid Variant %d\n", (int)variant);
+        return 0;
+    }
+    wr(record_of((u32)object, BEHAVIOUR_FIGHT) + REC_RUNNING, 1);
+    wr(block_of((u32)object) + AI_VARIANT, (u32)variant);
+    run_behaviour((u32)object, BEHAVIOUR_FIGHT);
+    return 0;
+}
+
 /* silver.exe 0x0048DB70 (its AI part): behaviour 2's variant, {variant,
  * level, {parameter, value} to -1} or -1, then the behaviours, {behaviour,
  * level, {parameter, value} to -1} to -1. Each starts, or, when `held`,
- * waits paused for engine function 2. The variant's start (0x0048D0E8)
- * is not done: ours notes it and starts behaviour 2. */
+ * waits paused for engine function 2. The variant starts as engine
+ * function 83 does (0x0048D0E8). */
 u32 ai_template(u32 object, u32 at, int held)
 {
     u32 block = block_of(object), word;
@@ -1143,8 +1422,7 @@ u32 ai_template(u32 object, u32 at, int held)
         if (held) {
             wr(block + AI_PAUSED, rd(block + AI_PAUSED) | 1u << BEHAVIOUR_FIGHT);
         } else {
-            slv_log("ai: %s: behaviour 2's variant %u start is not done\n", name_of(object), (unsigned)word);
-            start(object, BEHAVIOUR_FIGHT);
+            native_variant((s32)object, (s32)word, 0, 0);
         }
     }
     for (at += 4; (s32)(word = rd(at)) != -1;) {
@@ -1249,6 +1527,8 @@ static void run_behaviour(u32 object, int fn)
     wr(block_of(object) + AI_CURRENT, (u32)fn);
     if (fn == BEHAVIOUR_SENSE) {
         behaviour_sense(object);
+    } else if (fn == BEHAVIOUR_FIGHT) {
+        behaviour_fight(object);
     } else if (fn == BEHAVIOUR_COMBAT) {
         behaviour_combat(object);
     } else if (fn == BEHAVIOUR_LIST) {
@@ -1751,6 +2031,7 @@ static const struct {
     { NATIVE_STOP_MASK, native_stop_mask },
     { NATIVE_CLEAR, native_clear },
     { NATIVE_START, native_start },
+    { NATIVE_VARIANT, native_variant },
     { NATIVE_START_MASK, native_start_mask },
     { NATIVE_STATE, native_state },
     { NATIVE_LIST_ENDED, native_list_ended },

@@ -30,10 +30,14 @@ void scroll_reset(void);
 int scroll_tick(const struct camera *cam, int view_width, int view_height, float *x, float *y,
                 float max_x, float max_y);
 
+/* Engine function 275 set the view's corner: *x, *y from it (for a
+ * view of that size, keeping the original's middle) and 1, once. */
+int scroll_take_corner(int view_width, int view_height, float *x, float *y);
+
 /* Whether the scripts hold the view. */
 int scroll_held(void);
 
-/* Gives the scripts engine functions 94, 255, 256, 287 and 288. */
+/* Gives the scripts engine functions 94, 255, 256, 275, 287 and 288. */
 void scroll_init_natives(void);
 
 #endif

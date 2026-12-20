@@ -34,6 +34,7 @@
 /* Part +0x70's fields (0x004B656C). */
 #define PART_70_TARGET_NOW 0x04         /* function 199's target (0x004E2C7D) */
 #define PART_70_HITS 0x3C               /* the hits it took (0x004E0A16) */
+#define PART_70_HIT_LAST 0x144          /* who hit it last (0x004D8CCC) */
 #define PART_70_KIND_NOW 0x2C           /* the move being made; the scripts read it */
 #define PART_70_WEAPON 0xF0             /* EQUIPPED_PROF_2_3 (pie.c) */
 #define PART_70_POINT 0xC0
@@ -528,6 +529,7 @@ static void strike(int index)
             continue;
         }
         put(part + PART_70_HITS, get(part + PART_70_HITS) + 1);
+        put(part + PART_70_HIT_LAST, address);
         hurt(index, i);
         slv_log("combat: %s hits %s (tick %u, control %d)\n", (const char *)script_memory(address + OBJECT_NAME, 1),
                 (const char *)script_memory(other + OBJECT_NAME, 1), (unsigned)g_tick_count, control_mode());

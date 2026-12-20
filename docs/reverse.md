@@ -1323,3 +1323,33 @@ point toward the hero +0x338 or at a door toward the hero nearest it
 none is left there, 4. 4: the generator removes itself. After each
 tick, its characters are found again (`generate_find_members`) and one
 that walked its AI list to the end goes on (`0x00511710`).
+
+## The view's corner, behaviour 2's variants, the companion
+
+- Engine function 275 (`view_set_corner` `0x004B8750`): f275(x, y) puts
+  the view's top left corner at x, y in the background (at least 0, at
+  most its size less 640 x 480; globals `0x005D6FDC`, `0x005D6FE0`).
+  With Direct3D (`0x0055CFC8`) it also rebuilds the background's
+  textures. Ours keeps the original view's middle on a wider view.
+- Behaviour 2 (`0x0048DB54`) runs record 2's routine (AI +0x1A4), the
+  variant engine function 83 (`ai_set_variant` `0x0048D0E8`) gives:
+  f83(character, variant) sets record 2 running, AI +0x38 the number
+  and +0x1A4 the routine from the table at `0x00564144` (20 entries,
+  0xB0 apart: 0 `0x004A7A40`, 1 `0x0049C6B0`, 2 `0x004A0650`,
+  3 `0x004A6420`, 4 `0x004A7020`, 5 `0x00495310`, 6 `0x00493F70`,
+  7 `0x00495240`, 8 `0x00409F3C`, 9 `0x0040DC80`), then runs it once.
+  `0x0048BEE4` finds a character's variant number from its routine. A
+  template's variant starts the same way (`0x0048DB70`).
+- Variant 4 (`ai_companion` `0x004A7020`), the companion (Grandad's):
+  state 0 finds character 1 (f22(0x10000), the leader, AI +0x10) and
+  goes to 3. State 3 follows: with enemies there, 1; standing 80 ticks
+  with the leader standing more than 800 away, it walks to him; more
+  than 1500 when he runs, 800 when he walks; it stops 500 from him
+  (`0x004A7948`, the way left). State 1 watches: with the leader down
+  (state 6) it fights at stats level 8 the enemy nearest him; else at
+  level 4 the enemy that hit him (part +0x70's +0x144, when his hits
+  +0x3C changed), the one that hit it, or with him fighting (+0x04,
+  movement +0x104 2) the enemy nearest him but his, else his; with no
+  enemies and standing, 3. State 2 fights (f199) until part +0x70's
+  +0xE0 or +0x04 is 0, then 1. In a conversation or a cutscene (control
+  4 or 2) it leaves its fight (`0x00514FC0`).
