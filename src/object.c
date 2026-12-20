@@ -159,6 +159,19 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_FIRST_SELECTED 114   /* 0x004345A4 */
 #define NATIVE_NEW_BY_NAME 161       /* 0x004BC294 object_new_by_name */
 #define NATIVE_PRELOAD_CHARACTER 188    /* 0x004E3494 native_character_script */
+#define NATIVE_CHARACTER_HERE 22    /* 0x0042FE58 */
+#define HANDLE_MAX 0xC70000u        /* MAX_HANDLE: 199 << 16 (0x0042FE69) */
+#define NATIVE_HERO_PAST_LINE 138   /* 0x004301A4 */
+#define NATIVE_HEROES_ARRIVED 139   /* 0x0043012C */
+#define NATIVE_FIRST_HERO 112       /* 0x00435684 */
+#define NATIVE_NEAR 168             /* 0x00432238 */
+#define NATIVE_HERO_NEAR 171        /* 0x00435724 */
+#define NATIVE_NEXT_HERO 126        /* 0x004356CC */
+#define NATIVE_PAST_LINE 299        /* 0x0043036C */
+#define NATIVE_PROJECTILES 208      /* 0x004E31A0 */
+#define NATIVE_PROJECTILE_PAST_LINE 209 /* 0x004F22F0 */
+#define LINE_SIZE 24                /* two points, x y z each */
+#define NATIVE_ARRIVED 37           /* 0x0042FFCC, movement.c */
 #define NATIVE_STAND 95             /* 0x004C45B0 */
 #define NATIVE_POSITION_WHOLE 103   /* 0x00431640 */
 #define NATIVE_POSITION 106         /* 0x00431510 */
@@ -207,6 +220,7 @@ static struct character_script s_scripts[CHARACTER_SCRIPTS_MAX];
 static int s_script_count;
 static u32 s_place;
 static u32 s_whole_position;
+static u32 s_hero_cursor;               /* 0x00592A98: engine functions 112, 126 */
 static s32 s_made;
 static u32 s_selected[SELECTED_MAX];    /* 0x0068D65C SELECTED CHAR LIST */
 static int s_selected_count;
@@ -615,36 +629,60 @@ static s32 native_new_by_name(s32 name, s32 b, s32 c, s32 d)
     return make_by_name(script_string((u32)name));
 }
 
-/* Engine function 105 (silver.exe 0x0042FC84): the character with an id
- * ((table index + 1) << 16 | instance), from the hero, enemy, NPC and
- * inanimate lists in turn. The original stops the game when there is
- * none ("Character Handle 0x%x For Character '%s' Not Found"). The
- * original's lists are linked; here a list is searched in the order its
- * objects were made. */
-static s32 native_find_character(s32 id, s32 b, s32 c, s32 d)
+/* The character with an id ((table index + 1) << 16 | instance), from
+ * the hero, enemy, NPC and inanimate lists in turn. The original's lists
+ * are linked; here a list is searched in the order its objects were
+ * made. */
+static const struct object *find_character(u32 id)
 {
     int list, i;
     const struct object *found = NULL;
 
-    (void)b;
-    (void)c;
-    (void)d;
     for (list = 0; list < LIST_COUNT && found == NULL; list++) {
         for (i = 0; i < OBJECTS_MAX; i++) {
             const struct object *o = &s_objects[i];
             u8 *object = o->address != 0 ? script_memory(o->address + OBJECT_ID, 4) : NULL;
 
-            if (object != NULL && o->list == list && rd_u32(object) == (u32)id
+            if (object != NULL && o->list == list && rd_u32(object) == id
                 && (found == NULL || o->order < found->order)) {
                 found = o;
             }
         }
     }
+    return found;
+}
+
+/* Engine function 105 (silver.exe 0x0042FC84): find_character. The
+ * original stops the game when there is none ("Character Handle 0x%x
+ * For Character '%s' Not Found"). */
+static s32 native_find_character(s32 id, s32 b, s32 c, s32 d)
+{
+    const struct object *found = find_character((u32)id);
+
+    (void)b;
+    (void)c;
+    (void)d;
     if (found == NULL) {
         slv_log("Character Handle 0x%x Not Found In Hero/Enemy/NPC/Inanimate Lists\n", (unsigned)id);
         return 0;
     }
     return (s32)found->address;
+}
+
+/* Engine function 22 (silver.exe 0x0042FE58): find_character, 0 when
+ * there is none. */
+static s32 native_character_here(s32 id, s32 b, s32 c, s32 d)
+{
+    const struct object *found;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if ((u32)id >= HANDLE_MAX) {
+        slv_log("Ensure Failed. (handle < MAX_HANDLE)\n");
+    }
+    found = find_character((u32)id);
+    return found != NULL ? (s32)found->address : 0;
 }
 
 /* x, y, z from script memory. */
@@ -876,6 +914,217 @@ static s32 native_tag(s32 object, s32 name, s32 c, s32 d)
     return 0;
 }
 
+/* The heroes (HERO_L, 0x005D3CFC) in the order of their list: ours, the
+ * order they were made. The next after `after` (NULL: the first). */
+static const struct object *next_hero(const struct object *after)
+{
+    const struct object *best = NULL;
+    int i;
+
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        const struct object *o = &s_objects[i];
+
+        if (o->address != 0 && o->list == LIST_HERO && (after == NULL || o->order > after->order)
+            && (best == NULL || o->order < best->order)) {
+            best = o;
+        }
+    }
+    return best;
+}
+
+/* silver.exe 0x004C15B8: whether p is on the left of the line from a to
+ * b, seen from above (x and z). */
+static int past_line(const float a[3], const float b[3], const float p[3])
+{
+    float dz = a[2] - b[2], dx = b[0] - a[0];
+
+    return dx * p[2] + dz * p[0] > dx * a[2] + dz * a[0];
+}
+
+/* An object's position, 0 when it has no model. */
+static int position_of(const struct object *o, float out[3])
+{
+    const u8 *model = script_memory(o->parts[0], PARTS[0][1]);
+    int i;
+
+    if (model == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        out[i] = rd_f32(model + MODEL_POSITION + 4 * (u32)i);
+    }
+    return 1;
+}
+
+/* A line given to the scripts' functions: two points, whole units. */
+static int line_at(s32 line, float a[3], float b[3])
+{
+    const u8 *l = script_memory((u32)line, LINE_SIZE);
+    int i;
+
+    if (l == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        a[i] = (float)(s32)rd_u32(l + 4 * (u32)i);
+        b[i] = (float)(s32)rd_u32(l + 12 + 4 * (u32)i);
+    }
+    return 1;
+}
+
+/* silver.exe 0x004301A4: f138(&line), the first hero past a line, else
+ * 0. The original draws the line when 0x005637A0 is set. */
+static s32 native_hero_past_line(s32 line, s32 b, s32 c, s32 d)
+{
+    const struct object *o;
+    float a[3], e[3], p[3];
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!line_at(line, a, e)) {
+        return 0;
+    }
+    for (o = next_hero(NULL); o != NULL; o = next_hero(o)) {
+        if (position_of(o, p) && past_line(a, e, p)) {
+            return (s32)o->address;
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x0043036C: f299(object, &line), whether it is past a line. */
+static s32 native_past_line(s32 object, s32 line, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_PAST_LINE);
+    float a[3], e[3], p[3];
+
+    (void)c;
+    (void)d;
+    return o != NULL && line_at(line, a, e) && position_of(o, p) && past_line(a, e, p);
+}
+
+/* silver.exe 0x0043012C: f139(), 1 when every hero has arrived (engine
+ * function 37 for each). */
+static s32 native_heroes_arrived(s32 a, s32 b, s32 c, s32 d)
+{
+    const struct object *o;
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    for (o = next_hero(NULL); o != NULL; o = next_hero(o)) {
+        if (script_call(NATIVE_ARRIVED, (s32)o->address, 0, 0, 0) == 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* silver.exe 0x00435684: f112(), the first hero, or 0; f126
+ * (0x004356CC) the next, until 0. */
+static s32 native_first_hero(s32 a, s32 b, s32 c, s32 d)
+{
+    const struct object *o = next_hero(NULL);
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    s_hero_cursor = o != NULL ? o->address : 0;
+    return (s32)s_hero_cursor;
+}
+
+static s32 native_next_hero(s32 a, s32 b, s32 c, s32 d)
+{
+    const struct object *o;
+    int i = object_index(s_hero_cursor);
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    if (i < 0) {
+        s_hero_cursor = 0;
+        return 0;
+    }
+    o = next_hero(&s_objects[i]);
+    s_hero_cursor = o != NULL ? o->address : 0;
+    return (s32)s_hero_cursor;
+}
+
+/* silver.exe 0x00432238: whether an object is within `reach` of a point
+ * (x y z whole), in three dimensions (0x004768E4, squared). */
+static int near_point(const struct object *o, const u8 *point, s32 reach)
+{
+    const u8 *model = script_memory(o->parts[0], PARTS[0][1]);
+    float d2 = 0;
+    int i;
+
+    if (model == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        float d = (float)(s32)rd_u32(point + 4 * (u32)i) - rd_f32(model + MODEL_POSITION + 4 * (u32)i);
+
+        d2 += d * d;
+    }
+    return d2 <= (float)(reach * reach);
+}
+
+/* Engine function 168: f168(object, &point, reach). */
+static s32 native_near(s32 object, s32 point, s32 reach, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_NEAR);
+    const u8 *p = script_memory((u32)point, 12);
+
+    (void)d;
+    return o != NULL && p != NULL && near_point(o, p, reach);
+}
+
+/* silver.exe 0x00435724: f171(reach, &point), the first hero within reach
+ * of a point, else 0. */
+static s32 native_hero_near(s32 reach, s32 point, s32 c, s32 d)
+{
+    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
+    const struct object *o;
+
+    (void)c;
+    (void)d;
+    if (p == NULL) {
+        slv_log("Ensure Failed. (point_p != NULL)\n");
+        return 0;
+    }
+    for (o = next_hero(NULL); o != NULL; o = next_hero(o)) {
+        if (near_point(o, p, reach)) {
+            return (s32)o->address;
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x004E31A0: f208(), how many projectiles fly (PROJECT_L,
+ * 0x005D3D04, its +0x14); 0x004F22F0: f209(&line), the first of them
+ * past a line. Ours has no projectiles yet: the list is empty. */
+static s32 native_projectiles(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    return 0;
+}
+
+static s32 native_projectile_past_line(s32 line, s32 b, s32 c, s32 d)
+{
+    (void)line;
+    (void)b;
+    (void)c;
+    (void)d;
+    return 0;
+}
+
 /* silver.exe 0x004C45B0: f95(object), the character stops what it does
  * and stands (char_stand 0x004C73A0, a flier char_hover 0x004C7DC4:
  * state 13). Not done: the five words it clears, 0x0053A750, and
@@ -910,7 +1159,17 @@ static const struct {
     int id;
     script_native_fn fn;
 } CHARACTER_NATIVES[] = {
+    { NATIVE_CHARACTER_HERE, native_character_here },
     { NATIVE_STAND, native_stand },
+    { NATIVE_HERO_PAST_LINE, native_hero_past_line },
+    { NATIVE_HEROES_ARRIVED, native_heroes_arrived },
+    { NATIVE_FIRST_HERO, native_first_hero },
+    { NATIVE_NEXT_HERO, native_next_hero },
+    { NATIVE_PROJECTILES, native_projectiles },
+    { NATIVE_PROJECTILE_PAST_LINE, native_projectile_past_line },
+    { NATIVE_PAST_LINE, native_past_line },
+    { NATIVE_NEAR, native_near },
+    { NATIVE_HERO_NEAR, native_hero_near },
     { NATIVE_POSITION_WHOLE, native_position_whole },
     { NATIVE_POSITION, native_position },
     { NATIVE_SCALE, native_scale },

@@ -727,6 +727,21 @@ routine `0x004D32FC`, else state 1's). 19 and 47 (`0x004D5FA4`,
 and `0x004D6BD0` (37); 13 and 226 (`0x004350B0`, `0x00432A20`) start a
 move by kind toward a point (`0x004B656C`, a jump table): combat.
 
+Finding and testing characters: 105 and 22 (`0x0042FC84`,
+`0x0042FE58`) find a character by id in the hero, enemy, NPC and
+inanimate lists (105 stops the game when there is none, 22 answers 0;
+22 checks the id is below `MAX_HANDLE`, 199 << 16). 112 and 126
+(`0x00435684`, `0x004356CC`) go through the heroes (`HERO_L`
+`0x005D3CFC`, the cursor at `0x00592A98`). 138 (`0x004301A4`) answers
+the first hero past a line (two points; `0x004C15B8` tests the side,
+from above), 299 (`0x0043036C`) whether one object is past it, 209
+(`0x004F22F0`) the first projectile past it (`PROJECT_L`
+`0x005D3D04`; 208 `0x004E31A0` counts them). 168 (`0x00432238`)
+answers whether an object is within a reach of a point (in three
+dimensions), 171 (`0x00435724`) the first hero within it. 139
+(`0x0043012C`) whether every hero has arrived (37 for each).
+`0x005637A0` set draws the lines and circles these test.
+
 ## Next
 
 - Taking off an item (`0x005058C8`) and the model in the hand
