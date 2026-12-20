@@ -50,6 +50,26 @@ void pie_forget(u32 owner);
  * empty place. `owner` 0 is the global pie. 0 when there is none. */
 int pie_octant(u32 owner, int node, int octant, u32 items[PIE_OCTANT_ITEMS]);
 
+/* The ring (piemenu.h): an octant's node it leads to (-1 none), its icon
+ * and its item count; the node an octant leads to `node` from (-1 for
+ * MAIN). */
+int pie_octant_view(u32 owner, int node, int octant, int *child, u32 *icon, int *count);
+int pie_node_parent(int node);
+
+/* silver.exe 0x004507B8, 0x00452488: the item an octant offers a
+ * character, and what an octant that leads on shows. */
+u32 pie_octant_choice(u32 owner, u32 character, int node, int octant);
+u32 pie_child_equipped(u32 owner, u32 character, int node, int octant);
+
+/* An item object's icon (its entry's +0x34) and kind. */
+u32 pie_item_icon(u32 item);
+int pie_item_kind(u32 item);
+
+/* silver.exe 0x0044F304, 0x0050278C: whether the character may ready an
+ * item, and readying it (equipped at once, see pie.c). */
+int pie_can_ready(u32 character, u32 item);
+int pie_ready(u32 character, u32 item);
+
 /* A node's name in the global text (conversation MENU): "MAIN" ... */
 const char *pie_node_token(int node);
 

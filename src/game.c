@@ -34,6 +34,7 @@
 #include "dialog.h"
 #include "movement.h"
 #include "ground.h"
+#include "piemenu.h"
 #include "player.h"
 #include "route.h"
 #include "treasure.h"
@@ -529,6 +530,7 @@ static void play_leave_scene(void)
     sfx_leave_scene();
     dialog_leave_scene();
     sceneanim_end();
+    piemenu_close();
     use_leave_scene();
     treasure_leave_scene();
     ground_leave_scene();
@@ -755,7 +757,7 @@ static enum game_state in_game_tick(void)
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
     }
-    if (input_pressed(INPUT_CANCEL)) {
+    if (!piemenu_is_open() && input_pressed(INPUT_CANCEL)) {
         return GAME_STATE_LEAVE_GAME;
     }
     play_camera();
@@ -805,6 +807,7 @@ static enum game_state in_game_tick(void)
                             (int)play.camera_y, &origin_x, &origin_y);
         textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
+    piemenu_draw();
     screen_draw_bars();
     return GAME_STATE_IN_GAME;
 }

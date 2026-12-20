@@ -558,6 +558,8 @@ static struct octant *octant_of(u32 item)
 }
 
 /* Where in part +0x70 an item of this prof is equipped; 0 for none. */
+static void take_off(u32 owner, u32 item);
+
 static u32 equipped_slot(u32 prof, int equipping)
 {
     switch (prof) {
@@ -820,11 +822,18 @@ static void take_off(u32 owner, u32 item)
 {
     static const u32 SLOTS[] = { EQUIPPED_PROF_1, EQUIPPED_PROF_2_3, EQUIPPED_PROF_5, EQUIPPED_PROF_4_6 };
     u32 part = get(owner + OBJECT_PART_70);
+    struct octant *o;
     size_t i;
 
     for (i = 0; part != 0 && i < sizeof(SLOTS) / sizeof(SLOTS[0]); i++) {
         if (get(part + SLOTS[i]) == item) {
             put(part + SLOTS[i], 0);
+        }
+    }
+    if (get(item + ITEM_OBJECT_EQUIPPED_BY) == owner) {
+        put(item + ITEM_OBJECT_EQUIPPED_BY, 0);
+        if ((o = octant_of(item)) != NULL) {
+            o->total++;                 /* char_equip took it off the total */
         }
     }
 }
@@ -1028,6 +1037,186 @@ void pie_remove_item(u32 owner, u32 item)
         }
     }
     slv_log("Item Not Found in 'remove_item_from_char_pie'\n");
+}
+
+/* ---- the ring (piemenu.h) --------------------------------------------- */
+
+#define ITEM_PROF_NONE 7                /* 0x0044F699: never equipped */
+#define ITEM_FLAG_100 0x100u            /* 0x0044F6A8: equipped though it has no model; not known */
+#define ITEM_INDEX_66 0x66              /* 0x0044F5C9: never readied; not known */
+#define PART_70_SWAPPING 0x118          /* the item being changed in the hand (0x004F9162) */
+#define PART_64_BC 0xBC                 /* nonzero: nothing is readied (0x0044F645); not known */
+#define FLAGS_18_10000000 0x10000000u   /* 0x0044F746: only kind 8 is readied; not known */
+#define ITEM_KIND_8 8
+/* Character states that ready nothing (0x0044F574). */
+#define STATE_6 6
+#define STATE_1E 0x1E
+#define STATE_27 0x27
+
+static const struct octant *octant_at(u32 owner, int node, int octant)
+{
+    struct pie *p = pie_of(owner, 0);
+
+    if (p == NULL || !p->in_use || node < 0 || node >= PIE_NODES || octant < 0 || octant >= PIE_OCTANTS) {
+        return NULL;
+    }
+    return &p->nodes[node].octants[octant];
+}
+
+int pie_octant_view(u32 owner, int node, int octant, int *child, u32 *icon, int *count)
+{
+    const struct octant *o = octant_at(owner, node, octant);
+
+    if (o == NULL) {
+        return 0;
+    }
+    *child = o->child;
+    *icon = o->icon;
+    *count = o->count;
+    return 1;
+}
+
+int pie_node_parent(int node)
+{
+    int i;
+
+    for (i = 0; i < LINK_COUNT; i++) {
+        if (LINKS[i].child == node) {
+            return LINKS[i].node;
+        }
+    }
+    return -1;
+}
+
+/* silver.exe 0x004507B8: the item of an octant the ring offers the
+ * character: the one it has equipped, else the first not equipped, else
+ * the first. */
+u32 pie_octant_choice(u32 owner, u32 character, int node, int octant)
+{
+    const struct octant *o = octant_at(owner, node, octant);
+    u32 first = 0, free_one = 0, mine = 0;
+    int i;
+
+    if (o == NULL || o->count == 0) {
+        return 0;
+    }
+    for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+        u32 item = o->items[i];
+
+        if (item == 0) {
+            continue;
+        }
+        if (first == 0) {
+            first = item;
+        }
+        if (free_one == 0 && get(item + ITEM_OBJECT_EQUIPPED_BY) == 0) {
+            free_one = item;
+        }
+        if (mine == 0 && get(item + ITEM_OBJECT_EQUIPPED_BY) == character) {
+            mine = item;
+        }
+    }
+    return mine != 0 ? mine : free_one != 0 ? free_one : first;
+}
+
+/* silver.exe 0x00452488: what an octant that leads on shows, the item
+ * the character has equipped from the node it leads to, or 0. */
+u32 pie_child_equipped(u32 owner, u32 character, int node, int octant)
+{
+    const struct octant *o = octant_at(owner, node, octant);
+    u32 part = get(character + OBJECT_PART_70);
+    int i;
+
+    if (o == NULL || o->child == NO_CHILD || part == 0) {
+        return 0;
+    }
+    for (i = 0; i < PIE_OCTANTS; i++) {
+        u32 item = pie_octant_choice(owner, character, o->child, i), entry, held;
+
+        if (item == 0) {
+            continue;
+        }
+        entry = entry_of(item);
+        if (get(entry + ITEM_FLAGS) & ITEM_FLAG_THREE) {
+            held = get(part + (get(entry + ITEM_KIND) == ITEM_KIND_SCROLL ? EQUIPPED_PROF_5 : EQUIPPED_PROF_2_3));
+            if (held != 0 && entry_of(held) == entry) {
+                return item;
+            }
+        } else if (get(item + ITEM_OBJECT_EQUIPPED_BY) == character) {
+            return item;
+        }
+    }
+    return 0;
+}
+
+u32 pie_item_icon(u32 item)
+{
+    return item != 0 ? get(entry_of(item) + ITEM_ICON) : 0;
+}
+
+int pie_item_kind(u32 item)
+{
+    return item != 0 ? (int)get(entry_of(item) + ITEM_KIND) : -1;
+}
+
+/* Part of silver.exe 0x0044F304: whether the character may ready the
+ * item. Not done: 0x0068D634 (0 in the game so far), the item's +0x40
+ * link, 0x0050818C and, for kinds 4 and 5, 0x00524610. */
+int pie_can_ready(u32 character, u32 item)
+{
+    u32 entry = entry_of(item), state = get(character + OBJECT_STATE), part = get(character + OBJECT_PART_70);
+    struct octant *o = octant_of(item);
+
+    if (state == STATE_6 || state == STATE_1E || state == STATE_27 || part == 0) {
+        return 0;
+    }
+    if (entry == items_entry(ITEM_INDEX_66) || get(part + PART_70_SWAPPING) != 0) {
+        return 0;
+    }
+    if (get(get(character + OBJECT_MODEL) + PART_64_BC) != 0) {
+        return 0;
+    }
+    if (get(entry + ITEM_FLAGS) & ITEM_FLAG_THREE) {
+        if (get(item + ITEM_OBJECT_EQUIPPED_BY) != character && o != NULL && o->count == 0) {
+            return 0;
+        }
+    } else {
+        if (get(entry + ITEM_PROF) == ITEM_PROF_NONE
+            || (!(get(entry + ITEM_FLAGS) & ITEM_FLAG_100) && get(entry + ITEM_NAME) == 0)) {
+            return 0;
+        }
+        if (get(item + ITEM_OBJECT_EQUIPPED_BY) != character && o != NULL && o->total == 0) {
+            return 0;
+        }
+    }
+    if ((get(character + OBJECT_FLAGS_18) & FLAGS_18_10000000) && get(entry + ITEM_KIND) != ITEM_KIND_8) {
+        return 0;
+    }
+    return 1;
+}
+
+/* silver.exe 0x0050278C char_ready_item keeps the item to equip next by
+ * its prof (the slot after its equipped slot), and the event 0x004F90FC
+ * changes it in the hand through each prof's animations (0x004F9514,
+ * 0x004F973C, 0x004F988C, 0x004F99FC). Ours, until those are done: it
+ * is equipped at once, in place of what was there. */
+int pie_ready(u32 character, u32 item)
+{
+    u32 slot = equipped_slot(get(entry_of(item) + ITEM_PROF), 1), part = get(character + OBJECT_PART_70), old;
+
+    if (slot == 0 || part == 0) {
+        slv_log("Illegal Item Prof In 'char_ready_item'\n");
+        return 0;
+    }
+    old = get(part + slot);
+    if (old == item) {
+        return 1;
+    }
+    if (old != 0) {
+        take_off(character, old);
+    }
+    char_equip(character, item);
+    return 1;
 }
 
 int pie_octant(u32 owner, int node, int octant, u32 items[PIE_OCTANT_ITEMS])

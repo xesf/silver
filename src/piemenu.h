@@ -1,0 +1,38 @@
+/*
+ * piemenu.h - the item ring: the pie (pie.h) as the player sees it
+ * (silver.exe's "Pie Menu", 0x0044D5D0 makes it).
+ *
+ * The ring opens around a point on the screen with the hero's pie: its
+ * eight octants 60 pixels out (octant 0 above, then clockwise), each an
+ * item's icon or the icon of the node it leads to. Choosing an octant
+ * that leads on goes there; choosing an item readies it (pie_ready) and
+ * closes the ring; going back from the main node closes it.
+ *
+ *   mouse, touch: the pointer's direction picks an octant; a click acts,
+ *                 a right click goes back, a click 90 out closes;
+ *   pad, keys:    the left stick or arrows pick, A acts, B goes back,
+ *                 Y (Tab) closes. Ours: the original has only the mouse.
+ */
+
+#ifndef SLV_PIEMENU_H
+#define SLV_PIEMENU_H
+
+#include "silver.h"
+
+/* Opens the ring for hero object `index` around (x, y), frame pixels.
+ * silver.exe 0x0044DAB0 select_char_by_player */
+int piemenu_open(int index, int x, int y);
+
+void piemenu_close(void);
+int piemenu_is_open(void);
+
+/* Once a frame while open: the input. silver.exe 0x0044EBE4 */
+void piemenu_frame(void);
+
+/* For route.h: acts on an octant as if the pointer chose it. */
+int piemenu_choose(int octant);
+
+/* Draws it over the scene. silver.exe 0x004526CC */
+void piemenu_draw(void);
+
+#endif /* SLV_PIEMENU_H */

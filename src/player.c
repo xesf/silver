@@ -13,7 +13,9 @@
 #include "input.h"
 #include "movement.h"
 #include "object.h"
+#include "piemenu.h"
 #include "player.h"
+#include "screen.h"
 #include "script.h"
 #include "treasure.h"
 #include "use.h"
@@ -167,6 +169,27 @@ void player_frame(void)
     if (index < 0) {
         return;
     }
+    if (piemenu_is_open()) {
+        piemenu_frame();
+        return;
+    }
+    if (input_pressed(INPUT_INVENTORY) || input_pressed(INPUT_POINTER_SECONDARY)) {
+        int x = g_input.pointer_x, y = g_input.pointer_y, x0, y0, x1, y1;
+
+        if (!input_pressed(INPUT_POINTER_SECONDARY)) {
+            /* Ours: from a pad or the keys, around the hero, else the view's middle. */
+            if (actors_drawn(index, &x0, &y0, &x1, &y1)) {
+                x = (x0 + x1) / 2;
+                y = (y0 + y1) / 2;
+            } else {
+                x = g_screen.origin_x + g_screen.view_width / 2;
+                y = g_screen.height / 2;
+            }
+        }
+        use_cancel(index);
+        piemenu_open(index, x, y);
+        return;
+    }
     if (input_pressed(INPUT_CONFIRM) && (thing = focus(index, &v)) >= 0) {
         use(index, thing);
         return;
@@ -296,6 +319,17 @@ int player_pick_up(void)
         }
     }
     return 0;
+}
+
+int player_ring(void)
+{
+    struct object_view v;
+    int index = hero(&v), x0, y0, x1, y1;
+
+    if (index < 0 || !actors_drawn(index, &x0, &y0, &x1, &y1)) {
+        return 0;
+    }
+    return piemenu_open(index, (x0 + x1) / 2, (y0 + y1) / 2);
 }
 
 int player_walk_to(const float point[3])

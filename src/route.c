@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "control.h"
+#include "piemenu.h"
 #include "player.h"
 #include "route.h"
 #include "silver.h"
@@ -13,7 +14,7 @@
 #define ROUTE_MAX 256
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_WHERE };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_WHERE };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -61,6 +62,10 @@ int route_load(const char *path)
             o.letter = letter - 'A';
         } else if (strcmp(word, "use") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
             o.kind = ORDER_USE;
+        } else if (strcmp(word, "ring") == 0) {
+            o.kind = ORDER_RING;
+        } else if (strcmp(word, "choose") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
+            o.kind = ORDER_CHOOSE;
         } else if (strcmp(word, "pickup") == 0) {
             o.kind = ORDER_PICK_UP;
         } else if (strcmp(word, "where") == 0) {
@@ -98,6 +103,14 @@ void route_tick(int tick)
         } else if (o->kind == ORDER_USE) {
             if (!player_use_named(o->name)) {
                 slv_log("route: tick %d: %s not used\n", tick, o->name);
+            }
+        } else if (o->kind == ORDER_RING) {
+            if (!player_ring()) {
+                slv_log("route: tick %d: no ring\n", tick);
+            }
+        } else if (o->kind == ORDER_CHOOSE) {
+            if (!piemenu_choose(o->letter)) {
+                slv_log("route: tick %d: octant %d not chosen\n", tick, o->letter);
             }
         } else if (o->kind == ORDER_PICK_UP) {
             if (!player_pick_up()) {

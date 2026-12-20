@@ -618,6 +618,31 @@ item object of an index a character has equipped; 181
 (`native_remove_item` `0x00451D44`) takes an item off its character,
 out of its pie (`pie_remove_item` `0x0044E8E4`) and frees it.
 
+## The item ring
+
+The pie is shown as a ring (`piemenu_new` `0x0044D5D0`, its state at
+`0x005D75E4`: +0x58 its screen object, +0x64 the character, +0x68 the
+octant the pointer is on, +0x6C the node shown). `select_char_by_player`
+(`0x0044DAB0`) opens it around the pointer with input mode 5
+(`IC_PIE_MENU`); `piemenu_input` (`0x0044EBE4`) picks the octant by
+the pointer's direction (octant 0 above, clockwise, 45 degrees each),
+goes back a node on a right click, closes on a click 90 out, and on a
+click chooses: an octant that leads on opens its node, an item is
+readied if `piemenu_can_ready` (`0x0044F304`) allows it
+(`piemenu_choose_item` `0x0044FA80`, `char_ready_item` `0x0050278C`
+keeps it after its prof's equipped slot, and the event
+`char_change_item` `0x004F90FC` changes it in the hand), and the ring
+closes (`0x00569DD4`, 1). A click on the centre opens the next hero's.
+
+`piemenu_draw` (`0x004526CC`) draws each octant 60 pixels out
+(C_ITEMS frame 3, 4 under the pointer), the cards of the octants that
+lead on 82 out (C_CARDS frame 6 + octant), and the icons: an icon is a
+byte offset in a table of {bank, frame} pairs (`0x00568004`), runs of
+P_MAIN, P_PACK, C_ITEMS, P_MISC and CRITICAL. The item shown is
+`pie_octant_choice` (`0x004507B8`: the one equipped, else the first
+free, else the first) and, for an octant that leads on, the one
+equipped from its node (`pie_child_equipped` `0x00452488`).
+
 ## Chests and items on the ground
 
 A click on an object (`char_click_object` `0x004B5234`) goes by its

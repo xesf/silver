@@ -28,6 +28,10 @@
  * cannot; the game then plays no effects. */
 int sfx_load_defs(void);
 
+/* silver.exe 0x00410E74 sfx_play(number, 0, 0, 0): an event of the
+ * engine's own list, not placed. */
+s32 sfx_play(int number);
+
 /* One logic tick of the waiting sound events (0x00411E9C). */
 void sfx_events_tick(void);
 

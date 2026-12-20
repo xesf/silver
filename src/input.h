@@ -41,6 +41,8 @@ enum input_action {
     INPUT_LEFT,
     INPUT_RIGHT,
 
+    INPUT_INVENTORY,            /* the item ring (the pie): Y, Tab */
+
     INPUT_TOGGLE_VIEW,          /* wide <-> 4:3 with bars */
     INPUT_TOGGLE_FULLSCREEN,
     INPUT_SCREENSHOT,

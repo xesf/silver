@@ -19,7 +19,7 @@ ENGINE_SRC := \
 	src/object.c \
 	src/ai.c \
 	src/items.c \
-	src/pie.c \
+	src/pie.c src/piemenu.c \
 	src/ground.c \
 	src/treasure.c \
 	src/sceneanim.c \

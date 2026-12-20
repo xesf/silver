@@ -776,6 +776,11 @@ static s32 native_play(s32 number, s32 object, s32 race, s32 place)
     return event_start(number, object, race, entry, (u32)place);
 }
 
+s32 sfx_play(int number)
+{
+    return native_play(number, 0, 0, 0);
+}
+
 /* silver.exe 0x00410DD4 sfx_play_following: the same, the sound following `place`. */
 static s32 native_play_following(s32 number, s32 object, s32 race, s32 place)
 {

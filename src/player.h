@@ -40,11 +40,13 @@ const struct scenemap_door *player_take_door(void);
 int player_usable(int object);
 
 /* For route.h: the hero walks to a point, uses door `letter`, uses the
- * object of a character name, picks up an item on the ground, and the
+ * object of a character name, picks up an item on the ground, opens the
+ * item ring around it (piemenu_choose acts in it), and the
  * scene, control mode and hero are logged. 0 when it cannot. */
 int player_walk_to(const float point[3]);
 int player_use_named(const char *name);
 int player_pick_up(void);
+int player_ring(void);
 int player_use_door(int letter);
 void player_log_where(int tick);
 
