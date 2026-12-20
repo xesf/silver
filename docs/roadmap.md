@@ -13,119 +13,78 @@ Each step ends with something to run or to look at.
   output and the wide / 4:3 view toggle, with keyboard, mouse or
   gamepad (`make shots`).
 
-## 1. The program's skeleton (started)
+## 1. The program's skeleton (done)
 
-Done: WinMain, the window, the window procedure, the game state machine
-and most of its states (docs/reverse.md).
+WinMain, the window, the window procedure, the main loop and the game
+state machine, mapped in docs/reverse.md. The routines reimplemented
+carry their address and their IDA name.
 
-In IDA, from `WinMain` (`0x00419E10`): the main loop,
-the window procedure (`_WindowProc@16`), the DirectDraw, DirectInput,
-Smacker and Miles calls, the file layer (its paths). Name
-the modules. Result: a map of the program in docs/reverse.md.
+## 2. Formats (done, but for a few)
 
-## 2. Formats (started)
+Done, each checked over all the data (`make check`, docs/formats.md):
+the scenes and their maps, depth and colour tables; the sprite banks;
+the texts (`.eng`); the fonts; the scripts (`.SCT`); the models and
+animations; Smacker videos; WAV and Ogg Vorbis. Not yet: the blending
+of type 1 sprite frames, the two line-doubled videos, the Steam
+release's `.smg` videos.
 
-Done: the sprite banks, all 50 checked (`./silver --banks`,
-docs/formats.md), except the blending of type 1 frames; the texts
-(`.eng`, `--texts`); the fonts; Smacker videos (`--movies`), all but
-the two line-doubled ones; the scripts (`.SCT`, `--scripts`): the
-interpreter, every script decoding, `sprites.sct` and `levels.sct`
-running.
+## 3. Characters (done)
 
-The rest of the scene file (chunks 3 to 6: masks, depth, colour tables),
-the sprite banks (`.SPR`: fonts, cursors, the interface), the scripts
-(`.SCT`), the text (`.eng`), the level sound lists (`.SND`). Result: the
-viewer draws a scene's interface and text, and `--list` checks every
-file of each kind.
+The models and animations posed and drawn by our software renderer in
+their scenes, behind what is in front of them, with their general and
+own animations, the stands, walking by the original's paths and walk
+zones, flying, lifts and rafts.
 
-## 3. Characters (started)
+## 4. The game (in progress)
 
-Done: the models (`.CHR`, `--models`), the animations (`.ANM`,
-`--anims`) and `TEMPLATE.GBL`, all read; the bones posed by an
-animation; the software renderer's flat, Gouraud and textured polygons
-with the original's back face test; `--model` draws a character in four
-views; the scene's camera (chunk 5) and depth layers (chunk 3), so the
-objects stand in their scenes, behind what is in front of them
-(`--new-game`, `--floor`); the animations the scripts give them
-(functions 183, 300), looping on the game clock; walking along a path
-through the scene's walk zones at the walk animation's speed (functions
-24, 37, 54), and the scene script's tick (entry 1): the opening cutscene
-starts, Fuge walks off the ship. Next: function 188, the animations by
-name (`gen_anim.sct`), the original's findpath and turning, and the
-0x10 styles.
+Done: the main menu and a new game; the script interpreter and most
+engine functions (`--scene-scripts` lists the 16 the scenes' starts
+still meet; the test route meets a few more later); the scene objects, doors (cleared, locked, secret, keys),
+exits and the game history between scenes; conversations, the
+question box and the timers; items, the pie, chests, items on the
+ground, gold and the counters, picking up and dropping; the AI's
+behaviours (groups, sensing, waypoints, action lists with the talk
+states, swooping, perching, companions, followers, generators,
+wanderers) and several bosses' variants (the demon, the hounds, Angus,
+the dragade's coming); not yet behaviours 3, 4, 5 and 11, nor six of
+the list actions; combat (moves, damage, death, the dodge, projectiles,
+the wand); particle and composite effects; the game over.
 
-The 3D characters: models (`.CHR`), animations (`.ANM`, `.an2`, `.PRJ`),
-shapes (`.S3D`, `.AS`), and the software renderer
-(`draw_gouraud_glass_trans_poly` and its kin), drawn into the scene with
-its depth. Result: characters standing and animating in the viewer.
+The test route (`tools/routes/start_to_gnomes.txt`, `--route`) plays
+the story from the opening on Dockside through Verdante, Haven, the
+gnomes, Rain, Inwiztow (fire magic), Winter (Angus, the ice orb), back
+to Velding, Verdante again for the city key, Rain's tavern, TownGate's
+bell and the boatman to Thaddeus, the vision of Silver's throne room,
+and the Spires as far as the Window (Jag and the dragade).
 
-## 4. The game
+Next: the rest of the Spires and the orbs that remain, the later
+levels (the palace, Metalon, Deadgate and the end); the map screen and
+its travel (game state 11); saves and loads; the magic as the player
+casts it; the bosses' variants and behaviours still missing (variant
+16's fight, behaviour 7's level 2 tactics, a few others the log
+names); the potions and food; the model in the hand.
+Result: Silver playable from start to end, as the original.
 
-The script object system and its functions, the actors' AI, walking,
-doors and exits, combat, the inventory, the spells, the map, saves.
-Then the start of the game: the logo movies, the menu, a new game.
-Started: the main menu runs (`src/menu.c`, `src/game.c`) with its
-video, its pages over the parchment and the quit question, by mouse,
-keyboard or gamepad; not yet its choices, sliders, save slots and
-sounds. A new game runs the start scripts and opens the first scene
-(VERDANTE / Dockside), runs the scene's script and plays its
-animations (`--scene-scripts` runs every scene's start), and makes
-its characters as script objects (`src/object.c`: engine functions
-147, 150, 151, 105, 114, the character scripts), its doors from the
-map in the `.PAK`, and the party: the first hero selected, the heroes
-kept when the scene is left. Its sound effects play (section 5).
-Its music plays (section 5). The conversations play with their speech
-(`src/dialog.c`: engine functions 75, 109, 210, 223, the scene's `.eng`
-read whole), with the timer (213, 297, 298), the control mode (118,
-273), animations that end (92) and the scene change a script asks for
-(230): the opening cutscene plays to its end and the game goes on to
-David's house, where the next conversation starts. The items
-(`src/items.c`: `weapons.SCT`'s table, named from the global text)
-and the inventory, the original's pie (`src/pie.c`): engine functions
-6 (an item to a character, the party's three of a kind, stacking),
-48 and 84, the items a character's script lists, and equipping (what the scripts see of it); not yet the model in
-the hand, taking an item off, items on the ground, nor the pie on the
-screen. The characters' AI (`src/ai.c`): the AI block, the runner
-each tick, engine functions 1, 2, 70, 71, 72, 79, 80, 101, 166, 167,
-260, 262, 263, 277, behaviour 13's action lists (walking, turning,
-animations, waits) and behaviour 10 (the room's waypoints, engine
-functions 8, 16, 63), with flying (197, 198) and the characters'
-start states (standing, hovering); not yet the other 12 behaviours.
-The scene scripts' tests (finding characters, heroes past a line or
-near a point) and the small character functions run; 82 engine
-functions are still not done (`--scene-scripts` lists them). Next:
-combat (Davhouse's first act is a fight), the text box and the
-choices, the player's control, the interface.
-Result: Silver playable from start to end with the mouse, as the
-original.
+## 5. Sound and movies (most done)
 
-## 5. Sound and movies
+Done: our WAV, Ogg Vorbis and Smacker decoders; the mixer (twelve
+channels like the Miles samples); the sound effects of `sfxdefs.SCT`;
+the music and speech streams (fades, two part tracks, speech that
+turns the music down); the game's videos. Not yet: the Steam
+release's other languages (`languages/<name>/`), its `.smg` videos,
+the sound in videos.
 
-Our own decoders (docs/platforms.md): WAV, Ogg Vorbis, Smacker, `.smg`,
-Indeo 3, Theora. The Miles calls the game makes, as a mixer of our own.
-Started: WAV (`src/wave.c`), the mixer (`src/mixer.c`, twelve channels
-like the Miles samples) and the sound effects (`src/sfx.c`: the events
-of `sfxdefs.SCT`, engine functions 89, 117, 127, 159, 162, 189, 251,
-281 to 284, 293), the music and speech streams (`src/stream.c`: the
-music table, fades, two part tracks, speech that turns the music down;
-functions 61, 76, 88, 90, 195, 200, 270, 276, 292), Ogg Vorbis
-(`src/vorbis.c`: the Steam release's sounds, music and English speech).
-Not yet: the Steam release's other languages (`languages/<name>/`), its
-`.smg` videos, the sound in videos.
+## 6. Controls (started)
 
-## 6. Controls
-
-The gamepad and touch controls of docs/controls.md: direct walking, the
-focus on things in reach, the combat stance and stick gestures, the
-rings. Result: the whole game played on a gamepad.
-
-Started (`src/player.c`): when the scripts give the player control
-(IC_USER), the first selected hero walks the way the left stick,
-d-pad or arrows point on screen, along the walk zones, and a click or
-tap walks it to the floor under the pointer by the scene's paths; the
-view follows it. Walking out through a door, or a tap on it, takes the
-party to the next scene once the door is cleared (`src/door.c`). Not yet: running, the focus, the stance, the rings,
-choosing heroes.
+The gamepad and touch controls of docs/controls.md. Done
+(`src/player.c`, `src/input.h`): the engine sees only actions; the
+first selected hero walks the way the stick, d-pad or arrows point,
+or to the floor under a click or tap; the focus on the nearest thing
+in reach and the use action (talk, open, pick up, unlock, hotspots);
+doors; the item ring (open, choose, equip); attacks, the stance and
+the dodge. Not yet: running, choosing heroes, the magic ring, the
+map, and a check of the whole game on a gamepad and on touch.
+Result: the whole game played on a gamepad.
 
 ## 7. Widescreen
 
