@@ -1202,6 +1202,7 @@ static void behaviour_combat(u32 object)
 #define VARIANT_COMPANION 4
 #define VARIANT_HOUND 5                 /* 0x00495310, the hounds' (AFTSROAD's "hound2 attacks") */
 #define VARIANT_ANGUS 6                 /* 0x00493F70, Angus's in ICECAVE4 */
+#define VARIANT_DRAGADE 16              /* 0x004A44BC, the dragade's in the Spires' Window */
 #define VARIANT_HERO 17                 /* 0x0040E4F0 (ai_hero.c), every hero's (0x004C4D55) */
 
 /* Variant 4's fields (0x004A7020). */
@@ -1541,6 +1542,100 @@ static void variant_angus(u32 object)
         variant_hound(object);
         break;
     default:
+        break;
+    }
+}
+
+/* ---- variant 16: the dragade ---- */
+
+/* Its states (table 0x004A4804, 29 of them). */
+enum {
+    DRAGADE_START, DRAGADE_COMING, DRAGADE_LANDED, DRAGADE_ROAR, DRAGADE_ROARED,
+    DRAGADE_FIGHT, DRAGADE_WAIT_TALK
+};
+#define DRAGADE_HIGH 1200.0f            /* 0x00580B88: it starts this far above its place */
+#define DRAGADE_DROP 2.0f               /* 0x00580B8C: and comes down this far a tick */
+#define DRAGADE_COMING_TICKS 600        /* 0x004A4961 (0x00565700 counts them) */
+#define DRAGADE_ANIM_LAND 0x3A          /* its own general animations */
+#define DRAGADE_ANIM_ROAR 0x3B
+#define DRAGADE_ANIM_ROAR_2 0x39
+#define DRAGADE_ANIM_UP 0x00
+
+static int s_dragade_ticks;             /* 0x00565700 */
+
+static void dragade_drop(u32 object, float dy)
+{
+    struct object_view v;
+    int self = object_index(object);
+
+    if (object_view(self, &v)) {
+        v.position[1] += dy;
+        object_place(self, v.position, v.angle);
+    }
+}
+
+/* silver.exe 0x004A44BC ai_variant_dragade: variant 16, the dragade, which comes down to
+ * Jag in the Window, roars and fights. The Window's script waits for
+ * its state 4. Not done: what state 0 sets (flags, its death routine
+ * 0x004A5CD0, 0x004DC3C4, 0x00455454), the effects at 0x0046DF18, state
+ * 1's test of the animation's frame, and states 5 to 28, its fight:
+ * ours fights as the hounds do. */
+static void variant_dragade(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT);
+    int self = object_index(object);
+
+    if (combat_dying(self)) {
+        return;
+    }
+    switch (rd(record + REC_STATE)) {
+    case DRAGADE_START:
+        s_dragade_ticks = 0;
+        dragade_drop(object, DRAGADE_HIGH);
+        wr(record + REC_STATE, DRAGADE_COMING);
+        break;
+    case DRAGADE_COMING:
+        if (s_dragade_ticks > DRAGADE_COMING_TICKS) {
+            s_dragade_ticks = 0;
+            combat_play_general(self, DRAGADE_ANIM_LAND, rd(object + OBJECT_STATE));
+            wr(record + REC_STATE, DRAGADE_LANDED);
+        } else {
+            s_dragade_ticks++;
+            dragade_drop(object, -DRAGADE_DROP);
+        }
+        break;
+    case DRAGADE_LANDED:
+        if (!combat_busy(self)) {
+            wr(record + REC_STATE, DRAGADE_WAIT_TALK);
+        }
+        break;
+    case DRAGADE_WAIT_TALK:
+        if (control_mode() != CONTROL_DIALOG) {
+            control_set(CONTROL_2);
+            combat_play_general(self, DRAGADE_ANIM_ROAR, rd(object + OBJECT_STATE));
+            wr(record + REC_STATE, DRAGADE_ROAR);
+        }
+        break;
+    case DRAGADE_ROAR:
+        if (!combat_busy(self)) {
+            combat_play_general(self, DRAGADE_ANIM_ROAR_2, rd(object + OBJECT_STATE));
+            wr(record + REC_STATE, DRAGADE_ROARED);
+        }
+        break;
+    case DRAGADE_ROARED:
+        if (!combat_busy(self)) {
+            s_dragade_ticks = 0;
+            combat_play_general(self, DRAGADE_ANIM_UP, rd(object + OBJECT_STATE));
+            wr(record + REC_STATE, DRAGADE_FIGHT);
+        }
+        break;
+    default:
+        /* Ours: the control goes back to the player as state 8 gives it
+         * (0x004A4BD2), as states 5 and 7 are not read. */
+        if (control_mode() == CONTROL_2) {
+            control_set(CONTROL_USER);
+        }
+        variant_hound(object);
         break;
     }
 }
@@ -1936,6 +2031,8 @@ static void behaviour_fight(u32 object)
         variant_hound(object);
     } else if (variant == VARIANT_ANGUS) {
         variant_angus(object);
+    } else if (variant == VARIANT_DRAGADE) {
+        variant_dragade(object);
     } else if (variant < VARIANTS && s_variant_missing[variant]++ == 0) {
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);
     }

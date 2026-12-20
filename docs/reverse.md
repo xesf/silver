@@ -1712,3 +1712,17 @@ that walked its AI list to the end goes on (`0x00511710`).
   one ring. Each ring waits for the bell's swing to end. The next ring
   must come within 9 timer units (engine function 297), and a pause
   lasts 10 to 18 units (engine function 298).
+- Behaviour 2's variant 16 (`ai_variant_dragade`, `0x004A44BC`, 29
+  states, table `0x004A4804`) is the dragade's, which Jag calls in the
+  Spires' Window. State 0 puts it 1200 above its place (`0x00580B88`).
+  In state 1 it comes down 2 a tick (`0x00580B8C`) for 600 ticks
+  (`0x00565700` counts them), then plays general animation 0x3A. Once
+  standing, state 6 waits for the conversation to end, sets control
+  mode 2 and plays 0x3B (state 3), then 0x39 (state 4), then 0 (state
+  5). The Window's script waits for state 4. State 7 strikes at Jag
+  (character 0x2F0000, `0x004E9EC8` kind 0x2D), and state 8 gives the
+  control back (`0x004A4BD2`) before state 24 waits 200 ticks. Ours
+  fights as the hounds do from state 5 on and gives the control back
+  there.
+- The Window counts the orbs the party holds (engine function 66 for
+  items 0 to 7). With all eight it sets the rebel camp's act 9.
