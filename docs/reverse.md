@@ -1098,6 +1098,27 @@ other hero, NPC and enemy forget it (`char_forget`, `0x004DA6B0`): the
 sense list, the AI's target and picks, behaviour 7 and 9's third
 parameter, the fight's target and several part +0x70 fields.
 
+## The game history
+
+`history.c` ("Game History", `0x0051D990`) keeps 0x6E4 records of
+0xC0 bytes for the whole game, linked newest first from the list's
++0x0C (free ones from +0x08, the free count at +0x00, the used at
++0x04). A record: +0x00 its kind, +0x04 and +0x08 the level and scene,
++0x0C flags (ORed with `0x006923B4` when added, `0x0051EF9C`), its data
+from +0x10, the next at +0xBC. Kind 4 is a script's misc record: an id
+and three words. Engine functions: 7 (`0x0051DFFC`) adds one for the
+current scene; 191 (`0x0051F2B0`) and 192 (`0x0051F330`) say whether
+there is one for an id at a scene, by indexes or by names; 216
+(`0x0051E0F8`, `remove_misc_from_history_with_level` `0x0051E12C`)
+copies the current scene's out (the id, then the words) and removes
+it; 124 (`get_misc_from_level`, `0x0051E200`) copies one out by names.
+The other kinds, and the other functions of the module (36, 51, 52,
+68, 221, 258), are not read yet.
+
+Engine function 170 (`0x004E97C4`, charfx.c) sets an object's flags
++0x1C bit `0x400000` and starts an effect on its model (`0x004E84AC`,
+then `0x004E9978` each tick: its colours pulsing).
+
 ## Next
 
 - Taking off an item (`0x005058C8`) and the model in the hand

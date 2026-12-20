@@ -1,0 +1,16 @@
+/*
+ * history.h - the game history (silver.exe history.c, "Game History"):
+ * what the scripts note about the scenes, kept for the whole game.
+ */
+
+#ifndef SLV_HISTORY_H
+#define SLV_HISTORY_H
+
+/* A new game: the history emptied (silver.exe 0x0051D990), and the
+ * scripts given its engine functions. */
+void history_new_game(void);
+
+/* Its engine functions taken from the scripts. */
+void history_free(void);
+
+#endif /* SLV_HISTORY_H */

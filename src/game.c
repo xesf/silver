@@ -17,6 +17,7 @@
 #include "game.h"
 #include "gameover.h"
 #include "generate.h"
+#include "history.h"
 #include "input.h"
 #include "level.h"
 #include "menu.h"
@@ -314,6 +315,7 @@ static void play_close(void)
     stream_shutdown();
     sfx_shutdown();
     object_shutdown();
+    history_free();
     level_free_tables();
     banks_free_all();
     memset(&play, 0, sizeof(play));
@@ -345,6 +347,7 @@ static enum game_state game_new(void)
     }
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
+    history_new_game();
     play.arrival_door = 0;              /* 0x004BA3D6 */
     play.arrival_kind = ARRIVED_START;
     play.had_scene = 0;                 /* 0x00445E08 */
@@ -709,6 +712,7 @@ static int check_scene(int level, int scene, int *no_script, int *stopped)
 
     script_set_variable(SCRIPT_VAR_LEVEL, level);
     script_set_variable(SCRIPT_VAR_SCENE, scene);
+    history_new_game();                 /* each scene as on a first visit */
     if (!play_enter_scene()) {
         return 0;
     }
@@ -718,6 +722,9 @@ static int check_scene(int level, int scene, int *no_script, int *stopped)
     check_note_doors(level, scene);
     *no_script += !play.script_loaded;
     *stopped += play.script_stopped;
+    if (play.script_stopped) {
+        slv_log("check: %s/%s: its script stopped\n", level_name(level), level_scene_name(level, scene));
+    }
     play_leave_scene();
     return 1;
 }
@@ -735,6 +742,7 @@ int game_check_scenes(void)
         fprintf(stderr, "silver: no sound events, level table or character scripts\n");
         return 1;
     }
+    history_new_game();
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     for (level = 0; level < level_count(); level++) {
