@@ -17,6 +17,7 @@
 #include "game.h"
 #include "gameover.h"
 #include "generate.h"
+#include "lift.h"
 #include "history.h"
 #include "particle.h"
 #include "fxscript.h"
@@ -575,6 +576,7 @@ static void play_tick(void)
     player_tick();
     play_door_exit();
     movement_tick();
+    lift_tick();
     use_tick();
     combat_tick();
     {
@@ -606,6 +608,7 @@ static void play_leave_scene(void)
     sceneanim_end();
     piemenu_close();
     use_leave_scene();
+    lift_leave_scene();
     history_leave_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BB607 */
     combat_leave_scene();
     generate_leave_scene();

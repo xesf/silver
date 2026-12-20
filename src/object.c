@@ -11,6 +11,7 @@
 #include "control.h"
 #include "dialog.h"
 #include "generate.h"
+#include "lift.h"
 #include "ai.h"
 #include "items.h"
 #include "movement.h"
@@ -1829,6 +1830,7 @@ int object_load_globals(void)
     movement_init_natives();
     ai_init_natives();
     generate_init_natives();
+    lift_init_natives();
     dialog_init_natives();
     control_init_natives();
     scroll_init_natives();

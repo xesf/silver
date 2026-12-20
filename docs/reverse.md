@@ -1435,3 +1435,9 @@ that walked its AI list to the end goes on (`0x00511710`).
   `0x0047ED4C`). Once the harmless ones of a round (`0x0056B7D0`) make
   the enemy count, the doors clear. An enemy that cannot reach the hero
   no longer keeps the doors shut.
+- Lifts (lift.c, lift.h): engine function 148 `lift_move` (`0x00514920`)
+  flies an object to a point at a speed, its tick `lift_move_tick`
+  (`0x00514B24`); 225 `lift_ride` (`0x0051417C`) puts a rider on it,
+  its tick `lift_ride_tick` (`0x00514480`); 252 `lift_off`
+  (`0x005147E0`) takes the rider off. The rafts of rain/WIZARD and
+  rain/CLD_RD_3 use them.
