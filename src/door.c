@@ -236,6 +236,7 @@ int door_use(const struct scenemap_door *door)
     if (flags & DOOR_SECRET) {
         return 0;
     }
+    script_set_variable(SCRIPT_VAR_DOOR_USED, door->letter);
     if ((flags & DOOR_LOCKED) && (flags & DOOR_CLEARED) && !try_keys(door->letter)) {
         slv_log("door %c: locked\n", 'A' + door->letter);
     }

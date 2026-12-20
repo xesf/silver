@@ -1650,3 +1650,14 @@ that walked its AI list to the end goes on (`0x00511710`).
   fire magic, and his UStand gives way to magkbob.
 - Engine function 231 (`0x004354E4`) turns an object to a point, as
   function 53 does.
+- Script variable 31 (`0x0068D63C`) is the door the player used last,
+  A 0. `door_use` (`0x0053AC28`) and `player_click_polygon`
+  (`0x004B3445`) set it before the door's flags are read, so a locked
+  door sets it too. WizTower's door A and ICECAVE4's door B start
+  scripted scenes this way. A script's walk (engine functions 24, 25
+  and 26) takes the place of the hero's walk to a door.
+- Behaviour 2's variant 6 (`0x00493F70`) is Angus's in ICECAVE4. Its
+  states: 0 starts, 1 comes, then once standing where it walked to,
+  2 taunts (its sound 1, general animation 0x39), and 3 fights, with
+  sub-states of its own (`0x004941DA`). ICECAVE4's script waits for
+  state 2. Ours fights as the hounds do in state 3.

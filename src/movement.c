@@ -488,6 +488,9 @@ static s32 native_walk_to(s32 object, s32 x, s32 y, s32 z)
     float p[3];
 
     point_of(x, y, z, p);
+    /* A script's walk takes the place of the hero's door walk (its
+     * state, 0x0053ACA8). */
+    player_stop_door(object_index((u32)object));
     movement_walk_to(object_index((u32)object), p);
     return 0;
 }
@@ -557,6 +560,7 @@ static s32 native_walk_to_character(s32 object, s32 other, s32 c, s32 d)
         slv_log("Accessing NULL Object (f25)\n");
         return 0;
     }
+    player_stop_door(object_index((u32)object));
     movement_walk_to(object_index((u32)object), v.position);
     return 0;
 }

@@ -633,6 +633,8 @@ int combat_nearest_foe(int index, float position[3])
     return found;
 }
 
+#define FLIER_OUT_OF_REACH (2 * HIT_REACH) /* ours */
+
 int combat_engage(int index)
 {
     struct object_view v, t;
@@ -647,7 +649,10 @@ int combat_engage(int index)
         u32 other = object_address(i);
         float dx, dz;
 
-        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)) {
+        /* Ours: the player's fight leaves a flier high out of reach. */
+        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down
+            || !object_view(i, &t)
+            || (object_flies(other) && fabsf(t.position[1] - v.position[1]) > FLIER_OUT_OF_REACH)) {
             continue;
         }
         dx = t.position[0] - v.position[0];

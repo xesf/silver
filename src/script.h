@@ -101,6 +101,7 @@ enum {
     SCRIPT_VAR_EQUIP_ITEM_2 = 24,   /* 0x00565E4C: of those, one to equip, after the other */
     SCRIPT_VAR_LEVELS = 26,         /* 0x0069166C: the level table (levels.sct) */
     SCRIPT_VAR_TICKS = 29,          /* 0x00691654: one more each tick (0x00444FF7); the scripts reset it */
+    SCRIPT_VAR_DOOR_USED = 31,      /* 0x0068D63C: the door the player used last, A 0 (0x0053AC28, 0x004B3445) */
     SCRIPT_VAR_TALKED_TO = 32,      /* 0x0068D650: what the player clicked on last, talked to (0x004B5259) */
     SCRIPT_VAR_CHARACTERS = 33,     /* 0x005D3AEC: the character table (charstat.sct) */
     SCRIPT_VAR_ITEMS = 34,          /* 0x00691A08: the item table (weapons.sct) */

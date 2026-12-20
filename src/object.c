@@ -1656,6 +1656,11 @@ static s32 native_put(s32 object, s32 point, s32 angle, s32 d)
     return 0;
 }
 
+int object_flies(u32 address)
+{
+    return address != 0 && (rd_u32(script_memory(address + OBJECT_FLAGS, 4)) & FLAG_FLIES) != 0;
+}
+
 /* silver.exe 0x004C45B0: f95(object), the character stops what it does
  * and stands (char_stand 0x004C73A0, a flier char_hover 0x004C7DC4:
  * state 13). Not done: the five words it clears, 0x0053A750, and

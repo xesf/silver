@@ -1161,6 +1161,7 @@ static void behaviour_combat(u32 object)
 #define VARIANTS 20                     /* 0x0048D204: 0 .. 19 */
 #define VARIANT_COMPANION 4
 #define VARIANT_HOUND 5                 /* 0x00495310, the hounds' (AFTSROAD's "hound2 attacks") */
+#define VARIANT_ANGUS 6                 /* 0x00493F70, Angus's in ICECAVE4 */
 #define VARIANT_HERO 17                 /* 0x0040E4F0 (ai_hero.c), every hero's (0x004C4D55) */
 
 /* Variant 4's fields (0x004A7020). */
@@ -1455,6 +1456,52 @@ static void variant_hound(u32 object)
     wr(block + AI_BREAK, 1);
     if (!combat_fighting(self)) {
         combat_fight(self, other);
+    }
+}
+
+/* ---- variant 6: Angus (0x00493F70) ---- */
+
+/* Variant 6's states (record 2's +0x08; 0x00493EE0 sets them). */
+enum { ANGUS_START, ANGUS_COMING, ANGUS_TAUNT, ANGUS_FIGHT };
+#define ANGUS_ANIM_TAUNT 0x39           /* "Stand" in gen_anim.sct, its own (0x00494961) */
+#define SOUND_ANGUS_TAUNT 1             /* 0x0049494F, from its own table (0x00411C30) */
+
+/* silver.exe 0x00493F70, the part done. 0x0049480E: it starts and
+ * comes (state 1). 0x0049491B: once standing (13) where it walked to
+ * (engine function 37), it taunts: its sound 1 and animation 0x39
+ * (state 2, what ICECAVE4's script waits for). 0x0049497A: that done,
+ * it fights (state 3). Not done: state 0's flags and waits (by the
+ * difficulty, 0x005D3C74), and state 3's own tactics (its sub-states,
+ * 0x004941DA): ours fights as the hounds do. */
+static void variant_angus(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT);
+    int self = object_index(object);
+
+    if (combat_dying(self)) {
+        return;
+    }
+    switch (rd(record + REC_STATE)) {
+    case ANGUS_START:
+        wr(record + REC_STATE, ANGUS_COMING);
+        break;
+    case ANGUS_COMING:
+        if (rd(object + OBJECT_STATE) == OBJECT_STANDING && script_call(NATIVE_ARRIVED, (s32)object, 0, 0, 0)) {
+            wr(record + REC_STATE, ANGUS_TAUNT);
+            script_call(NATIVE_SOUND, (s32)object, SOUND_ANGUS_TAUNT, 0, 0);
+            combat_play_general(self, ANGUS_ANIM_TAUNT, rd(object + OBJECT_STATE));
+        }
+        break;
+    case ANGUS_TAUNT:
+        if (!combat_busy(self)) {
+            wr(record + REC_STATE, ANGUS_FIGHT);
+        }
+        break;
+    case ANGUS_FIGHT:
+        variant_hound(object);
+        break;
+    default:
+        break;
     }
 }
 
@@ -1847,6 +1894,8 @@ static void behaviour_fight(u32 object)
         variant_demon(object);
     } else if (variant == VARIANT_HOUND) {
         variant_hound(object);
+    } else if (variant == VARIANT_ANGUS) {
+        variant_angus(object);
     } else if (variant < VARIANTS && s_variant_missing[variant]++ == 0) {
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);
     }
