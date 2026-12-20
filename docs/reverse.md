@@ -1264,3 +1264,17 @@ particles are not done.
   entry's name + `.ANM` (`0x00442D5C` on `0x005D83B4`), its +0x40 to
   the entry's +0x08, and the entry into part +0x7C's +0x74 table at its
   slot.
+- Engine function 85 (`dialog_ready_index` `0x004336E4`): f85(character,
+  index) is 1 when the character has the item equipped (`0x00504128`),
+  or when it has one in its pie (`char_free_item` `0x00503294`: in the
+  octant the item goes to, not equipped by anyone) and readies it
+  (`0x00502C40`); else 0.
+- Engine function 97 (`char_unequip_all` `0x00504F54`): part +0x70's
+  +0xF0, +0xE4, +0xFC and +0x108 taken off (`char_unequip_item`
+  `0x005058C8`).
+- Engine function 65 (`psys_dust` `0x004664D4`): a particle parent named
+  "dust" following a part of the character's model (+0x150; none past
+  its part count), with its emitter set and the tick `0x00456DCC`.
+- Engine function 250 (`charfx_effect` `0x004E74F0`): the effect named
+  by `0x00592AD8`'s +0x20 on the character (`fxscript_new`, kept at part
+  +0x80's +0x134) and sound 0xE9 at its model's position.

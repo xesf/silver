@@ -128,6 +128,8 @@ static u32 s_items_made;
 #define NATIVE_ITEM_OBJECT 175          /* 0x0042FBC0 */
 #define NATIVE_ITEM_COUNT 66            /* 0x00451AE8 */
 #define NATIVE_ITEM_AT 154              /* 0x004F3730 init_item_at_pos */
+#define NATIVE_READY_INDEX 85           /* 0x004336E4 */
+#define NATIVE_UNEQUIP_ALL 97           /* 0x00504F54 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
 #define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
 #define NATIVE_FREE_ITEM 238            /* 0x004F7444 */
@@ -868,6 +870,27 @@ static void take_off(u32 owner, u32 item)
     }
 }
 
+/* silver.exe 0x00504F54 (weapon.c): f97(character), its equipped
+ * items taken off (0x005058C8), in this order. */
+static s32 native_unequip_all(s32 character, s32 b, s32 c, s32 d)
+{
+    static const u32 ORDER[] = { EQUIPPED_PROF_2_3, EQUIPPED_PROF_1, EQUIPPED_PROF_4_6, EQUIPPED_PROF_5 };
+    u32 part = character != 0 ? get((u32)character + OBJECT_PART_70) : 0;
+    size_t i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    for (i = 0; part != 0 && i < sizeof(ORDER) / sizeof(ORDER[0]); i++) {
+        u32 item = get(part + ORDER[i]);
+
+        if (item != 0) {
+            take_off((u32)character, item);
+        }
+    }
+    return 0;
+}
+
 /* silver.exe 0x00451D44: f181(item), the item leaves the game: taken
  * off its character (take_off)
  * and out of its pie, then freed. */
@@ -976,16 +999,45 @@ static s32 native_item_at(s32 point, s32 index, s32 angle, s32 state)
     return (s32)item;
 }
 
-/* silver.exe 0x00451AE8: f66(character or 0, index), the items in the
- * octant an item goes to of the character's pie (0: the party's) that
- * are that item or one shown by the same name (+0x28). */
+/* silver.exe 0x00451AE8: f66(character or 0, index), item_count. */
 static s32 native_item_count(s32 character, s32 index, s32 c, s32 d)
 {
-    u32 entry;
-    const char *shown, *other;
-    struct pie *p;
-    const struct octant *o;
-    int node, octant, i, count = 0;
+    (void)c;
+    (void)d;
+    if (((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
+        slv_log("Ensure Failed. ((item_index & 0x7FFFFFFF) < NUM_ITEM_INDEX)\n");
+        return 0;
+    }
+    return item_count((u32)character, (int)index);
+}
+
+/* silver.exe 0x00503294: the first item object of item `index` in the
+ * octant it goes to of the owner's pie that nobody has equipped; 0. */
+static u32 free_item_of(u32 owner, int index)
+{
+    u32 entry = items_entry(index);
+    struct pie *p = pie_of(owner, 0);
+    int node, octant, i;
+
+    if (p == NULL || entry == 0 || item_place(entry, &node, &octant) < 0) {
+        return 0;
+    }
+    for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+        u32 item = p->nodes[node].octants[octant].items[i];
+
+        if (item != 0 && entry_of(item) == entry && get(item + ITEM_OBJECT_EQUIPPED_BY) == 0) {
+            return item;
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x004336E4: f85(character, index), 1 when the character
+ * has item `index` equipped or now readies one from its pie
+ * (0x00502C40); 0 when it has none. */
+static s32 native_ready_index(s32 character, s32 index, s32 c, s32 d)
+{
+    u32 item;
 
     (void)c;
     (void)d;
@@ -993,25 +1045,14 @@ static s32 native_item_count(s32 character, s32 index, s32 c, s32 d)
         slv_log("Ensure Failed. ((item_index & 0x7FFFFFFF) < NUM_ITEM_INDEX)\n");
         return 0;
     }
-    entry = items_entry(index);
-    p = pie_of((u32)character, 0);
-    if (entry == 0 || p == NULL || item_place(entry, &node, &octant) < 0) {
+    if (character == 0 || native_equipped_item(character, index, 0, 0) != 0) {
+        return character != 0;
+    }
+    if ((item = free_item_of((u32)character, (int)index)) == 0) {
         return 0;
     }
-    shown = script_string(get(entry + ITEM_SHOWN));
-    o = &p->nodes[node].octants[octant];
-    for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
-        u32 other_entry = o->items[i] != 0 ? entry_of(o->items[i]) : 0;
-
-        if (other_entry == 0) {
-            continue;
-        }
-        other = script_string(get(other_entry + ITEM_SHOWN));
-        if (other_entry == entry || (shown != NULL && other != NULL && strcasecmp(shown, other) == 0)) {
-            count++;
-        }
-    }
-    return count;
+    pie_ready((u32)character, item);
+    return 1;
 }
 
 /* silver.exe 0x0042FBC0: f175(index), the first item object (ITEM_L,
@@ -1058,6 +1099,8 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_OBJECT, NULL);
     script_set_native(NATIVE_ITEM_COUNT, NULL);
     script_set_native(NATIVE_ITEM_AT, NULL);
+    script_set_native(NATIVE_READY_INDEX, NULL);
+    script_set_native(NATIVE_UNEQUIP_ALL, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
     script_set_native(NATIVE_REMOVE_ITEM, NULL);
     script_set_native(NATIVE_FREE_ITEM, NULL);
@@ -1074,6 +1117,8 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_OBJECT, native_item_object);
     script_set_native(NATIVE_ITEM_COUNT, native_item_count);
     script_set_native(NATIVE_ITEM_AT, native_item_at);
+    script_set_native(NATIVE_READY_INDEX, native_ready_index);
+    script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
     script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);
     script_set_native(NATIVE_FREE_ITEM, native_free_item);

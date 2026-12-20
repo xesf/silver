@@ -12,6 +12,7 @@
  * the emitters, the particles and their drawing.
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "object.h"
@@ -20,6 +21,8 @@
 
 #define NATIVE_NEW_EFFECT 244           /* 0x00415010 */
 #define NATIVE_STOP 303                 /* 0x0045E154 */
+#define NATIVE_DUST 65                  /* 0x004664D4 */
+#define DUST_NAME "dust"                /* 0x0057D7D4 */
 
 /* The parent object (0x00456694, 0x00415450). */
 #define PARENT_KIND 0x20                /* the object's flags word */
@@ -29,6 +32,8 @@
 #define PARENT_PLACE 0x130              /* three floats */
 #define PARENT_TARGET 0x13C             /* ours: the second point, as floats */
 #define PARENT_ARGUMENT 0x148           /* ours: the 4th argument */
+#define PARENT_FOLLOWS 0x150            /* the model part it follows (0x00466645) */
+#define PARENT_FOLLOWS_OBJECT 0x14C     /* ours: that part's character, and its part at +0x150 */
 #define PARENT_NAME_SIZE 0x28           /* 0x004154AB */
 #define FOR_EVER 0xFFFFFFFFu
 
@@ -65,6 +70,32 @@ static void put_point(u8 *parent, u32 at, u32 from)
     }
 }
 
+/* silver.exe 0x00456694 particle_new_parent, with a name (at most
+ * PARENT_NAME_SIZE - 1 letters), emitting for ever; its address, or 0. */
+static u32 new_parent(const char *name)
+{
+    u32 address;
+    u8 *parent;
+
+    if (s_count == EFFECTS_MAX) {
+        slv_log("particle: no room for %s\n", name);
+        return 0;
+    }
+    address = script_heap_new(OBJECT_SIZE);
+    parent = address != 0 ? script_memory(address, OBJECT_SIZE) : NULL;
+    if (parent == NULL) {
+        return 0;
+    }
+    memset(parent, 0, OBJECT_SIZE);
+    wr_u32(parent, OBJECT_MAGIC);
+    wr_u32(parent + PARENT_KIND, P_PARENT);
+    snprintf((char *)parent + OBJECT_NAME, PARENT_NAME_SIZE, "%s", name);
+    parent[PARENT_EMITTING] = 1;
+    wr_u32(parent + PARENT_LEFT, FOR_EVER);
+    s_parent[s_count++] = address;
+    return address;
+}
+
 /* silver.exe 0x00415010 particle_new_effect: (name, place or 0, target
  * or 0, a number the effect reads); the parent, or 0 for a name it does
  * not know. */
@@ -83,28 +114,42 @@ static s32 native_new_effect(s32 a, s32 b, s32 c, s32 d)
             break;
         }
     }
-    if (i == EFFECT_COUNT || s_count == EFFECTS_MAX) {
+    if (i == EFFECT_COUNT) {
         slv_log("particle: no effect %s\n", name);
         return 0;
     }
-    address = script_heap_new(OBJECT_SIZE);
-    parent = address != 0 ? script_memory(address, OBJECT_SIZE) : NULL;
-    if (parent == NULL) {
+    if ((address = new_parent(EFFECTS[i].name)) == 0 || (parent = script_memory(address, OBJECT_SIZE)) == NULL) {
         return 0;
     }
-    memset(parent, 0, OBJECT_SIZE);
-    wr_u32(parent, OBJECT_MAGIC);
-    wr_u32(parent + PARENT_KIND, P_PARENT);
-    memcpy(parent + OBJECT_NAME, EFFECTS[i].name, strlen(EFFECTS[i].name) + 1);
-    parent[PARENT_EMITTING] = 1;
-    wr_u32(parent + PARENT_LEFT, FOR_EVER);
     put_point(parent, PARENT_PLACE, (u32)b);
     put_point(parent, PARENT_TARGET, (u32)c);
     wr_u32(parent + PARENT_ARGUMENT, (u32)d);
-    s_parent[s_count++] = address;
     slv_log("particle: %s (0x%08X) at %.0f %.0f %.0f, %d\n", EFFECTS[i].name, (unsigned)EFFECTS[i].routine,
             (double)rd_f32(parent + PARENT_PLACE), (double)rd_f32(parent + PARENT_PLACE + 4),
             (double)rd_f32(parent + PARENT_PLACE + 8), (int)d);
+    return (s32)address;
+}
+
+/* silver.exe 0x004664D4 (psysdefs.c): f65(character, part), a parent
+ * of dust following a part of the character's model (none when the
+ * model has fewer parts); the parent. */
+static s32 native_dust(s32 character, s32 part, s32 c, s32 d)
+{
+    const u8 *o = character != 0 ? script_memory((u32)character, OBJECT_SIZE) : NULL;
+    u32 address;
+    u8 *parent;
+
+    (void)c;
+    (void)d;
+    if (o == NULL || rd_u32(o) != OBJECT_MAGIC) {
+        slv_log("Missing 'OBJECT_IDENTIFIER' (f%d)\n", NATIVE_DUST);
+        return 0;
+    }
+    if ((address = new_parent(DUST_NAME)) == 0 || (parent = script_memory(address, OBJECT_SIZE)) == NULL) {
+        return 0;
+    }
+    wr_u32(parent + PARENT_FOLLOWS_OBJECT, (u32)character);
+    wr_u32(parent + PARENT_FOLLOWS, (u32)part);
     return (s32)address;
 }
 
@@ -127,6 +172,7 @@ void particle_init_natives(void)
 {
     script_set_native(NATIVE_NEW_EFFECT, native_new_effect);
     script_set_native(NATIVE_STOP, native_stop);
+    script_set_native(NATIVE_DUST, native_dust);
 }
 
 void particle_leave_scene(void)
@@ -149,4 +195,5 @@ void particle_free(void)
     particle_leave_scene();
     script_set_native(NATIVE_NEW_EFFECT, NULL);
     script_set_native(NATIVE_STOP, NULL);
+    script_set_native(NATIVE_DUST, NULL);
 }
