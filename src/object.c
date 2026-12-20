@@ -2,6 +2,7 @@
  * object.c - the engine's objects as the scripts see them (object.h).
  */
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -9,6 +10,7 @@
 #include "clock.h"
 #include "control.h"
 #include "dialog.h"
+#include "generate.h"
 #include "ai.h"
 #include "items.h"
 #include "movement.h"
@@ -910,13 +912,13 @@ static void template_setup(u32 object, u32 template)
     }
 }
 
-static s32 native_new_from_template(s32 index, s32 instance, s32 position, s32 angle)
+static s32 from_template(s32 index, s32 instance, const s32 at[3], s32 angle)
 {
     char full[OBJECT_NAME_SIZE];
-    s32 at[3], made;
+    s32 made;
     u32 word;
 
-    if (!template_name(index, instance, full, &word) || !read_position(position, at)) {
+    if (!template_name(index, instance, full, &word)) {
         return 0;
     }
     made = make_at(full, at, angle, word);
@@ -926,6 +928,16 @@ static s32 native_new_from_template(s32 index, s32 instance, s32 position, s32 a
     return made;
 }
 
+static s32 native_new_from_template(s32 index, s32 instance, s32 position, s32 angle)
+{
+    s32 at[3];
+
+    if (!read_position(position, at)) {
+        return 0;
+    }
+    return from_template(index, instance, at, angle);
+}
+
 /* Engine function 150 (silver.exe 0x004346B0 init_char_at_door): a
  * character from the templates at a door of the scene, its position
  * truncated to whole numbers. f150(template, instance, door, angle),
@@ -933,26 +945,36 @@ static s32 native_new_from_template(s32 index, s32 instance, s32 position, s32 a
 static s32 native_new_at_door(s32 index, s32 instance, s32 letter, s32 angle)
 {
     const struct scenemap_door *door = s_map != NULL ? scenemap_door(s_map, (int)letter) : NULL;
-    char full[OBJECT_NAME_SIZE];
-    s32 at[3], made;
-    u32 word;
+    s32 at[3];
 
     if (door == NULL) {
         /* The original stops: "Door %c Does Not Exist in Destination Room." */
         slv_log("Door %c Does Not Exist in Destination Room.\n", (int)('A' + letter));
         return 0;
     }
-    if (!template_name(index, instance, full, &word)) {
-        return 0;
-    }
     at[0] = (s32)door->x;
     at[1] = (s32)door->y;
     at[2] = (s32)door->z;
-    made = make_at(full, at, angle, word);
-    if (made != 0) {
-        template_setup((u32)made, template_address(index));
-    }
-    return made;
+    return from_template(index, instance, at, angle);
+}
+
+int object_new_from_template(int template, const s32 at[3])
+{
+    return object_index((u32)from_template(template, 0, at, 0));
+}
+
+int object_new_at_door(int template, int letter)
+{
+    return object_index((u32)native_new_at_door(template, 0, letter, 0));
+}
+
+int object_template_kind(int template)
+{
+    u32 address = template_address(template);
+    const u8 *t = address != 0 ? script_memory(address, 4) : NULL;
+    const char *name = t != NULL ? script_string(rd_u32(t)) : NULL;
+
+    return name != NULL ? toupper((unsigned char)name[0]) : 0;
 }
 
 /* silver.exe 0x0042B880 dialog_find_speaker. The original's lists are
@@ -1639,6 +1661,7 @@ int object_load_globals(void)
     combat_init_natives();
     movement_init_natives();
     ai_init_natives();
+    generate_init_natives();
     dialog_init_natives();
     control_init_natives();
     scroll_init_natives();
@@ -1745,6 +1768,7 @@ void object_shutdown(void)
         script_set_native(CHARACTER_NATIVES[i].id, NULL);
     }
     ai_free_natives();
+    generate_free_natives();
     s_map = NULL;
 }
 
@@ -1762,6 +1786,27 @@ void object_place(int index, const float position[3], float angle)
         put_float(model + MODEL_POSITION_2 + 4 * (u32)i, position[i]);
     }
     s_objects[index].angle = angle;
+}
+
+int object_kind(int index)
+{
+    static const char KIND[LIST_COUNT] = { 'H', 'F', 'N', 'B' };
+
+    if (index < 0 || index >= OBJECTS_MAX || s_objects[index].address == 0) {
+        return 0;
+    }
+    return KIND[s_objects[index].list];
+}
+
+int object_list_full(int kind)
+{
+    switch (kind) {
+    case 'H': return s_list_count[LIST_HERO] >= LIST_MAX[LIST_HERO];
+    case 'F': return s_list_count[LIST_ENEMY] >= LIST_MAX[LIST_ENEMY];
+    case 'N': return s_list_count[LIST_NPC] >= LIST_MAX[LIST_NPC];
+    case 'B': return s_list_count[LIST_INANIMATE] >= LIST_MAX[LIST_INANIMATE];
+    default: return -1;
+    }
 }
 
 int object_enemy_count(void)

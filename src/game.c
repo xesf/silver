@@ -16,6 +16,7 @@
 #include "font.h"
 #include "game.h"
 #include "gameover.h"
+#include "generate.h"
 #include "input.h"
 #include "level.h"
 #include "menu.h"
@@ -391,6 +392,7 @@ static int play_enter_scene(void)
     }
     object_set_scene_map(&play.map);
     movement_set_scene_map(&play.map);
+    generate_set_scene(&play.map, native_arrival_door(0, 0, 0, 0));
     ground_set_scene_map(&play.map);
     play.camera_ok = camera_read(&play.camera, play.background.chunk[BACKGROUND_CHUNK_5],
                                  play.background.chunk_size[BACKGROUND_CHUNK_5], play.background.width,
@@ -534,6 +536,7 @@ static void play_door_exit(void)
 static void play_tick(void)
 {
     ai_tick();
+    generate_tick();
     if (play.script_loaded && !play.script_stopped && !gameover_active()) {   /* 0x00534F85 frees its object */
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_OBJECT);
     }
@@ -573,12 +576,14 @@ static void play_leave_scene(void)
     piemenu_close();
     use_leave_scene();
     combat_leave_scene();
+    generate_leave_scene();
     treasure_leave_scene();
     ground_leave_scene();
     object_leave_scene();
     charanim_leave_scene();
     object_set_scene_map(NULL);
     movement_set_scene_map(NULL);
+    generate_set_scene(NULL, NO_DOOR);
     player_set_scene(NULL, NULL, 0, 0);
     scenemap_free(&play.map);
     if (play.script_loaded) {

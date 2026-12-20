@@ -110,6 +110,23 @@ u32 object_address(int index);
 int object_index(u32 address);
 
 /* Frees the objects and the global character scripts. */
+/* The list an object is on, by its kind letter: 'H' hero, 'F' enemy,
+ * 'N' NPC, 'B' inanimate; 0 when the slot is free. */
+int object_kind(int index);
+
+/* Whether the list of a kind letter is full (8 heroes, 8 enemies, 16
+ * NPCs, 8 inanimate: silver.exe 0x005120B0); -1 for another letter. */
+int object_list_full(int kind);
+
+/* A character from a template, as engine function 151 makes it with no
+ * instance, facing angle 0: at a position (whole numbers), or at a door
+ * of the scene (150, 0 = A). Its pool index, or -1. */
+int object_new_from_template(int template, const s32 at[3]);
+int object_new_at_door(int template, int letter);
+
+/* A template's kind letter (its name's first, upper case), or 0. */
+int object_template_kind(int template);
+
 /* How many enemies are in the scene (ENEMY_L, 0x005D3C74). */
 int object_enemy_count(void);
 

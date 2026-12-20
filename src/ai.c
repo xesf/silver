@@ -1036,6 +1036,7 @@ static void behaviour_sense(u32 object)
 
 static void start(u32 object, int fn);
 static s32 native_set_param(s32 object, s32 fn, s32 slot, s32 value);
+static s32 native_set_level(s32 object, s32 fn, s32 value, s32 d);
 
 /* ---- behaviour 7: combat ---- */
 
@@ -1170,6 +1171,50 @@ u32 ai_target(u32 object)
     return valid(object) ? rd(block_of(object) + AI_TARGET) : 0;
 }
 
+void ai_set_target(u32 object, u32 target)
+{
+    if (valid(object)) {
+        wr(block_of(object) + AI_TARGET, target);
+    }
+}
+
+/* silver.exe 0x0051203C */
+u32 ai_running_mask(u32 object)
+{
+    u32 block, mask = 0;
+    int fn;
+
+    if (!valid(object)) {
+        return 0;
+    }
+    block = block_of(object);
+    for (fn = 0; fn < AI_BEHAVIOURS; fn++) {
+        if (rd(record_of(object, fn) + REC_RUNNING) != 0) {
+            mask |= 1u << fn;
+        }
+    }
+    return mask | rd(block + AI_PAUSED);
+}
+
+/* silver.exe 0x0050F1CD: behaviour 1 at level 2 with parameter 0, then
+ * started, or paused when the AI is off. */
+#define GENERATED_BEHAVIOUR 1
+#define GENERATED_LEVEL 2
+#define GENERATED_PARAM 0
+void ai_generated(u32 object, s32 value)
+{
+    if (!valid(object)) {
+        return;
+    }
+    native_set_level((s32)object, GENERATED_BEHAVIOUR, GENERATED_LEVEL, 0);
+    native_set_param((s32)object, GENERATED_BEHAVIOUR, GENERATED_PARAM, value);
+    if (rd(block_of(object) + AI_ON) == 0) {
+        wr(block_of(object) + AI_PAUSED, rd(block_of(object) + AI_PAUSED) | 1u << GENERATED_BEHAVIOUR);
+    } else {
+        start(object, GENERATED_BEHAVIOUR);
+    }
+}
+
 /* Engine function 136 (silver.exe 0x00499C9C): f136(object), whether it
  * senses a foe. */
 static s32 native_senses(s32 object, s32 b, s32 c, s32 d)
@@ -1248,6 +1293,51 @@ void ai_forget(u32 object)
         }
     }
     s_count = j;
+}
+
+/* silver.exe 0x004DA6B0, its AI part: `object` forgets `gone`, a
+ * character that fell. Behaviour 0's list (when it runs) and its
+ * picks, the target, and behaviours 7 and 9's third parameter. */
+#define REC9_3 (REC_PARAMS + 0xC)       /* 0x004DA7E8: AI +0x690 */
+#define BEHAVIOUR_9 9
+void ai_forget_character(u32 object, u32 gone)
+{
+    u32 block;
+    int self = object_index(object), i, j;
+
+    if (!valid(object) || gone == 0) {
+        return;
+    }
+    block = block_of(object);
+    if (rd(record_of(object, BEHAVIOUR_SENSE) + REC_RUNNING) != 0) {
+        if (self >= 0 && s_sense[self].object == object) {
+            for (i = j = 0; i < s_sense[self].count; i++) {
+                if (s_sense[self].seen[i] != gone) {
+                    s_sense[self].seen[j] = s_sense[self].seen[i];
+                    s_sense[self].distance[j++] = s_sense[self].distance[i];
+                }
+            }
+            s_sense[self].count = j;
+        }
+        if (rd(block + AI_NEAREST) == gone) {
+            wr(block + AI_NEAREST, 0);
+        }
+        if (rd(block + AI_WEAKEST) == gone) {
+            wr(block + AI_WEAKEST, 0);
+        }
+        if (rd(block + AI_STRONGEST) == gone) {
+            wr(block + AI_STRONGEST, 0);
+        }
+    }
+    if (rd(block + AI_TARGET) == gone) {
+        wr(block + AI_TARGET, 0);
+    }
+    if (rd(record_of(object, BEHAVIOUR_COMBAT) + REC7_ENGAGED) == gone) {
+        wr(record_of(object, BEHAVIOUR_COMBAT) + REC7_ENGAGED, 0);
+    }
+    if (rd(record_of(object, BEHAVIOUR_9) + REC9_3) == gone) {
+        wr(record_of(object, BEHAVIOUR_9) + REC9_3, 0);
+    }
 }
 
 void ai_forget_all(void)
@@ -1422,20 +1512,11 @@ static s32 native_clear(s32 object, s32 b, s32 c, s32 d)
 
 /* Engine function 1 (silver.exe 0x00491810): f1(object, mask) pauses
  * the running behaviours of the mask; engine function 2 resumes them. */
-static s32 native_pause(s32 object, s32 mask, s32 c, s32 d)
+static void pause(u32 object, u32 m)
 {
-    u32 block, m = (u32)mask;
+    u32 block = block_of(object);
     int fn;
 
-    (void)c;
-    (void)d;
-    if (!valid((u32)object)) {
-        return 0;
-    }
-    block = block_of((u32)object);
-    if (rd(block + AI_PAUSED) != 0) {
-        slv_log("ai: %s: paused again before a resume\n", name_of((u32)object));
-    }
     for (fn = 0; fn < AI_BEHAVIOURS; fn++) {
         u32 bit = 1u << fn;
         u32 record = record_of((u32)object, fn);
@@ -1450,7 +1531,27 @@ static s32 native_pause(s32 object, s32 mask, s32 c, s32 d)
         }
     }
     wr(block + AI_PAUSED, rd(block + AI_PAUSED) | m);
+}
+
+static s32 native_pause(s32 object, s32 mask, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    if (rd(block_of((u32)object) + AI_PAUSED) != 0) {
+        slv_log("ai: %s: paused again before a resume\n", name_of((u32)object));
+    }
+    pause((u32)object, (u32)mask);
     return 0;
+}
+
+void ai_pause(u32 object, u32 mask)
+{
+    if (valid(object)) {
+        pause(object, mask);
+    }
 }
 
 /* Engine function 2 (silver.exe 0x004919F0): f2(object). Each paused
@@ -1482,6 +1583,16 @@ static s32 native_resume(s32 object, s32 b, s32 c, s32 d)
     }
     wr(block + AI_PAUSED, 0);
     return 0;
+}
+
+void ai_resume(u32 object)
+{
+    native_resume((s32)object, 0, 0, 0);
+}
+
+u32 ai_paused(u32 object)
+{
+    return valid(object) ? rd(block_of(object) + AI_PAUSED) : 0;
 }
 
 /* Engine function 101 (silver.exe 0x0048CBF4): f101(object, behaviour),

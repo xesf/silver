@@ -1050,6 +1050,54 @@ damage off +0x1C; a character with none left that is not a hero plays
 "DieTwist" (its own death animation first) and leaves the game; an
 enemy a hero hits fights back. The heroes' death is not done.
 
+## Generators
+
+`generate_new` (`0x0050D8A8`, engine function 164) makes a generator,
+an object of flag `0x10000000` with a zeroed block of `0x59C` bytes at
++0x64 (`generate_object_new`, `0x0050D6E4`; its id from the counter at
+`0x005687E0`, starting at 1). It reads a table of tokens from script
+memory (a word each, the low byte counting, -1 ends it) and schedules
+`generate_tick` (`0x0050DFF8`) after f164's second argument in ticks;
+the tick schedules itself again every tick.
+
+| Token | Block | Words |
+|---|---|---|
+| 0 place | +0x18 | 0 doors: letters to -1 (+0x28, count +0x20); 1 points: count, address of whole x y z (+0x3C, at most 31); 2 around the target: min, max radius |
+| 1 waves | +0x358 | the waves, then template indexes to -1 (bytes at +0x360, at most 8; their count +0x370 and +0x354) |
+| 2 per wave | +0x354 | characters in a wave |
+| 3 type order | +0x368 | 0 go on, 1 random start, 2 start + per wave |
+| 4 target | +0x1C0 | 0 a hero (set as its AI target), 1 a door's near point, 2 points: count, address (+0x1D0); sets +0x1C4 to 1 |
+| 5 delay | +0x378 | 0: ticks (+0x37C); 1: min, max (+0x380) |
+| 6 behaviour | +0x38C | behaviour 1 at level 2, parameter 0 = the value; -1 none |
+| 7 wave start | +0x0C | 0 at once; 1 when the enemies are fewer than a word; 2 when the word at an address is not 0 |
+| 8 place pick | +0x1C | 0 the first, 1 the next, 2 random |
+| 9 target pick | +0x1C4 | 0 the nearest, 1 random, 2 the next |
+| 10 drops | +0x390 | items to -1; items 0x53 and 0x55 take a second word; 0x55 is never given |
+| 11 hold | +0x49C, +0x498 | the behaviours paused on arrival, then a delay to resume them, or -2 and wake conditions to -1 |
+
+The wake conditions (`generate_check_wakes`, `0x0050EAE8`): 0 a hero
+within a distance of one of them, 1 x y z reach (engine function 171),
+2 a line (engine function 138), 3 one of them hit (state 5 or +0x1C
+bit 4; its target becomes part +0x70's +0x140).
+
+The tick's states (+0x04): 0 start (shuffle the drops,
+`generate_shuffle_drops` `0x0050F444`, and mark which characters by
+their number carry one), 3 next wave, 1 put a character (when its list
+is not full, `generate_can_come` `0x005120B0`; at a door, unless it is
+the door the party came by and a hero is within 400; at a point with no
+one within 100; or around the target, `char_point_around` `0x00487288`),
+2 wait, 4 all out, 5 gone (all its characters left; the object is
+freed). A character put there gets its id ORed with `0x8000 | id << 5 |
+number` (`generate_tag`, `0x005119A8`), and each tick finds them again
+by it (`generate_find_members`, `0x005119E4`). Engine function 290
+(`0x0050EF3C`) answers waves done < waves, 10 (`0x00511C30`) state 4,
+9 (`0x00511AE4`) state 5.
+
+When a hero falls, `char_forget_fallen` (`0x004DA9A8`) makes every
+other hero, NPC and enemy forget it (`char_forget`, `0x004DA6B0`): the
+sense list, the AI's target and picks, behaviour 7 and 9's third
+parameter, the fight's target and several part +0x70 fields.
+
 ## Next
 
 - Taking off an item (`0x005058C8`) and the model in the hand

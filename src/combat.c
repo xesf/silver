@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "ai.h"
 #include "charanim.h"
 #include "clock.h"
 #include "combat.h"
@@ -417,6 +418,28 @@ static int foes(u32 a, u32 b)
  * the game is over (0x00534F60). Not done: what the original clears and
  * unequips, the routine it then runs (0x004DAE9C: getting up?). Ours:
  * the fallen hero leaves the selection (0x0053976C is not read). */
+/* silver.exe 0x004DA9A8: every hero, NPC and enemy but the fallen one
+ * forgets it (0x004DA6B0): its AI, and the fight it had with it. Not
+ * done: the other fields 0x004DA6B0 clears (part +0x70's +0x68 to
+ * +0x144, part +0x80's +0x148). */
+static void forget_fallen(int index)
+{
+    u32 gone = object_address(index);
+    int i;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        int kind = object_kind(i);
+
+        if (i == index || (kind != 'H' && kind != 'N' && kind != 'F')) {
+            continue;
+        }
+        ai_forget_character(object_address(i), gone);
+        if (s_moves[i].target == index + 1 || get(get(object_address(i) + OBJECT_PART_70) + PART_70_TARGET_NOW) == gone) {
+            combat_stop(i);
+        }
+    }
+}
+
 static void fall(int index)
 {
     u32 address = object_address(index);
@@ -427,6 +450,7 @@ static void fall(int index)
     s_moves[index].waits = 0;
     s_moves[index].down = 1;
     play(index, GEN_UNC_FALL, 1, OBJECT_STATE_DOWN);
+    forget_fallen(index);
     object_unselect(index);
     slv_log("combat: %s falls\n", (const char *)script_memory(address + OBJECT_NAME, 1));
     if (object_first_selected() < 0) {
@@ -507,7 +531,7 @@ static void strike(int index)
         hurt(index, i);
         slv_log("combat: %s hits %s (tick %u, control %d)\n", (const char *)script_memory(address + OBJECT_NAME, 1),
                 (const char *)script_memory(other + OBJECT_NAME, 1), (unsigned)g_tick_count, control_mode());
-        if (!s_moves[i].dying && (!s_moves[i].playing || !s_moves[i].strikes)) {
+        if (!s_moves[i].dying && !s_moves[i].down && (!s_moves[i].playing || !s_moves[i].strikes)) {
             play(i, GEN_HIT_FACE, 1, state);
         }
     }

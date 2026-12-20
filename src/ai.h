@@ -32,6 +32,10 @@ void ai_forget(u32 object);
 /* The characters of the scene left. */
 void ai_forget_all(void);
 
+/* `object` forgets `gone`, a character that fell (silver.exe
+ * 0x004DA6B0, its AI part). */
+void ai_forget_character(u32 object, u32 gone);
+
 /* One logic tick: every character's AI, in the order they were made. */
 void ai_tick(void);
 
@@ -48,6 +52,20 @@ void ai_free_natives(void);
 /* The foe the character's behaviour 0 chose (its AI's +0x9E4), 0 for
  * none. */
 u32 ai_target(u32 object);
+void ai_set_target(u32 object, u32 target);
+
+/* Engine functions 1 and 2 (silver.exe 0x00491810, 0x004919F0): the
+ * running behaviours of a mask paused, and every paused one resumed. */
+void ai_pause(u32 object, u32 mask);
+void ai_resume(u32 object);
+u32 ai_paused(u32 object);
+
+/* The behaviours running or paused, a bit each. */
+u32 ai_running_mask(u32 object);
+
+/* A generator's character with a behaviour value (its token 6):
+ * behaviour 1 set to `value`. */
+void ai_generated(u32 object, s32 value);
 
 /* A character template's AI (silver.exe 0x0048DB70), from the word at
  * `at` (script memory): behaviour 2's variant, then the behaviours to
