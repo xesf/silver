@@ -7,6 +7,7 @@
 #include <strings.h>
 
 #include "actors.h"
+#include "combat.h"
 #include "control.h"
 #include "door.h"
 #include "ground.h"
@@ -23,6 +24,8 @@
 #define PROBE 100.0f                /* world units: the floor's axes on screen */
 #define STICK_MIN 0.2f              /* below this the walk action is let go */
 #define DOOR_REACH 60.0f            /* ours, world units: walking this near a door uses it */
+#define FLICK 0.8f                  /* ours: in the stance, a stick past this is a move */
+#define FLICK_BACK 0.3f             /* ours: and back within this ends it */
 #define FOCUS_REACH 500.0f          /* ours: the use action reaches things this near */
 #define DEGREES_RADIAN (3.14159265f / 180.0f)
 
@@ -159,6 +162,57 @@ static int focus(int index, const struct object_view *hero_view)
     return best;
 }
 
+/* Ours (docs/controls.md): X attacks ahead. In the stance (R2, Ctrl)
+ * the hero stands; a flick of either stick (the arrows) left or right
+ * slices, up lunges, down slices turning; X attacks, B (Escape) dodges
+ * back, a click attacks toward the point. 1 when the hero is held. */
+static int attack(int index)
+{
+    static int flicked;
+    float x = g_input.camera_x, y = g_input.camera_y, dir[3], at[3];
+    int kind = 0;
+
+    if (!input_down(INPUT_STANCE)) {
+        flicked = 0;
+        if (input_pressed(INPUT_ATTACK)) {
+            use_cancel(index);
+            combat_move(index, COMBAT_NORMAL_ATTACK, NULL);
+            return 1;
+        }
+        return 0;
+    }
+    use_cancel(index);
+    if (combat_busy(index)) {
+        return 1;
+    }
+    if (x * x + y * y < g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y) {
+        x = g_input.move_x;
+        y = g_input.move_y;
+    }
+    if (x * x + y * y < FLICK_BACK * FLICK_BACK) {
+        flicked = 0;
+    } else if (!flicked && x * x + y * y >= FLICK * FLICK) {
+        flicked = 1;
+        if (fabsf(x) > fabsf(y)) {
+            kind = x < 0 ? COMBAT_SLICE_LEFT_ATTACK : COMBAT_SLICE_RIGHT_ATTACK;
+        } else {
+            kind = y < 0 ? COMBAT_LUNGE_ATTACK : COMBAT_SLOT_TURN_SLICE;
+        }
+    }
+    if (kind == 0 && input_pressed(INPUT_ATTACK)) {
+        kind = COMBAT_NORMAL_ATTACK;
+    }
+    if (kind != 0) {
+        combat_move(index, kind, NULL);
+    } else if (input_pressed(INPUT_CANCEL)) {
+        combat_dodge(index);
+    } else if (input_pressed(INPUT_POINTER_PRIMARY)) {
+        camera_ray(s_camera, (float)(g_input.pointer_x - s_origin_x), (float)(g_input.pointer_y - s_origin_y), dir);
+        combat_move(index, COMBAT_NORMAL_ATTACK, scenemap_hit(s_map, s_camera->eye, dir, at) >= 0 ? at : NULL);
+    }
+    return 1;
+}
+
 void player_frame(void)
 {
     struct object_view v;
@@ -171,6 +225,9 @@ void player_frame(void)
     }
     if (piemenu_is_open()) {
         piemenu_frame();
+        return;
+    }
+    if (attack(index)) {
         return;
     }
     if (input_pressed(INPUT_INVENTORY) || input_pressed(INPUT_POINTER_SECONDARY)) {
@@ -253,7 +310,10 @@ void player_tick(void)
     float dx = 0, dz = 0;
     int index = hero(&v);
 
-    if (index < 0) {
+    if (index < 0 || combat_busy(index) || input_down(INPUT_STANCE)) {
+        if (index >= 0 && !combat_busy(index)) {
+            movement_steer(index, 0, 0);
+        }
         return;
     }
     if (sqrtf(g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y) >= STICK_MIN) {
@@ -319,6 +379,17 @@ int player_pick_up(void)
         }
     }
     return 0;
+}
+
+int player_attack(int kind)
+{
+    struct object_view v;
+    int index = hero(&v);
+
+    if (kind == PLAYER_DODGE) {
+        return index >= 0 && combat_dodge(index);
+    }
+    return index >= 0 && combat_move(index, kind, NULL);
 }
 
 int player_ring(void)

@@ -1,0 +1,73 @@
+/*
+ * combat.h - the characters' moves in a fight (silver.exe's char.c).
+ *
+ * Every character has a copy of the five move sets (SCRIPT_VAR_MOVE_SETS,
+ * gen_anim.sct) at part +0x70's +0x16C: 28 slots each, a slot the
+ * address of {kind, animation name, animation}. The weapon in its hand
+ * (part +0x70's +0xF0) chooses the set (0x0046E4E0): none, fists, set 0;
+ * a prof 2 weapon set 1 (set 3 with a second item); kinds 1 and 7 set 2.
+ *
+ * A move by kind (0x0046E310) is a slot below 28, or one of a few slots
+ * at random:
+ *
+ *   28 NORMAL_ATTACK       slots 0 to 5
+ *   29 LUNGE_ATTACK_1      10, 11
+ *   30 SLICE_LEFT_ATTACK   12, 13
+ *   31 SLICE_RIGHT_ATTACK  14, 15
+ *   32 AIR_ATTACK          18, 19
+ *
+ * Engine function 13 (0x004350B0, 0x004B656C) leaves a move for the
+ * character in part +0x70 (+0xC0 the point, +0xCC the target, +0xD8 the
+ * kind, +0xD4 1) for its attack state (0x004D3E18, then 0x004D43CC) to
+ * take. Function 19 (0x004D5FA4) dodges back (state 26, the general
+ * animation 13 "DodgeB"), 47 (0x004D6AA0) parries (state 37, 17
+ * "RParryR" or 18 "LParryL").
+ *
+ * Ours, until the attack state, the hits and the damage are done: a move
+ * plays its animation facing the point in state 3, the kind kept at
+ * part +0x70's +0x2C, and the character stands when it ends.
+ */
+
+#ifndef SLV_COMBAT_H
+#define SLV_COMBAT_H
+
+#include "silver.h"
+
+#define COMBAT_MOVE_SETS 0x16C          /* in part +0x70 */
+#define COMBAT_MOVE_SETS_SIZE 0x230     /* five sets of 28 slots */
+
+/* Slots the scripts ask for by number. */
+#define COMBAT_SLOT_TURN_SLICE 16       /* "rslc180a" with a sword; 17 "rslc180c": the Davhouse turn lesson */
+
+enum combat_kind {
+    COMBAT_NORMAL_ATTACK = 28,
+    COMBAT_LUNGE_ATTACK = 29,
+    COMBAT_SLICE_LEFT_ATTACK = 30,
+    COMBAT_SLICE_RIGHT_ATTACK = 31,
+    COMBAT_AIR_ATTACK = 32
+};
+
+/* The animation name of a move or slot for a character (its pool index),
+ * or NULL. silver.exe 0x0046E310 */
+const char *combat_move_anim(int index, int kind);
+
+/* A move toward a point (the character's facing when NULL). 0 when it
+ * has no animation for it. */
+int combat_move(int index, int kind, const float point[3]);
+
+/* A dodge back, as engine function 19 (state 26). 0 when it cannot. */
+int combat_dodge(int index);
+
+/* Whether a move plays on the character. */
+int combat_busy(int index);
+
+/* Once a logic tick: moves waiting and moves ending. */
+void combat_tick(void);
+
+void combat_forget(int index);
+void combat_leave_scene(void);
+
+/* Gives the scripts engine functions 13, 19 and 47. */
+void combat_init_natives(void);
+
+#endif

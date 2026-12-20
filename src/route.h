@@ -8,6 +8,8 @@
  *   TICK pickup         pick up an item on the ground
  *   TICK ring           open the item ring around the hero
  *   TICK choose N       act on octant N of the open ring
+ *   TICK attack KIND    the hero's move of that kind (28 a normal attack)
+ *   TICK dodge          the hero dodges back
  *   TICK where          log the scene, the control mode and the hero
  *
  * TICK counts the logic ticks from the start of the run. An order

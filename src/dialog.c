@@ -337,6 +337,9 @@ static void box_tick(void)
     if (d.page == NULL) {
         return;
     }
+    if (d.goes_on && d.line && d.playing >= 0 && textbox_page_end(d.page)[0] == 0) {
+        return;                 /* its last page stays (0x0042D0D6) */
+    }
     if (--d.page_ticks > 0 && !input_pressed(INPUT_CONFIRM)) {
         return;
     }
@@ -433,6 +436,12 @@ void dialog_update(void)
         return;
     }
     q = &d.sequences[d.playing];
+    if (d.line && d.goes_on) {
+        /* 0x0042D0D6: a line of a conversation that goes on (a hint)
+         * holds until engine function 210 stops it, which gives no
+         * control back: the script set its own. */
+        return;
+    }
     if (d.line) {
         if (line_done()) {
             d.line = 0;

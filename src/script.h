@@ -92,6 +92,7 @@ enum {
     SCRIPT_VAR_MOUSE_X = 4,         /* 0x0055CFEC */
     SCRIPT_VAR_MOUSE_Y = 5,         /* 0x0055CFF0 */
     SCRIPT_VAR_SOUND_EVENTS = 14,   /* 0x00691A24: the sound lists, a race each (sfxdefs.sct) */
+    SCRIPT_VAR_GEN_ANIMS = 15,      /* 0x005D8410: the general animations, 0x14 bytes each, the name first (gen_anim.sct; 0x0046DC10) */
     SCRIPT_VAR_SECOND_ANIMS = 16,   /* 0x005D8404: a character's second animation list (its script; 0x0046E138) */
     SCRIPT_VAR_OWN_ANIMS = 17,      /* 0x005D840C: a character's own animations (its script; 0x0046DDE4) */
     SCRIPT_VAR_CHARACTER_ITEMS = 18,    /* 0x00565E44: a new character's items, {index, flags} to -1 (its script) */
@@ -110,6 +111,7 @@ enum {
     SCRIPT_VAR_START_ITEMS = 49,    /* 0x00565E48: the party's first items, {index, flags} to -1 (weapons.sct) */
     SCRIPT_VAR_WATCHED_COUNTERS = 50,   /* 0x00691A00: two item counters, +0xC and +0x2C (weapons.sct) */
     SCRIPT_VAR_STACK_ROWS = 63,     /* 0x005D75E0: a stacking item's icon, statistics and scale by count (weapons.sct) */
+    SCRIPT_VAR_MOVE_SETS = 69,      /* 0x005D8408: five move sets of 28 slots (gen_anim.sct) */
     SCRIPT_VAR_TEMPLATES = 70,      /* 0x0068D370: the character templates (chartemp.sct) */
     SCRIPT_VAR_MENU_PAGE = 85,      /* 0x00692FBC */
     SCRIPT_VAR_SOUND_STOP_NOW = 86, /* 0x0055D02C: 1 makes f89 cut a sound, not fade it */

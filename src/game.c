@@ -30,6 +30,7 @@
 #include "actors.h"
 #include "camera.h"
 #include "charanim.h"
+#include "combat.h"
 #include "control.h"
 #include "dialog.h"
 #include "movement.h"
@@ -510,6 +511,7 @@ static void play_tick(void)
     play_door_exit();
     movement_tick();
     use_tick();
+    combat_tick();
     treasure_tick();
     ground_tick();
     charanim_tick();
@@ -532,6 +534,7 @@ static void play_leave_scene(void)
     sceneanim_end();
     piemenu_close();
     use_leave_scene();
+    combat_leave_scene();
     treasure_leave_scene();
     ground_leave_scene();
     object_leave_scene();
@@ -757,7 +760,7 @@ static enum game_state in_game_tick(void)
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
     }
-    if (!piemenu_is_open() && input_pressed(INPUT_CANCEL)) {
+    if (!piemenu_is_open() && !input_down(INPUT_STANCE) && input_pressed(INPUT_CANCEL)) {
         return GAME_STATE_LEAVE_GAME;
     }
     play_camera();

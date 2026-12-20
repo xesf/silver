@@ -58,6 +58,11 @@ click or tap on one uses it. R1 / L1 and doors as things are not done.
 Y (Tab, a right click) opens the item ring: the left stick, arrows or
 pointer pick an octant, A or a click chooses, B or a right click goes
 back, Y closes. The ring opens around the hero, or the pointer.
+X attacks (a normal attack). Holding R2 (Ctrl) is the stance: the hero
+stands; a flick of either stick (the arrows) left or right slices, up
+lunges, down slices turning (the backslash); X attacks, B (Escape)
+dodges back, a click attacks toward the point. Special moves, the
+shield, ranged weapons and the target are not done.
 
 ## Touch (started: tap to walk)
 
@@ -76,4 +81,6 @@ gestures:
 
 The original's controls stay as they are, with the keys in its readme.
 Also: F2 for the wide / 4:3 view, F11 for full screen, F12 for a
-screenshot.
+screenshot. Until the original's mouse gestures are done, the stance's
+moves are also on the keys: Ctrl with the arrows (or W A S D) and
+Escape, and X for an attack, as on the gamepad.

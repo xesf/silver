@@ -844,13 +844,77 @@ the player is in a conversation they started with a character
 (variable 32, `0x0068D650`; `0x00592A84` is 1 when the player
 started it, `0x0042DAC4`, and 0 when a script did, function 75).
 
+## Combat moves
+
+`anims_load` (`0x0046DC10`) runs `chars/ANIMS/gen_anim.SCT` first of
+the global scripts (`0x0044631C`). Its data gives variable 15
+(`0x005D8410`): the general animations, 0x14 bytes each, the name
+first ("UStand", "Fast180", "Walk" ... 13 "DodgeB", 17 "RParryR", 18
+"LParryL"), and variable 69 (`0x005D8408`): five move sets of 28 slots,
+each slot an entry {kind, name, animation} or 0. A new character
+(`0x004C61A6`) copies the 0x230 bytes of slots to part +0x70's +0x16C
+and clears +0x3CC.
+
+`char_weapon_class` (`0x0046E4E0`) picks the set by the item in the
+hand (part +0x70's +0xF0): none, set 0 (+0x16C); prof 2 and kind not 6
+or 16, set 1 (+0x1DC), or 3 (+0x2BC) when the item entry's +0x1C is
+set; else kind 1 or 7, set 2 (+0x24C); else set 0. Set 4 is +0x32C.
+`char_move_anim` (`0x0046E310`) gives a move's animation: a kind up to
+27 is its slot; 28 NORMAL_ATTACK takes one of slots 0 .. 5, 29 LUNGE
+10 .. 11, 30 SLICE_LEFT 12 .. 13, 31 SLICE_RIGHT 14 .. 15, 32 AIR
+18 .. 19, at random among those filled (`move_slot_random`
+`0x0046E594`; with one filled it gives the first slot). Unarmed, set 0
+has only punches (0, 1), slot 10 "kiki", 18 and the specials 20 .. 27:
+no slices.
+
+Engine function 13 (`0x004350B0`, `char_queue_move` `0x004B656C`)
+leaves a move in part +0x70: +0xC0 .. +0xC8 the point, +0xCC the
+target, +0xD8 the kind, +0xD4 1, +0x10 its length (`0x0048B920`).
+`char_attack_start` (`0x004D3E18`) sets state 3, keeps the kind at
++0x2C (the scripts read it: `o4.0x2C`), plays turning slots 6 .. 9 by
+the angle and adds `char_attack_tick` (`0x004D43CC`). The player's
+specials (`0x005380C0` ..) call it with kinds 20 .. 27. Function 19
+(`char_dodge` `0x004D5FA4`, its event `0x004D60D4`) dodges back: state
+26, the general animation 13 when `0x004D69B8` finds room. Function 47
+(`char_parry` `0x004D6AA0`, event `0x004D6BD0`) parries: state 37,
+"LParryL" when `0x004D70A4` answers 15, else "RParryR". Functions 55
+and 56 (`0x00430518`, `0x00430664`) answer whether a character is in a
+state.
+
+Davhouse's second act is the combat lesson: Grandad shows a move, a
+hint ("SYSTEM", "attack" ...) asks for it, then the script waits for
+David's state 3 (26 for the dodge) and checks +0x2C: 28, 29, 31, 30,
+16 or 17, then the dodge. The hint is a conversation that goes on
+(flag 1, `0x00592A9C`): `dialog_update` (`0x0042CD90`) does not end
+its line (`0x0042D0D6` skips `0x0042D2E8`), so it stays until function
+210 stops it, and the control the script set after it (1) holds.
+Grandad's own sword comes from function 84, which gives nothing in the
+release (`0x00562D74` is 0), so his slices find no animation.
+
+| Address | Name | What |
+|---|---|---|
+| `0x0046DC10` | `anims_load` | runs gen_anim.sct, loads the general animations |
+| `0x0046E4E0`, `0x0046E310`, `0x0046E594` | `char_weapon_class`, `char_move_anim`, `move_slot_random` | the set, a move's animation, a random slot |
+| `0x004B656C` | `char_queue_move` | function 13's move, left in part +0x70 |
+| `0x004D3E18`, `0x004D43CC` | `char_attack_start`, `char_attack_tick` | state 3 |
+| `0x004D5FA4`, `0x004D60D4` | `char_dodge`, `char_dodge_event` | function 19, state 26 |
+| `0x004D6AA0`, `0x004D6BD0` | `char_parry`, `char_parry_event` | function 47, state 37 |
+| `0x004B24D0` | `input_dispatch` | the player's input by control mode; mode 2 takes none |
+| `0x0042D2E8`, `0x0042DB24` | `dialog_line_done`, `dialog_control_event` | a line's end; the control after a walk to talk |
+
+Ours (`combat.c`): a move plays its animation facing the point, in its
+state, and the character stands when it ends. Not done: the attack
+state's tick, the hits and the damage, the room tests, the turning
+slots.
+
 ## Next
 
 - Taking off an item (`0x005058C8`) and the model in the hand
   (`0x004FE4A0`), items on the ground (function
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
-- Combat: the attack state (`0x004D43CC`) that takes function 13's
-  moves, the hits, the damage, the states a hit leads to; then the AI
+- Combat: the attack state (`0x004D43CC`), the hits (part +0x70's
+  +0x3C counts them in Davhouse's practice), the damage, the states a
+  hit leads to; functions 15 and 199; then the AI
   that fights (behaviours 0, 1, 7, the sensing of `ai_sense.c` that
   function 136 asks). Davhouse's first act needs it: the player fights
   the template 98 character there.

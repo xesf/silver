@@ -40,6 +40,8 @@ static int key_action(int key, int modifiers)
     case KEY_SPACE: return INPUT_CONFIRM;
     case KEY_ESCAPE: return INPUT_CANCEL;
     case KEY_TAB: return INPUT_INVENTORY;
+    case KEY_CONTROL: return INPUT_STANCE;
+    case 'x': return INPUT_ATTACK;
     case KEY_F1 + 1: return INPUT_TOGGLE_VIEW;          /* F2 */
     case KEY_F1 + 10: return INPUT_TOGGLE_FULLSCREEN;   /* F11 */
     case KEY_F1 + 11: return INPUT_SCREENSHOT;          /* F12 */
@@ -89,6 +91,8 @@ static void read_pads(void)
         if (b & (1u << PAD_A)) s_pad_down |= 1u << INPUT_CONFIRM;
         if (b & (1u << PAD_B)) s_pad_down |= 1u << INPUT_CANCEL;
         if (b & (1u << PAD_Y)) s_pad_down |= 1u << INPUT_INVENTORY;
+        if (b & (1u << PAD_X)) s_pad_down |= 1u << INPUT_ATTACK;
+        if (b & (1u << PAD_R2)) s_pad_down |= 1u << INPUT_STANCE;
         if (b & (1u << PAD_SELECT)) s_pad_down |= 1u << INPUT_TOGGLE_VIEW;
         if (b & (1u << PAD_R1)) s_pad_down |= 1u << INPUT_PAGE_NEXT;
         if (b & (1u << PAD_L1)) s_pad_down |= 1u << INPUT_PAGE_PREV;

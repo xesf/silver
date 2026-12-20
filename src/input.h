@@ -42,6 +42,8 @@ enum input_action {
     INPUT_RIGHT,
 
     INPUT_INVENTORY,            /* the item ring (the pie): Y, Tab */
+    INPUT_ATTACK,               /* an attack: X (pad and key) */
+    INPUT_STANCE,               /* held: the combat stance, R2, Ctrl (the original's) */
 
     INPUT_TOGGLE_VIEW,          /* wide <-> 4:3 with bars */
     INPUT_TOGGLE_FULLSCREEN,

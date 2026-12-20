@@ -13,6 +13,7 @@
 #include "items.h"
 #include "movement.h"
 #include "object.h"
+#include "combat.h"
 #include "pie.h"
 #include "scenemap.h"
 #include "script.h"
@@ -22,6 +23,7 @@
 /* The global character scripts, in the order they run
  * (silver.exe 0x0044631C, then 0x00446424). */
 static const char *const GLOBAL_SCRIPTS[] = {
+    "chars/ANIMS/gen_anim.SCT", /* 0x005D8400 (0x0046DC10): the animations by slot and the move sets */
     "chars/extra.SCT",          /* 0x005D39D0 */
     "sprites/alphamap.SCT",     /* 0x005D39EC */
     "chars/damage.SCT",         /* 0x005D39F0 */
@@ -42,6 +44,8 @@ static const u32 PARTS[][2] = {
     { OBJECT_PART_D8, 0xA44 }
 };
 #define PART_COUNT ((int)(sizeof(PARTS) / sizeof(PARTS[0])))
+#define PART_70_INDEX 2
+#define PART_70_3CC 0x3CC               /* cleared as the move sets are copied; not known */
 
 /* The routine a character starts in, by its place word (0x00565D74,
  * "Illegal Character Init State %d in 'init_character'" past 19). Both
@@ -292,6 +296,7 @@ static void object_free(struct object *o)
     script_heap_free(o->address);
     s_list_count[o->list]--;
     charanim_forget((int)(o - s_objects));
+    combat_forget((int)(o - s_objects));
     movement_forget((int)(o - s_objects));
     pie_forget(o->address);
     ai_forget(o->address);
@@ -299,6 +304,23 @@ static void object_free(struct object *o)
 }
 
 static void unselect(u32 object);
+
+/* silver.exe 0x004C61A6: the character gets its copy of the move sets
+ * (SCRIPT_VAR_MOVE_SETS) at part +0x70's +0x16C, and +0x3CC cleared. */
+static void move_sets_copy(struct object *o)
+{
+    u32 sets = (u32)script_variable(SCRIPT_VAR_MOVE_SETS);
+    u8 *part = script_memory(o->parts[PART_70_INDEX], PARTS[PART_70_INDEX][1]);
+    const u8 *from = sets != 0 ? script_memory(sets, COMBAT_MOVE_SETS_SIZE) : NULL;
+
+    if (part == NULL) {
+        return;
+    }
+    if (from != NULL) {
+        memcpy(part + COMBAT_MOVE_SETS, from, COMBAT_MOVE_SETS_SIZE);
+    }
+    memset(part + PART_70_3CC, 0, COMBAT_MOVE_SETS_SIZE);
+}
 
 static u8 *state_of(u32 object)
 {
@@ -509,6 +531,7 @@ static s32 new_character(const char *given)
         script_run(script, CHARACTER_ENTRY_SETUP);
     }
     o->own_anims = (u32)script_variable(SCRIPT_VAR_OWN_ANIMS);
+    move_sets_copy(o);
     model = script_memory(o->parts[0], PARTS[0][1]);
     put_float(model + MODEL_5C, MODEL_5C_FIRST);      /* 0x004C2E18 */
     put_float(model + MODEL_60, MODEL_60_FIRST);
@@ -1290,6 +1313,7 @@ int object_load_globals(void)
         script_set_native(CHARACTER_NATIVES[i].id, CHARACTER_NATIVES[i].fn);
     }
     charanim_init_natives();
+    combat_init_natives();
     movement_init_natives();
     ai_init_natives();
     dialog_init_natives();

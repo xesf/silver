@@ -47,6 +47,9 @@ int player_walk_to(const float point[3]);
 int player_use_named(const char *name);
 int player_pick_up(void);
 int player_ring(void);
+/* The hero's move of that kind (combat.h), or PLAYER_DODGE. */
+#define PLAYER_DODGE (-1)
+int player_attack(int kind);
 int player_use_door(int letter);
 void player_log_where(int tick);
 
