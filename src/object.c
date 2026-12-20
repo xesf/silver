@@ -2118,6 +2118,28 @@ int object_enemy_count(void)
     return s_list_count[LIST_ENEMY];
 }
 
+static int listed(int list, int n)
+{
+    int i;
+
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        if (s_objects[i].address != 0 && s_objects[i].list == list && n-- == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int object_enemy(int n)
+{
+    return listed(LIST_ENEMY, n);
+}
+
+int object_hero(int n)
+{
+    return listed(LIST_HERO, n);
+}
+
 int object_first_selected(void)
 {
     return object_index(s_first_selected);

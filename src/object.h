@@ -155,6 +155,12 @@ int object_template_sleeps(int template);
 /* How many enemies are in the scene (ENEMY_L, 0x005D3C74). */
 int object_enemy_count(void);
 
+/* The pool index of the n-th enemy (ENEMY_L, 0x005D3C74) or hero
+ * (HERO_L, 0x005D3CFC), -1 past the last. Ours keeps them in pool
+ * order. */
+int object_enemy(int n);
+int object_hero(int n);
+
 /* The pool index of the first selected hero (0x0068D688), or -1. */
 int object_first_selected(void);
 

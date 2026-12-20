@@ -1428,3 +1428,10 @@ that walked its AI list to the end goes on (`0x00511710`).
   `door_lock_of` `0x004BAE34`) to the lock, its movement's arrival
   action 6 and `0x006935E4` the door; `door_unlock` (`0x0053B3A0`) opens
   it. `0x004BAEA4` gives a lock's key item's picture for the panel.
+- Doors clear (`door_clear_tick` `0x0053B488`): every 32 ticks one
+  enemy in turn (`0x0056B7CC`) is weighed by `door_enemy_threat`
+  (`0x004BA578`): a threat while it runs behaviour 9, flies, has its
+  movement's +0xF8 set, or has a path to the first hero (`0x0047B644`,
+  `0x0047ED4C`). Once the harmless ones of a round (`0x0056B7D0`) make
+  the enemy count, the doors clear. An enemy that cannot reach the hero
+  no longer keeps the doors shut.

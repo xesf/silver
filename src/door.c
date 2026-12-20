@@ -2,7 +2,9 @@
  * door.c - the scene's doors (door.h).
  */
 
+#include "ai.h"
 #include "door.h"
+#include "movement.h"
 #include "level.h"
 #include "object.h"
 #include "pie.h"
@@ -20,15 +22,22 @@
 #define LOCK_SCENE 0x20                 /* and the scene's */
 #define LOCK_FLAGS 0x24
 #define LOCK_USABLE 0x01                /* 0x004BADB7: a key opens it */
-#define LOCKS_MAX 64                    /* ours: the data has 29 */
+#define LOCKS_MAX 64                    /* ours: the data has 20 */
 #define SOUND_UNLOCKED 0xE3             /* 0x0053B458 */
 #define NATIVE_SFX_PLAY 162             /* 0x00410E74 */
 
 #define DOOR_LETTERS 8              /* 0x0053B6D8: A to H */
+#define BEHAVIOUR_9 9                   /* AI +0x678, its record's running word (0x004BA5B7) */
+#define FLAGS_FLIES 0x40000u            /* +0x20 (+0x22 bit 4): it flies */
+#define PART_7C_F8 0xF8                 /* set with flying (0x004A48E6, 0x004C4EB9) and 0x0048FC52; not known */
+
+static u32 word(u32 address);
 
 static u32 s_entry;                 /* 0x00691668: the scene's entry */
 static unsigned s_ticks;
 static int s_cleared;
+static int s_turn;                      /* 0x0056B7CC: the enemy weighed */
+static int s_harmless;                  /* 0x0056B7D0: those found harmless this round */
 
 /* A door's flags word in the scene's entry, or NULL. */
 static u8 *flags_word(int letter)
@@ -61,6 +70,8 @@ void door_enter_scene(u32 entry, int letter)
     }
     s_ticks = 0;
     s_cleared = 0;
+    s_turn = 0;
+    s_harmless = 0;
 }
 
 /* silver.exe 0x0053B63C doors_clear */
@@ -75,16 +86,44 @@ static void clear_all(void)
     }
 }
 
-/* silver.exe 0x0053B488 door_clear_tick, the part done */
+/* silver.exe 0x004BA578: 1 while an enemy can come at the first hero:
+ * it runs behaviour 9, flies, or has a path to the hero. */
+static int threat(int enemy)
+{
+    u32 address = object_address(enemy), part;
+    int hero = object_hero(0);
+
+    if (hero < 0) {
+        return 1;
+    }
+    part = word(address + OBJECT_PART_7C);
+    return (ai_running_mask(address) & (1u << BEHAVIOUR_9)) || (word(address + OBJECT_FLAGS) & FLAGS_FLIES)
+        || (part != 0 && word(part + PART_7C_F8) != 0) || movement_can_reach(enemy, hero);
+}
+
+/* silver.exe 0x0053B488 door_clear_tick: every 32 ticks one enemy in
+ * turn is weighed; the doors clear once the enemies counted harmless
+ * in a round make all of them. The heroes' part at 0x0053B59F (their
+ * model's +0xA8) is not done. */
 void door_tick(void)
 {
+    int count = object_enemy_count();
+
     s_ticks++;
     if (s_ticks % DOOR_CLEAR_TICKS != 0 || s_cleared) {
         return;
     }
-    if (object_enemy_count() == 0) {
+    if (count == s_harmless) {
         clear_all();
         s_cleared = 1;
+        return;
+    }
+    if (++s_turn >= count) {
+        s_turn = 0;
+        s_harmless = 0;
+    }
+    if (!threat(object_enemy(s_turn))) {
+        s_harmless++;
     }
 }
 

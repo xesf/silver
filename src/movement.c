@@ -137,6 +137,15 @@ int movement_walk_to(int object, const float target[3])
     return 1;
 }
 
+int movement_can_reach(int from, int to)
+{
+    static struct findpath path;        /* ours: not on the stack, it is large */
+    struct object_view a, b;
+
+    return s_map != NULL && object_view(from, &a) && object_view(to, &b)
+        && findpath_find(s_map, a.position, b.position, &path);
+}
+
 int movement_walking(int object)
 {
     return object >= 0 && object < OBJECT_VIEW_MAX && s_movers[object].walking;

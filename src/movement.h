@@ -67,4 +67,8 @@ void movement_forget(int object);
 /* Gives the scripts engine functions 24, 37 and 54. */
 void movement_init_natives(void);
 
+/* silver.exe 0x0047B644 and 0x0047ED4C: 1 when a path leads from one
+ * object to the other. */
+int movement_can_reach(int from, int to);
+
 #endif
