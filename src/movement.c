@@ -30,6 +30,8 @@
 #define NATIVE_GROUP_ADD 4          /* 0x00485DF4 */
 #define NATIVE_GROUP_WALK 99        /* 0x00485F98 */
 #define NATIVE_GROUP_ARRIVED 45     /* 0x00485D28 */
+#define NATIVE_GROUP_FREE 69        /* 0x00485C84 */
+#define NATIVE_TURN_TO_POINT 29     /* 0x0049117C (ai.c) */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
 #define ID_CHARACTER_SHIFT 16
@@ -804,6 +806,34 @@ static s32 native_group_walk(s32 handle, s32 point, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00485C84: f69(group) frees it: ours empties it (the
+ * handles stay till the scene goes). */
+static s32 native_group_free(s32 handle, s32 b, s32 c, s32 d)
+{
+    struct group *g = group_of(handle, NATIVE_GROUP_FREE);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (g != NULL) {
+        g->count = 0;
+    }
+    return 0;
+}
+
+/* silver.exe 0x0049117C: f29(character, &x y z), part +0x70's +0x6C
+ * mode 1 and +0x5C the point, then the event routine 0x004CE0F0 turns
+ * it on the spot (state 8, turn animations 60 to 63 by the angle, 47
+ * under 0x2D00): ours, engine function 53's turn. */
+static s32 native_turn_to_point(s32 object, s32 point, s32 c, s32 d)
+{
+    if (object == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_TURN_TO_POINT);
+        return 0;
+    }
+    return native_face_at(object, point, c, d);
+}
+
 /* silver.exe 0x00485D28: f45(group), 1 when no member walks (AI +0x1C
  * clear on each). */
 static s32 native_group_arrived(s32 handle, s32 b, s32 c, s32 d)
@@ -831,6 +861,8 @@ void movement_init_natives(void)
     script_set_native(NATIVE_GROUP_ADD, native_group_add);
     script_set_native(NATIVE_GROUP_WALK, native_group_walk);
     script_set_native(NATIVE_GROUP_ARRIVED, native_group_arrived);
+    script_set_native(NATIVE_GROUP_FREE, native_group_free);
+    script_set_native(NATIVE_TURN_TO_POINT, native_turn_to_point);
     script_set_native(NATIVE_WALK_TO, native_walk_to);
     script_set_native(NATIVE_WALK_TO_POINT, native_walk_to_point);
     script_set_native(NATIVE_ARRIVED, native_arrived);

@@ -130,6 +130,7 @@ static u32 s_items_made;
 #define NATIVE_ITEM_AT 154              /* 0x004F3730 init_item_at_pos */
 #define NATIVE_ITEM_SLIDE 155           /* 0x004F6F1C */
 #define NATIVE_READY_INDEX 85           /* 0x004336E4 */
+#define NATIVE_EQUIP_INDEX 86           /* 0x004338A8 */
 #define NATIVE_READY 229                /* 0x00502C40 */
 #define NATIVE_UNEQUIP_ALL 97           /* 0x00504F54 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
@@ -1090,6 +1091,29 @@ static s32 native_ready_index(s32 character, s32 index, s32 c, s32 d)
     return 1;
 }
 
+/* silver.exe 0x004338A8: f86(character, item index), engine function
+ * 85 but equipped straight (0x00501788; 0x004FE4A0, the model in the
+ * hand, not done), not readied: 1 when it has one equipped. */
+static s32 native_equip_index(s32 character, s32 index, s32 c, s32 d)
+{
+    u32 item;
+
+    (void)c;
+    (void)d;
+    if (((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
+        slv_log("Ensure Failed. ((item_index & 0x7FFFFFFF) < NUM_ITEM_INDEX)\n");
+        return 0;
+    }
+    if (character == 0 || native_equipped_item(character, index, 0, 0) != 0) {
+        return character != 0;
+    }
+    if ((item = free_item_of((u32)character, (int)index)) == 0) {
+        return 0;
+    }
+    char_equip((u32)character, item);
+    return 1;
+}
+
 /* silver.exe 0x00502C40 (weapon.c): f229(character, item), the
  * character readies the item (char_ready_item): state 0x27 while its
  * event 0x004F90FC changes it in the hand. Ours equips it at once
@@ -1152,6 +1176,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_AT, NULL);
     script_set_native(NATIVE_ITEM_SLIDE, NULL);
     script_set_native(NATIVE_READY_INDEX, NULL);
+    script_set_native(NATIVE_EQUIP_INDEX, NULL);
     script_set_native(NATIVE_READY, NULL);
     script_set_native(NATIVE_UNEQUIP_ALL, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
@@ -1172,6 +1197,7 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_AT, native_item_at);
     script_set_native(NATIVE_ITEM_SLIDE, native_item_slide);
     script_set_native(NATIVE_READY_INDEX, native_ready_index);
+    script_set_native(NATIVE_EQUIP_INDEX, native_equip_index);
     script_set_native(NATIVE_READY, native_ready);
     script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);

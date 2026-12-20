@@ -1475,3 +1475,8 @@ that walked its AI list to the end goes on (`0x00511710`).
   `0x00487D2C` the walk that sets AI +0x1C) and 45 `group_arrived`
   (`0x00485D28`). The ring's angles use the sine and cosine tables at
   `0x005D8E7C` and `0x00632E7C`, 92160 steps a turn.
+- Engine functions 69 `group_free` (`0x00485C84`), 29 `char_turn_to`
+  (`0x0049117C`: part +0x70 +0x6C mode 1, +0x5C the point, the turn
+  routine `char_turn_event` `0x004CE0F0`, state 8, turn animations 60
+  to 63, 47 under 0x2D00) and 86 `char_equip_index` (`0x004338A8`: 85
+  with `char_equip_item` in place of readying).
