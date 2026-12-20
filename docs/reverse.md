@@ -1467,7 +1467,7 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`0x004C593C`, AI +0x10). The dialog setup `0x0042AA7C` (from
   `0x00445E58`) sets variable 83 (`0x00592AAC`) to -1; variable 68 is
   the first selected hero (`0x0068D688`).
-- Engine function 67 `char_die` (`0x00433C44`: the death routine
+- Engine function 67 `char_run_death` (`0x00433C44`: the death routine `char_die`
   `0x004DA110`, state 27). findpath.c's groups: 98 `group_new`
   (`0x00485C38`), 4 `group_add` (`0x00485DF4`), 99 `group_walk`
   (`0x00485F98`: the first member to the point, the others on a ring of
