@@ -87,8 +87,10 @@ and the inventory, the original's pie (`src/pie.c`): engine functions
 the hand, taking an item off, items on the ground, nor the pie on the
 screen. The characters' AI (`src/ai.c`): the AI block, the runner
 each tick, engine functions 1, 2, 70, 71, 72, 79, 80, 101, 166, 167,
-260, 262, 263, 277, and behaviour 13's action lists (walking, turning,
-animations, waits); not yet the other 13 behaviours. Next: that scene's
+260, 262, 263, 277, behaviour 13's action lists (walking, turning,
+animations, waits) and behaviour 10 (the room's waypoints, engine
+functions 8, 16, 63), with flying (197, 198) and the characters'
+start states (standing, hovering); not yet the other 12 behaviours. Next: that scene's
 functions (106, 288, 13, 19, 47, 103, 53, 194, 95), the text box and
 the choices, the player's control, the interface.
 Result: Silver playable from start to end with the mouse, as the

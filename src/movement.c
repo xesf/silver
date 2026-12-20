@@ -15,6 +15,9 @@
 #define NATIVE_WALK_TO 24           /* 0x0042E5BC */
 #define NATIVE_ARRIVED 37           /* 0x0042FFCC */
 #define NATIVE_FACE 54              /* 0x0042EDCC */
+#define NATIVE_FACE_AT 53           /* 0x0042F0B8 */
+#define NATIVE_WALK_STATE_2 32      /* 0x004307B0 */
+#define NATIVE_WALK_STATE_1 34      /* 0x004308E0 */
 #define NATIVE_FLY_CLEAR 197        /* 0x00487F08 */
 #define NATIVE_FLY_TO 198           /* 0x00488080 */
 
@@ -33,6 +36,8 @@
 #define MOVE_FLY_FACING 0xFC        /* 0: along the way, 1, 2: along the flight */
 #define MOVE_FLY_FACING_STRAIGHT 2  /* and the last point flown straight */
 #define AI_MOVING 0x1C              /* set while it walks or flies */
+#define MOVE_WALK_STATE_2 0xA0      /* set: a walk goes through state 2's routine
+                                     * (0x004D32FC), else state 1's; ours walks alike */
 
 /* The flight's numbers (0x004883DC). */
 #define FLY_STEP 0.5f               /* 0x005636C4 */
@@ -434,6 +439,55 @@ static s32 native_arrived(s32 object, s32 b, s32 c, s32 d)
     return !movement_walking(i) && !movement_flying(i);
 }
 
+/* silver.exe 0x0042F0B8: f53(object, &x y z) turns it to face a point,
+ * as engine function 54 does. */
+static s32 native_face_at(s32 object, s32 point, s32 c, s32 d)
+{
+    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
+    float at[3];
+
+    (void)c;
+    (void)d;
+    if (p == NULL) {
+        slv_log("Ensure Failed. (vec_p != NULL)\n");
+        return 0;
+    }
+    point_of((s32)rd_u32(p), (s32)rd_u32(p + 4), (s32)rd_u32(p + 8), at);
+    movement_face(object_index((u32)object), at);
+    return 0;
+}
+
+/* silver.exe 0x004307B0 and 0x004308E0: f32(object) and f34(object) set
+ * and clear the movement part's MOVE_WALK_STATE_2. */
+static void set_walk_state_2(s32 object, u32 value)
+{
+    u32 move = object != 0 ? word_at((u32)object + OBJECT_MOVE) : 0;
+
+    if (move == 0) {
+        slv_log("Accessing NULL Object\n");
+        return;
+    }
+    wr_u32(script_memory(move + MOVE_WALK_STATE_2, 4), value);
+}
+
+static s32 native_walk_state_2(s32 object, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    set_walk_state_2(object, 1);
+    return 0;
+}
+
+static s32 native_walk_state_1(s32 object, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    set_walk_state_2(object, 0);
+    return 0;
+}
+
 /* silver.exe 0x00487F08: f197(object), the flight's points are dropped
  * and it stops (the movement's mode 3). */
 static s32 native_fly_clear(s32 object, s32 b, s32 c, s32 d)
@@ -509,5 +563,8 @@ void movement_init_natives(void)
     script_set_native(NATIVE_ARRIVED, native_arrived);
     script_set_native(NATIVE_FACE, native_face);
     script_set_native(NATIVE_FLY_CLEAR, native_fly_clear);
+    script_set_native(NATIVE_FACE_AT, native_face_at);
+    script_set_native(NATIVE_WALK_STATE_2, native_walk_state_2);
+    script_set_native(NATIVE_WALK_STATE_1, native_walk_state_1);
     script_set_native(NATIVE_FLY_TO, native_fly_to);
 }

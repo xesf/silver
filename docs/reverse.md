@@ -712,6 +712,21 @@ steps), the last reached within 4 speeds, or nearer as it gets old
 when within five times the stats' +0x34. Ours does all but the
 limited turn of the model and facing the +0x9E4 object.
 
+Small character functions: 95 (`0x004C45B0`) stops a character and
+stands it (`char_stand`, or `char_hover` for a flier), 103
+(`0x00431640`) answers the address of its position in whole units
+(one vector, `0x00592A48`, for every call), 106 (`0x00431510`) the
+address of its position (the model's +0x10), 194 (`0x00434F7C`) sets
+the model's scale (+0x5C) from 16.16, 268 (`0x0042A218`) names part
++0x80's +0x44 (15 letters, "NULL" without one), 211 is `0x00406B20`
+itself (lo .. hi - 1 at random), 53 (`0x0042F0B8`) turns to a point
+given by address, 32 and 34 (`0x004307B0`, `0x004308E0`) set and
+clear the movement part's +0xA0 (a walk then goes through state 2's
+routine `0x004D32FC`, else state 1's). 19 and 47 (`0x004D5FA4`,
+`0x004D6AA0`) give a character the state routines `0x004D60D4` (26)
+and `0x004D6BD0` (37); 13 and 226 (`0x004350B0`, `0x00432A20`) start a
+move by kind toward a point (`0x004B656C`, a jump table): combat.
+
 ## Next
 
 - Taking off an item (`0x005058C8`) and the model in the hand

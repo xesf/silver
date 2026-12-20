@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "charanim.h"
+#include "clock.h"
 #include "control.h"
 #include "dialog.h"
 #include "ai.h"
@@ -158,6 +159,24 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_FIRST_SELECTED 114   /* 0x004345A4 */
 #define NATIVE_NEW_BY_NAME 161       /* 0x004BC294 object_new_by_name */
 #define NATIVE_PRELOAD_CHARACTER 188    /* 0x004E3494 native_character_script */
+#define NATIVE_STAND 95             /* 0x004C45B0 */
+#define NATIVE_POSITION_WHOLE 103   /* 0x00431640 */
+#define NATIVE_POSITION 106         /* 0x00431510 */
+#define NATIVE_SCALE 194            /* 0x00434F7C */
+#define NATIVE_RANDOM 211           /* 0x00406B20 */
+#define NATIVE_TAG 268              /* 0x0042A218 */
+
+/* Engine function 103's answer: one vector for every call (0x00592A48). */
+#define WHOLE_POSITION_SIZE 12
+
+/* Part +0x80's name engine function 268 sets: 15 letters, "NULL" when
+ * none is given (0x0055FA8C). Read by: not traced yet. */
+#define PART_80_TAG 0x44
+#define TAG_SIZE 16
+#define TAG_NONE "NULL"
+
+/* Engine function 194: the scale in 16.16 (0x00579A54, 1 / 65536). */
+#define SCALE_ONE 65536.0f
 
 /* The character templates (SCRIPT_VAR_TEMPLATES): entries of 2 words,
  * the first pointing at {name, place word}. */
@@ -187,6 +206,7 @@ static int s_list_count[LIST_COUNT];
 static struct character_script s_scripts[CHARACTER_SCRIPTS_MAX];
 static int s_script_count;
 static u32 s_place;
+static u32 s_whole_position;
 static s32 s_made;
 static u32 s_selected[SELECTED_MAX];    /* 0x0068D65C SELECTED CHAR LIST */
 static int s_selected_count;
@@ -770,6 +790,135 @@ void object_set_scene_map(const struct scenemap *map)
     s_map = map;
 }
 
+/* The checks the engine functions on a character make first; its
+ * object, or NULL. */
+static struct object *character_checked(s32 address, int fn)
+{
+    const u8 *o;
+    int i = object_index((u32)address);
+
+    if (address == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", fn);
+        return NULL;
+    }
+    o = script_memory((u32)address, OBJECT_SIZE);
+    if (o == NULL || rd_u32(o) != OBJECT_MAGIC || i < 0) {
+        slv_log("Missing 'OBJECT_IDENTIFIER' (f%d)\n", fn);
+        return NULL;
+    }
+    return &s_objects[i];
+}
+
+/* silver.exe 0x00431640: f103(object), the address of its position
+ * in whole units (toward zero), in one vector every call shares. */
+static s32 native_position_whole(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_POSITION_WHOLE);
+    u8 *out = script_memory(s_whole_position, WHOLE_POSITION_SIZE);
+    const u8 *model;
+    int i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (o == NULL || out == NULL || (model = script_memory(o->parts[0], PARTS[0][1])) == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        wr_u32(out + 4 * (u32)i, (u32)(s32)rd_f32(model + MODEL_POSITION + 4 * (u32)i));
+    }
+    return (s32)s_whole_position;
+}
+
+/* silver.exe 0x00431510: f106(object), the address of its position (the
+ * model's +0x10, three floats). */
+static s32 native_position(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_POSITION);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    return o != NULL ? (s32)(o->parts[0] + MODEL_POSITION) : 0;
+}
+
+/* silver.exe 0x00434F7C: f194(object, scale) in 16.16, the model's +0x5C. */
+static s32 native_scale(s32 object, s32 scale, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_SCALE);
+    u8 *model;
+
+    (void)c;
+    (void)d;
+    if (o != NULL && (model = script_memory(o->parts[0], PARTS[0][1])) != NULL) {
+        put_float(model + MODEL_5C, (float)scale / SCALE_ONE);
+    }
+    return 0;
+}
+
+/* silver.exe 0x0042A218: f268(object, name) sets part +0x80's name, at
+ * most 15 letters ("NULL" without one). */
+static s32 native_tag(s32 object, s32 name, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_TAG);
+    const char *n = name != 0 ? script_string((u32)name) : TAG_NONE;
+    char *tag;
+
+    (void)c;
+    (void)d;
+    if (o == NULL || n == NULL || (tag = (char *)script_memory(o->parts[STATE_PART] + PART_80_TAG, TAG_SIZE)) == NULL) {
+        return 0;
+    }
+    if (strlen(n) >= TAG_SIZE) {
+        slv_log("f268: '%s' is longer than %d letters\n", n, TAG_SIZE - 1);
+    }
+    snprintf(tag, TAG_SIZE, "%s", n);
+    return 0;
+}
+
+/* silver.exe 0x004C45B0: f95(object), the character stops what it does
+ * and stands (char_stand 0x004C73A0, a flier char_hover 0x004C7DC4:
+ * state 13). Not done: the five words it clears, 0x0053A750, and
+ * character 0xC5's own (0x0053DE24). */
+static s32 native_stand(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_STAND);
+    int i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (o == NULL) {
+        return 0;
+    }
+    i = (int)(o - s_objects);
+    movement_forget(i);
+    charanim_forget(i);
+    wr_u32(script_memory(o->address + OBJECT_STATE, 4), STATE_STANDING);
+    return 0;
+}
+
+/* silver.exe 0x00406B20: f211(lo, hi), lo .. hi - 1 at random. */
+static s32 native_random(s32 lo, s32 hi, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    return clock_random_range(lo, hi);
+}
+
+static const struct {
+    int id;
+    script_native_fn fn;
+} CHARACTER_NATIVES[] = {
+    { NATIVE_STAND, native_stand },
+    { NATIVE_POSITION_WHOLE, native_position_whole },
+    { NATIVE_POSITION, native_position },
+    { NATIVE_SCALE, native_scale },
+    { NATIVE_RANDOM, native_random },
+    { NATIVE_TAG, native_tag }
+};
+#define CHARACTER_NATIVE_COUNT ((int)(sizeof(CHARACTER_NATIVES) / sizeof(CHARACTER_NATIVES[0])))
+
 int object_load_globals(void)
 {
     int i, ok = 1;
@@ -777,6 +926,7 @@ int object_load_globals(void)
     object_shutdown();
     s_place = script_heap_new(PLACE_SIZE);
     script_set_object(SCRIPT_OBJECT_PLACE, s_place);
+    s_whole_position = script_heap_new(WHOLE_POSITION_SIZE);
     for (i = 0; i < GLOBAL_SCRIPT_COUNT; i++) {
         if (!script_load(&s_globals[i], GLOBAL_SCRIPTS[i])) {
             slv_log("cannot load %s\n", GLOBAL_SCRIPTS[i]);
@@ -801,6 +951,9 @@ int object_load_globals(void)
     script_set_native(NATIVE_FIRST_SELECTED, native_first_selected);
     script_set_native(NATIVE_PRELOAD_CHARACTER, native_preload_character);
     script_set_native(NATIVE_NEW_BY_NAME, native_new_by_name);
+    for (i = 0; i < CHARACTER_NATIVE_COUNT; i++) {
+        script_set_native(CHARACTER_NATIVES[i].id, CHARACTER_NATIVES[i].fn);
+    }
     charanim_init_natives();
     movement_init_natives();
     ai_init_natives();
@@ -882,6 +1035,10 @@ void object_shutdown(void)
         memset(s_globals, 0, sizeof(s_globals));
         s_globals_loaded = 0;
     }
+    if (s_whole_position != 0) {
+        script_heap_free(s_whole_position);
+        s_whole_position = 0;
+    }
     if (s_place != 0) {
         script_heap_free(s_place);
         s_place = 0;
@@ -894,6 +1051,9 @@ void object_shutdown(void)
     script_set_native(NATIVE_FIRST_SELECTED, NULL);
     script_set_native(NATIVE_PRELOAD_CHARACTER, NULL);
     script_set_native(NATIVE_NEW_BY_NAME, NULL);
+    for (i = 0; i < CHARACTER_NATIVE_COUNT; i++) {
+        script_set_native(CHARACTER_NATIVES[i].id, NULL);
+    }
     ai_free_natives();
     s_map = NULL;
 }
