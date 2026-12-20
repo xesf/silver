@@ -20,6 +20,7 @@
 #define NATIVE_WALK_STATE_1 34      /* 0x004308E0 */
 #define NATIVE_FLY_CLEAR 197        /* 0x00487F08 */
 #define NATIVE_FLY_TO 198           /* 0x00488080 */
+#define NATIVE_WALK_TO_CHARACTER 25 /* 0x0042E350 */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
 #define ID_CHARACTER_SHIFT 16
@@ -427,6 +428,25 @@ static s32 native_walk_to(s32 object, s32 x, s32 y, s32 z)
     return 0;
 }
 
+/* silver.exe 0x0042E350: f25(character, other), the character goes to
+ * the other: part +0x70's +4 the other, movement mode 3 (+0x104), and
+ * 0x0047B834 adds the event that leads it there (0x0047B8C4, not read:
+ * ours walks it once to where the other stands). */
+static s32 native_walk_to_character(s32 object, s32 other, s32 c, s32 d)
+{
+    struct object_view v;
+    int i = object_index((u32)other);
+
+    (void)c;
+    (void)d;
+    if (object == 0 || i < 0 || !object_view(i, &v)) {
+        slv_log("Accessing NULL Object (f25)\n");
+        return 0;
+    }
+    movement_walk_to(object_index((u32)object), v.position);
+    return 0;
+}
+
 /* silver.exe 0x0042FFCC: f37(object), 1 when it is not walking. */
 static s32 native_arrived(s32 object, s32 b, s32 c, s32 d)
 {
@@ -566,4 +586,5 @@ void movement_init_natives(void)
     script_set_native(NATIVE_WALK_STATE_2, native_walk_state_2);
     script_set_native(NATIVE_WALK_STATE_1, native_walk_state_1);
     script_set_native(NATIVE_FLY_TO, native_fly_to);
+    script_set_native(NATIVE_WALK_TO_CHARACTER, native_walk_to_character);
 }

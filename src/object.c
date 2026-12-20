@@ -14,6 +14,7 @@
 #include "movement.h"
 #include "object.h"
 #include "combat.h"
+#include "scroll.h"
 #include "pie.h"
 #include "scenemap.h"
 #include "script.h"
@@ -158,6 +159,29 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_REMOVE_CHARACTER 178 /* 0x00430FE0 */
 #define NATIVE_IN_STATE_55 55       /* 0x00430518, the same test as 56 */
 #define NATIVE_SET_SIDE 15          /* 0x00435254 */
+#define NATIVE_SET_LEVEL 266        /* 0x004C38CC */
+
+/* The statistics (part +0x6C, the scripts' o3): eight the level raises,
+ * their names not known, and their bases (0x004C3C9C). */
+#define STATS_LEVEL 0x04
+#define STATS_COUNT 8
+static const u32 STATS_AT[STATS_COUNT] = { 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x20, 0x2C };
+#define STATS_BASE 0xAC                 /* the eight, as the script gave them */
+#define STATS_1C_AGAIN 0x24             /* +0x1C, copied (0x004C3BD6) */
+#define STATS_20_AGAIN 0x28
+#define STATS_20_THIRD 0xD0
+#define STATS_1C_THIRD 0xCC
+#define STATS_D4 0xD4                   /* set to 0 */
+#define STATS_34 0x34                   /* 60 when the script gives none (0x004C37F1) */
+#define STATS_34_DEFAULT 60
+#define LEVEL_MAX 16
+/* How much a level adds to each, of the last (0x004C3A94): the sixth
+ * by the side, the seventh also an eighth of the fourth. */
+static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1, 0.6 };
+#define LEVEL_GAIN_HERO 0.42f           /* 0x3ED70A3D */
+#define LEVEL_GAIN_OTHER 0.352f         /* 0x3EB43958 */
+#define LEVEL_GAIN_7_OF_4 0.125f        /* 0x005836B4 */
+#define STAT_ROUND 0.5                  /* 0x005836C4 */
 #define SIDE_FLAGS (OBJECT_FLAG_HERO | OBJECT_FLAG_ENEMY | OBJECT_FLAG_NPC)   /* 0x2000C */
 #define SIDE_KEEP_400000 0x400000u  /* kept only when the new flags have it; not known */
 #define SIDE_KEEP_4000000 0x4000000u /* the same; Davhouse's practice sets it */
@@ -309,6 +333,7 @@ static void object_free(struct object *o)
 }
 
 static void unselect(u32 object);
+static void stats_settle(u32 object);
 
 /* silver.exe 0x004C61A6: the character gets its copy of the move sets
  * (SCRIPT_VAR_MOVE_SETS) at part +0x70's +0x16C, and +0x3CC cleared. */
@@ -537,6 +562,7 @@ static s32 new_character(const char *given)
     }
     o->own_anims = (u32)script_variable(SCRIPT_VAR_OWN_ANIMS);
     move_sets_copy(o);
+    stats_settle(o->address);           /* 0x004C4AFA */
     model = script_memory(o->parts[0], PARTS[0][1]);
     put_float(model + MODEL_5C, MODEL_5C_FIRST);      /* 0x004C2E18 */
     put_float(model + MODEL_60, MODEL_60_FIRST);
@@ -1245,6 +1271,96 @@ static s32 native_remove_character(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
+static u32 stat_get(u32 stats, u32 at)
+{
+    return rd_u32(script_memory(stats + at, 4));
+}
+
+static void stat_put(u32 stats, u32 at, u32 v)
+{
+    wr_u32(script_memory(stats + at, 4), v);
+}
+
+/* silver.exe 0x004C38CC: the statistics of a level, from the bases. A
+ * character of no side keeps its bases. */
+static void stats_level(u32 object, int level)
+{
+    u32 stats = rd_u32(script_memory(object + OBJECT_STATS, 4));
+    float v[STATS_COUNT];
+    int i, l;
+
+    if (stats == 0) {
+        return;
+    }
+    if (level > LEVEL_MAX) {
+        level = LEVEL_MAX;
+    }
+    for (i = 0; i < STATS_COUNT; i++) {
+        v[i] = (float)(s32)stat_get(stats, STATS_BASE + 4 * (u32)i);
+    }
+    if (!(rd_u32(script_memory(object + OBJECT_FLAGS, 4)) & (OBJECT_FLAG_HERO | OBJECT_FLAG_ENEMY | OBJECT_FLAG_NPC))) {
+        for (i = 0; i < STATS_COUNT; i++) {
+            stat_put(stats, STATS_AT[i], (u32)(s32)v[i]);
+        }
+    } else {
+        float sixth = rd_u32(script_memory(object + OBJECT_FLAGS, 4)) & OBJECT_FLAG_HERO ? LEVEL_GAIN_HERO
+                                                                                       : LEVEL_GAIN_OTHER;
+
+        for (l = 1; l < level; l++) {
+            for (i = 0; i < STATS_COUNT; i++) {
+                if (i == 5) {
+                    v[i] = v[i] * sixth + v[i];
+                } else if (i == 6) {
+                    v[i] = (float)(v[i] * LEVEL_GAIN[i] + v[i] + v[3] * LEVEL_GAIN_7_OF_4);
+                } else {
+                    v[i] = (float)(v[i] * LEVEL_GAIN[i] + v[i]);
+                }
+            }
+        }
+        for (i = 0; i < STATS_COUNT; i++) {
+            stat_put(stats, STATS_AT[i], (u32)(s32)(v[i] + STAT_ROUND));
+        }
+        stat_put(stats, STATS_1C_AGAIN, stat_get(stats, 0x1C));
+        stat_put(stats, STATS_20_AGAIN, stat_get(stats, 0x20));
+        stat_put(stats, STATS_20_THIRD, stat_get(stats, 0x20));
+        stat_put(stats, STATS_1C_THIRD, stat_get(stats, 0x1C));
+        stat_put(stats, STATS_D4, 0);
+    }
+    stat_put(stats, STATS_LEVEL, (u32)level);
+}
+
+/* silver.exe 0x004C37B4, the parts done: the bases kept (0x004C3C9C),
+ * the statistics of the level the script gave, +0x34 60 when none. */
+static void stats_settle(u32 object)
+{
+    u32 stats = rd_u32(script_memory(object + OBJECT_STATS, 4));
+    int i;
+
+    if (stats == 0) {
+        return;
+    }
+    for (i = 0; i < STATS_COUNT; i++) {
+        stat_put(stats, STATS_BASE + 4 * (u32)i, stat_get(stats, STATS_AT[i]));
+    }
+    stats_level(object, (int)(s32)stat_get(stats, STATS_LEVEL));
+    if (stat_get(stats, STATS_34) == 0) {
+        stat_put(stats, STATS_34, STATS_34_DEFAULT);
+    }
+}
+
+/* silver.exe 0x004C38CC: f266(character, level). */
+static s32 native_set_level(s32 object, s32 level, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_SET_LEVEL);
+
+    (void)c;
+    (void)d;
+    if (o != NULL) {
+        stats_level(o->address, (int)level);
+    }
+    return 0;
+}
+
 /* silver.exe 0x00435254: f15(character, flags), the character's side:
  * the flags are added to +0x20, and when the hero, enemy or NPC bits
  * change it leaves its list (0x004DFCCC, 0x004E04C0, 0x004E0240) for
@@ -1315,6 +1431,7 @@ static const struct {
     { NATIVE_STAND, native_stand },
     { NATIVE_IN_STATE_55, native_in_state },
     { NATIVE_SET_SIDE, native_set_side },
+    { NATIVE_SET_LEVEL, native_set_level },
     { NATIVE_REMOVE_CHARACTER, native_remove_character },
     { NATIVE_HERO_PAST_LINE, native_hero_past_line },
     { NATIVE_HEROES_ARRIVED, native_heroes_arrived },
@@ -1378,6 +1495,7 @@ int object_load_globals(void)
     ai_init_natives();
     dialog_init_natives();
     control_init_natives();
+    scroll_init_natives();
     return ok;
 }
 

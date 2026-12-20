@@ -902,6 +902,10 @@ release (`0x00562D74` is 0), so his slices find no animation.
 | `0x00435254` | `native_set_side` | function 15 |
 | `0x004E2A40`, `0x00514DE8`, `0x00514FC0` | `char_fight`, `attack_rounds_join`, `attack_rounds_leave` | functions 199 and 214 |
 | `0x004E09F0` | `char_take_hit` | +0x3C of the one hit, the push back |
+| `0x004C38CC`, `0x004C3C9C`, `0x004C37B4` | `char_set_level`, `char_keep_stats`, `char_settle` | function 266, the bases, creation |
+| `0x0044B1A4`, `0x0044B574` | `scroll_tick`, `scroll_done` | the scripts' hold on the view; function 94 |
+| `0x0044AFD4`, `0x0044B058`, `0x0044B11C`, `0x0044B0B8` | `scroll_to_point`, `scroll_to`, `scroll_to_point_at`, `scroll_to_at` | functions 255, 256, 287, 288 |
+| `0x0042E350`, `0x0047B834` | `native_walk_to_character`, `char_go_to` | function 25 |
 | `0x004B24D0` | `input_dispatch` | the player's input by control mode; mode 2 takes none |
 | `0x0042D2E8`, `0x0042DB24` | `dialog_line_done`, `dialog_control_event` | a line's end; the control after a walk to talk |
 
@@ -915,6 +919,27 @@ att_rnds.c); 214 (`0x00514FC0`) takes it out. A hit (`0x004E09F0`,
 from the AI's messages `0x004A1D8C`) adds 1 to the part +0x70's +0x3C
 of the one hit and pushes it back; the script counts five hits in all,
 and whoever took more lost (N_DvdJen when David won, S_DvdJen else).
+
+After the practice Grandad's level goes to 5 (function 266,
+`0x004C38CC`): from the statistics' bases (+0xAC .. +0xC8, kept at the
+character's creation by `0x004C3C9C` from +0x8 .. +0x20 and +0x2C), each
+level past the first adds 0.3 of +0x8, +0xC and +0x14, 0.2 of +0x10 and
++0x18, 0.42 of +0x1C for a hero (0.352 for others), 0.1 of +0x20 with
+an eighth of +0x14, and 0.6 of +0x2C, rounded; +0x1C is copied to +0x24
+and +0xCC, +0x20 to +0x28 and +0xD0 (likely the hit points and their
+current value; not checked), +0xD4 to 0, the level to +4. A character
+of no side keeps its bases. Creation also gives +0x34 60 when the
+script gives none (`0x004C37B4`).
+
+The view of a wide scene: the camera scroll (`0x005D6FF4`, its tick
+`0x0044B1A4`) follows a point (functions 255, 287) or a position (256,
+288) while the scripts hold it (+0x74), at 4 pixels a tick or the
+speed given (16.16), speeding up by 0.1 a tick while the point is more
+than 120 pixels from the view's middle and slowing by 0.05 inside, to
+stop under 0.5; stopped on both axes, the hold ends. Function 94
+answers whether there is none (`scroll.c`). Function 25 (`0x0042E350`)
+sends a character to another (part +0x70's +4, movement mode 3, the
+event `0x0047B8C4` that `0x0047B834` adds; ours walks it once).
 
 Ours (`combat.c`): a move plays its animation facing the point, in its
 state, and the character stands when it ends. A move hits at its
@@ -932,7 +957,8 @@ the damage, the knock back, the room tests, the turning slots.
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
 - Combat: the attack state (`0x004D43CC`), the hits (part +0x70's
   +0x3C counts them in Davhouse's practice), the damage, the states a
-  hit leads to; functions 25, 266 and 287 that follow the practice; then the AI
+  hit leads to; the death the script waits for after Fuge leaves
+  (function 22 on the two soldiers); then the AI
   that fights (behaviours 0, 1, 7, the sensing of `ai_sense.c` that
   function 136 asks). Davhouse's first act needs it: the player fights
   the template 98 character there.

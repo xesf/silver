@@ -1,0 +1,178 @@
+/*
+ * scroll.c - the scripts' hold on the view (scroll.h).
+ */
+
+#include <math.h>
+#include <string.h>
+
+#include "camera.h"
+#include "script.h"
+#include "scroll.h"
+
+#define NATIVE_SCROLL_DONE 94           /* 0x0044B574 */
+#define NATIVE_SCROLL_TO_POINT 255      /* 0x0044AFD4 */
+#define NATIVE_SCROLL_TO 256            /* 0x0044B058 */
+#define NATIVE_SCROLL_TO_POINT_AT 287   /* 0x0044B11C */
+#define NATIVE_SCROLL_TO_AT 288         /* 0x0044B0B8 */
+
+#define SPEED_DEFAULT 4.0f              /* 0x40800000 */
+#define SPEED_UNIT (1.0f / 65536)       /* 0x0057C5B4, 0x0057C5B8: 16.16 */
+#define MARGIN 120                      /* 0x00562DA0 (240) / 2 */
+#define SPEED_UP 0.1f                   /* 0x0057C5D0, 0x0057C600 */
+#define SLOW_DOWN 0.05f                 /* 0x0057C5D8, 0x0057C5E0 */
+#define STOP_BELOW 0.5f                 /* 0x0057C5E8, 0x0057C5F0 */
+
+static struct {
+    int held;                           /* +0x74 */
+    int own;                            /* +0x68 points at 0x005D6FC8: a point copied */
+    float point[3];                     /* 0x005D6FC8 */
+    u32 position;                       /* or a position in script memory */
+    float speed;                        /* 0x00562DAC */
+    float vx, vy;                       /* +0x78, +0x7C */
+} s;
+
+void scroll_reset(void)
+{
+    memset(&s, 0, sizeof(s));
+}
+
+int scroll_held(void)
+{
+    return s.held;
+}
+
+/* One axis (0x0044B1D1 .. 0x0044B306): the speed toward `at` from the
+ * view's middle. */
+static float axis(float v, float at, float middle)
+{
+    if (at - MARGIN > middle) {
+        v += SPEED_UP;
+        return v > s.speed ? s.speed : v;
+    }
+    if (at + MARGIN < middle) {
+        v -= SPEED_UP;
+        return v < -s.speed ? -s.speed : v;
+    }
+    v += v > 0 ? -SLOW_DOWN : SLOW_DOWN;
+    return fabsf(v) < STOP_BELOW ? 0 : v;
+}
+
+/* silver.exe 0x0044B1A4 */
+int scroll_tick(const struct camera *cam, int view_width, int view_height, float *x, float *y,
+                float max_x, float max_y)
+{
+    const u8 *p;
+    float world[3], sx, sy, depth;
+    int i;
+
+    if (!s.held) {
+        return 0;
+    }
+    if (s.own) {
+        memcpy(world, s.point, sizeof(world));
+    } else if ((p = script_memory(s.position, 12)) != NULL) {
+        for (i = 0; i < 3; i++) {
+            world[i] = rd_f32(p + 4 * i);
+        }
+    } else {
+        s.held = 0;
+        return 0;
+    }
+    if (cam == NULL || !camera_project(cam, world, &sx, &sy, &depth)) {
+        s.held = 0;
+        return 0;
+    }
+    /* The original's middle is 320, 240: its view was 640 x 480. */
+    s.vx = axis(s.vx, (float)(int)sx, *x + (float)view_width * 0.5f);
+    s.vy = axis(s.vy, (float)(int)sy, *y + (float)view_height * 0.5f);
+    *x += s.vx;
+    *y += s.vy;
+    *x = *x < 0 ? 0 : *x > max_x ? max_x : *x;
+    *y = *y < 0 ? 0 : *y > max_y ? max_y : *y;
+    if ((*x == 0 || *x == max_x || s.vx == 0) && (*y == 0 || *y == max_y || s.vy == 0)) {
+        s.held = 0;
+        s.vx = s.vy = 0;
+    }
+    return 1;
+}
+
+static void hold_point(s32 at, float speed)
+{
+    const u8 *p = script_memory((u32)at, 12);
+    int i;
+
+    if (p == NULL) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        s.point[i] = (float)(s32)rd_u32(p + 4 * i);
+    }
+    s.own = 1;
+    s.speed = speed;
+    s.held = 1;
+}
+
+static void hold_position(s32 at, float speed)
+{
+    s.position = (u32)at;
+    s.own = 0;
+    s.speed = speed;
+    s.held = 1;
+}
+
+/* silver.exe 0x0044B574: f94(), whether the scripts do not hold the view. */
+static s32 native_scroll_done(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    return !s.held;
+}
+
+/* silver.exe 0x0044AFD4: f255(point), three whole numbers. */
+static s32 native_scroll_to_point(s32 at, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    hold_point(at, SPEED_DEFAULT);
+    return 0;
+}
+
+/* silver.exe 0x0044B058: f256(position), three floats that may move. */
+static s32 native_scroll_to(s32 at, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    hold_position(at, SPEED_DEFAULT);
+    return 0;
+}
+
+/* silver.exe 0x0044B11C: f287(point, speed). */
+static s32 native_scroll_to_point_at(s32 at, s32 speed, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    hold_point(at, (float)speed * SPEED_UNIT);
+    return 0;
+}
+
+/* silver.exe 0x0044B0B8: f288(position, speed). */
+static s32 native_scroll_to_at(s32 at, s32 speed, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    hold_position(at, (float)speed * SPEED_UNIT);
+    return 0;
+}
+
+void scroll_init_natives(void)
+{
+    script_set_native(NATIVE_SCROLL_DONE, native_scroll_done);
+    script_set_native(NATIVE_SCROLL_TO_POINT, native_scroll_to_point);
+    script_set_native(NATIVE_SCROLL_TO, native_scroll_to);
+    script_set_native(NATIVE_SCROLL_TO_POINT_AT, native_scroll_to_point_at);
+    script_set_native(NATIVE_SCROLL_TO_AT, native_scroll_to_at);
+}

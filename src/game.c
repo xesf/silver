@@ -31,6 +31,7 @@
 #include "camera.h"
 #include "charanim.h"
 #include "combat.h"
+#include "scroll.h"
 #include "control.h"
 #include "dialog.h"
 #include "movement.h"
@@ -376,6 +377,7 @@ static int play_enter_scene(void)
     level = level_name(play.level);
     scene = level_scene_name(play.level, play.scene);
     sceneanim_begin(level, scene, &play.background);
+    scroll_reset();
     dialog_enter_scene(level, scene);   /* 0x004BBEB8, before the script starts */
     door_enter_scene(-1);
     for (i = 0; i < play.map.door_count; i++) {
@@ -512,6 +514,13 @@ static void play_tick(void)
     movement_tick();
     use_tick();
     combat_tick();
+    {
+        int max_x, max_y;
+
+        screen_camera_range(play.background.width, play.background.height, &max_x, &max_y);
+        scroll_tick(play.camera_ok ? &play.camera : NULL, g_screen.view_width, g_screen.height,
+                    &play.camera_x, &play.camera_y, (float)max_x, (float)max_y);
+    }
     treasure_tick();
     ground_tick();
     charanim_tick();
@@ -735,7 +744,9 @@ static void play_camera(void)
     screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
                         (int)play.camera_y, &origin_x, &origin_y);
     player_set_scene(play.camera_ok ? &play.camera : NULL, &play.map, origin_x, origin_y);
-    if (player_focus(&x, &y)) {
+    if (scroll_held()) {
+        /* the scripts hold the view (scroll.c) */
+    } else if (player_focus(&x, &y)) {
         play.camera_x = x - (float)(g_screen.view_width / 2);
         play.camera_y = y - (float)(g_screen.height / 2);
     } else {
