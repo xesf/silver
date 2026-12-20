@@ -1420,3 +1420,11 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`0x00691668`, A to H, `0x0053B6D8`), so a door keeps its state
   between visits. Locked at the start in the level table: PathEnd B,
   WizTower A.
+- Locks and keys: script variable 41 (`0x0069165C`) is chars/door_key.sct,
+  20 locks of 0x28 bytes (door.h). `door_lock_all` (`0x004BAC9C`, at a
+  new game from `0x004464E0`) finds each lock's level and scene and
+  locks its door; `door_try_keys` (`0x004BAD2C`) walks the first
+  selected hero holding a free key (`door_hero_key` `0x004BAD90`,
+  `door_lock_of` `0x004BAE34`) to the lock, its movement's arrival
+  action 6 and `0x006935E4` the door; `door_unlock` (`0x0053B3A0`) opens
+  it. `0x004BAEA4` gives a lock's key item's picture for the panel.

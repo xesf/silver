@@ -158,6 +158,10 @@ int object_enemy_count(void);
 /* The pool index of the first selected hero (0x0068D688), or -1. */
 int object_first_selected(void);
 
+/* The pool index of the n-th selected hero (0x0068D65C, in order), or
+ * -1 past the last. */
+int object_selected(int n);
+
 /* Puts every hero at `position`, as a scene change asks (engine
  * function 230). The original places the party around it (0x004BAA98,
  * 0x00486318, not read yet); here they all stand on it. */

@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "door.h"
 #include "ground.h"
 #include "items.h"
 #include "movement.h"
@@ -15,7 +16,7 @@
 #include "use.h"
 
 /* The aims (part +0x7C's +0x104). */
-enum aim { AIM_NONE = 0, AIM_PICK_UP = 5, AIM_OPEN = 7 };
+enum aim { AIM_NONE = 0, AIM_PICK_UP = 5, AIM_UNLOCK = 6, AIM_OPEN = 7 };
 
 #define AIMS_MAX 8                  /* ours: the heroes */
 #define OPEN_STAND_OFF 200.0f       /* 0x00583F74: before the chest, along its facing */
@@ -33,7 +34,7 @@ struct aim_of {
     int hero;                       /* -1: free */
     enum aim aim;
     int object;                     /* AIM_OPEN: its pool index */
-    int slot;                       /* AIM_PICK_UP: the ground slot */
+    int slot;                       /* AIM_PICK_UP: the ground slot; AIM_UNLOCK: the door */
     u32 item;                       /* and the item there */
 };
 
@@ -123,6 +124,11 @@ static int open(int hero, int object)
     at[1] = v.position[1];
     at[2] = v.position[2] + cosf(a) * OPEN_STAND_OFF;
     return walk_with(hero, at, AIM_OPEN, object, -1, 0);
+}
+
+int use_unlock(int hero, const float at[3], int letter, u32 key)
+{
+    return walk_with(hero, at, AIM_UNLOCK, -1, letter, key);
 }
 
 int use_object(int hero, int object)
@@ -237,6 +243,9 @@ static void arrived(struct aim_of *a)
                 treasure_open(a->object);
             }
         }
+        break;
+    case AIM_UNLOCK:
+        door_unlock(a->slot, a->hero, a->item);
         break;
     case AIM_NONE:
         break;

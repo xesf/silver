@@ -95,6 +95,10 @@ void pie_remove_item(u32 owner, u32 item);
  * or 0 when there is no room. */
 u32 pie_give(u32 item, u32 owner);
 
+/* silver.exe 0x00503294 char_free_item: an item object of index
+ * `index` in the owner's pie that no one has equipped, or 0. */
+u32 pie_free_item_of(u32 owner, int index);
+
 /* silver.exe 0x004F4F98 item_free: an item object and its second. */
 void pie_item_free(u32 item);
 

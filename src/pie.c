@@ -1062,6 +1062,11 @@ static u32 free_item_of(u32 owner, int index)
     return 0;
 }
 
+u32 pie_free_item_of(u32 owner, int index)
+{
+    return free_item_of(owner, index);
+}
+
 /* silver.exe 0x004336E4: f85(character, index), 1 when the character
  * has item `index` equipped or now readies one from its pie
  * (0x00502C40); 0 when it has none. */

@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "control.h"
+#include "object.h"
+#include "pie.h"
 #include "piemenu.h"
 #include "player.h"
 #include "route.h"
@@ -14,7 +16,7 @@
 #define ROUTE_MAX 4096
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -75,6 +77,8 @@ int route_load(const char *path)
             o.kind = ORDER_CHOOSE;
         } else if (strcmp(word, "pickup") == 0) {
             o.kind = ORDER_PICK_UP;
+        } else if (strcmp(word, "give") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
+            o.kind = ORDER_GIVE;
         } else if (strcmp(word, "where") == 0) {
             o.kind = ORDER_WHERE;
         } else {
@@ -132,6 +136,14 @@ void route_tick(int tick)
         } else if (o->kind == ORDER_CHOOSE) {
             if (!piemenu_choose(o->letter)) {
                 slv_log("route: tick %d: octant %d not chosen\n", tick, o->letter);
+            }
+        } else if (o->kind == ORDER_GIVE) {
+            int hero = object_first_selected();
+
+            if (hero < 0 || pie_add(object_address(hero), o->letter, 0, 0) == 0) {
+                slv_log("route: tick %d: item %d not given\n", tick, o->letter);
+            } else {
+                slv_log("route: tick %d: item %d given\n", tick, o->letter);
             }
         } else if (o->kind == ORDER_PICK_UP) {
             if (!player_pick_up()) {

@@ -11,6 +11,7 @@
  *   TICK attack KIND    the hero's move of that kind (28 a normal attack)
  *   TICK dodge          the hero dodges back
  *   TICK fight          the hero fights its nearest foe until it is gone
+ *   TICK give INDEX     item INDEX into the selected hero's pie
  *   TICK where          log the scene, the control mode and the hero
  *
  * TICK counts the logic ticks from the start of the run. An order

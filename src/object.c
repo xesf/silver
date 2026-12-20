@@ -2123,6 +2123,11 @@ int object_first_selected(void)
     return object_index(s_first_selected);
 }
 
+int object_selected(int n)
+{
+    return n >= 0 && n < s_selected_count ? object_index(s_selected[n]) : -1;
+}
+
 void object_place_heroes(const float position[3])
 {
     int i;

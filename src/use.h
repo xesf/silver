@@ -24,6 +24,10 @@ int use_object(int hero, int object);
  * it takes it or goes to. */
 int use_ground(int hero, int slot);
 
+/* silver.exe 0x004BAD90: the hero walks to the lock's point with the
+ * key (aim 6); door_unlock when it gets there. 1 when it goes. */
+int use_unlock(int hero, const float at[3], int letter, u32 key);
+
 /* The player walks the hero elsewhere: its aim is dropped. */
 void use_cancel(int hero);
 
