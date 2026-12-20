@@ -98,6 +98,8 @@ void pie_remove_item(u32 owner, u32 item);
  * owner's pie (a hero's goes to the global pie). The item it ends as,
  * or 0 when there is no room. */
 u32 pie_give(u32 item, u32 owner);
+u32 pie_take(u32 hero, u32 item);
+void pie_drop_all(u32 character);
 
 /* silver.exe 0x00503294 char_free_item: an item object of index
  * `index` in the owner's pie that no one has equipped, or 0. */

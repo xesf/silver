@@ -11,11 +11,13 @@
 #include "clock.h"
 #include "combat.h"
 #include "control.h"
+#include "dialog.h"
 #include "generate.h"
 #include "movement.h"
 #include "object.h"
 #include "projectile.h"
 #include "script.h"
+#include "use.h"
 
 /* The object (object.h). */
 #define OBJECT_STATE_9 9                /* only behaviours 0 and 11 run (0x0048DA99) */
@@ -76,6 +78,7 @@
 #define REC13_COUNT 0x20
 #define REC13_POINT 0x24                /* action 17's last point; -1 at the start */
 #define REC13_ANIM 0x2C                 /* action 3's animation; 0 at the start */
+#define TALK_ASKED_WAIT 400             /* 0x004A94C0: REC13_WAIT when the player asks; not read again */
 
 #define BEHAVIOUR_SENSE 0               /* finds the foes it sees or hears (ai_sense.c) */
 #define BEHAVIOUR_FIGHT 2               /* its routine is engine function 83's variant */
@@ -96,8 +99,12 @@
 enum {
     LIST_TAKE,                          /* takes the list */
     LIST_START,                         /* starts the action */
-    LIST_TICK                           /* waits for it to end */
-    /* 3 .. 19: talking with another character, not done */
+    LIST_TICK,                          /* waits for it to end */
+    /* 3 .. 15: talking with another character, not done */
+    LIST_TALK_ASKED = 16,               /* the player asked to talk with it */
+    LIST_TALKING = 17,                  /* it talks with the player (scripts test it) */
+    LIST_18 = 18,                       /* goes back to LIST_START; not known */
+    LIST_TALK_COMING = 19               /* the talk is about to start */
 };
 
 /* The actions (0x00565884): the arguments each takes. */
@@ -668,7 +675,7 @@ static struct action action_of(u32 kind)
     return a;
 }
 
-/* silver.exe 0x004A8DE4: behaviour 13. Not done: states 3 .. 19, the
+/* silver.exe 0x004A8DE4: behaviour 13. Not done: states 3 .. 15, the
  * talks between two characters, and the selected hero's interruption
  * (0x004A9474). */
 static void behaviour_list(u32 object)
@@ -710,8 +717,41 @@ static void behaviour_list(u32 object)
             wr(record + REC_STATE, LIST_START);
         }
         break;
+    case LIST_TALK_ASKED:
+        /* Ours: also on CONTROL_DIALOG, as ours goes to the talk with no
+         * CONTROL_2 step between. */
+        if (control_mode() == CONTROL_2 || control_mode() == CONTROL_DIALOG) {
+            wr(record + REC_STATE, LIST_TALK_COMING);
+        } else if (!use_coming_to_talk(object_index(object))) {
+            wr(record + REC_STATE, LIST_START);
+        }
+        break;
+    case LIST_TALKING:
+        if (control_mode() != CONTROL_DIALOG) {
+            wr(record + REC_STATE, LIST_START);
+        }
+        break;
+    case LIST_18:
+        wr(record + REC_STATE, LIST_START);
+        break;
+    case LIST_TALK_COMING:
+        if (control_mode() == CONTROL_DIALOG) {
+            wr(record + REC_STATE, LIST_TALKING);
+        }
+        break;
     default:
         break;
+    }
+    /* silver.exe 0x004A9474: the player clicked it (0x0068D650) while it
+     * runs a list; the click is spent either way. */
+    if ((u32)script_variable(SCRIPT_VAR_TALKED_TO) == object && rd(record + REC_STATE) != LIST_TAKE) {
+        int hero = object_first_selected();
+
+        if (hero >= 0 && dialog_can_talk(object, object_address(hero))) {
+            wr(record + REC_STATE, LIST_TALK_ASKED);
+            wr(record + REC13_WAIT, TALK_ASKED_WAIT);
+        }
+        script_set_variable(SCRIPT_VAR_TALKED_TO, 0);
     }
 }
 

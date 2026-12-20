@@ -1661,3 +1661,54 @@ that walked its AI list to the end goes on (`0x00511710`).
   2 taunts (its sound 1, general animation 0x39), and 3 fights, with
   sub-states of its own (`0x004941DA`). ICECAVE4's script waits for
   state 2. Ours fights as the hounds do in state 3.
+- Every new character gets the talk topic "NULL" (`0x0055FA8C`) from
+  engine function 268's routine (`0x0042A218`, called at `0x004C4B04`).
+  A conversation's second name is then matched against it, so the
+  BurntEdg mayor's DVDMAY NULL talk is found without a script setting
+  the topic first.
+- Engine function 176 (`char_free_item`, `0x00503294`) finds a
+  character's item of an index that nobody has equipped. A fixed item
+  is looked for in its own octant. An item that takes a free octant,
+  such as a key, is looked for in every octant from its first on
+  (`0x00503461`). A locked door's key is found this way. The hero then
+  walks to the lock (`0x0053B3A0`).
+- `item_pick_up` (`0x004F57C4`) decides what becomes of a picked up
+  item, by its icon. A fourth knife, axe or bomb adds its counter's
+  gives. With entry flag 0x4000 the item is used up at once:
+  - the moneybag (0x16C) adds the high half of its state to its
+    counter, the gold. The scripts give 25, 50, 100 or 200 this way
+    (engine function 6's third argument);
+  - the quiver (0x168) and the fire quiver (0x17A) add the entry's
+    +0x50 to the first or second watched counter and set its flag;
+  - the magic orb (0x178) adds half of the statistics' +0x28 to their
+    +0x20, up to +0x28 (`stats_20_add`, `0x0048A1EC`).
+  Picking up item 117 (dualswrd) gives item 23 (daveswrd). Any other
+  item goes into the pie, and its counter gets its gives.
+- Engine function 40 (`char_drop_all`, `0x00500168`) drops a
+  character's items that drop (+0x16C bit 0) and its ranged weapons.
+  They go up at 20 and out at 2 a tick, spread evenly round it
+  (0x16800 in 1/256 degree, shared out). `char_die` (`0x004DA110`)
+  calls it at `0x004DA470` when `0x004BA63C` allows. That test is not
+  read yet; ours always drops.
+- Engine function 272 (`counter_first_set`, `0x0043646C`) sets the
+  gold. Engine function 219 (`dialog_answer_clear`, `0x00435D34`)
+  forgets the question box's answer.
+- Behaviour 13 (`ai_list_behaviour`, `0x004A8DE4`) has 20 states
+  (table `0x004A8D94`). After its switch (`0x004A9474`) it checks the
+  player's click (`0x0068D650`). If the player clicked this character
+  while it runs a list (state not 0), and the selected hero can talk
+  with it (`0x0042D620`), it goes to state 16 and REC13_WAIT gets 400.
+  The click is cleared either way. In state 16, control mode 2 leads
+  to 19. Otherwise, once no hero is on its way to talk with it
+  (`hero_coming_to_talk`, `0x004A99AC`: movement mode 10 or 11 aimed
+  at it), it goes back to state 1. State 19 goes to 17 in a
+  conversation (mode 4), and 17 goes back to 1 when the conversation
+  ends. The scripts test `f101(npc, 13) == 17` for "the player talks
+  with it". Velding's incantation and the Cld_Rd_3 boatman wait for
+  it. Ours goes from 16 to 19 on mode 4 too, as ours has no mode 2
+  step before a talk.
+- TownGate's bell (hotspot 18) takes the old villager's code, which
+  costs 30 gold in Tavern01: three rings, a pause, two rings, a pause,
+  one ring. Each ring waits for the bell's swing to end. The next ring
+  must come within 9 timer units (engine function 297), and a pause
+  lasts 10 to 18 units (engine function 298).

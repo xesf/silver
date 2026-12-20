@@ -67,6 +67,7 @@ enum {
 #define ANSWER_NO 0             /* its first button (0x005929B0, bit 0x40 of 0x00592923) */
 #define ANSWER_YES 1            /* its second (0x005929BC, bit 0x80) */
 #define NATIVE_ANSWER 74        /* 0x00435CFC */
+#define NATIVE_ANSWER_CLEAR 219 /* 0x00435D34 */
 #define SOUND_FOCUS 0x62        /* 0x0053437C: the pointer goes to another button */
 #define SOUND_ANSWER 0x61       /* 0x0042A136: a button is clicked */
 
@@ -866,9 +867,22 @@ static s32 native_answer(s32 a, s32 b, s32 c, s32 e)
     return d.playing >= 0 ? ANSWER_NONE : s_answer;
 }
 
+/* silver.exe 0x00435D34 dialog_answer_clear: f219(), the question box's answer forgotten,
+ * once a script has acted on it. */
+static s32 native_answer_clear(s32 a, s32 b, s32 c, s32 e)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)e;
+    s_answer = ANSWER_NONE;
+    return 0;
+}
+
 void dialog_init_natives(void)
 {
     script_set_native(NATIVE_ANSWER, native_answer);
+    script_set_native(NATIVE_ANSWER_CLEAR, native_answer_clear);
     script_set_native(NATIVE_CONVERSATION_START, native_conversation_start);
     script_set_native(NATIVE_TALKING_WITH, native_talking_with);
     script_set_native(NATIVE_SET_VARIATION, native_set_variation);

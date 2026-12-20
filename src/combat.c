@@ -15,6 +15,7 @@
 #include "sfx.h"
 #include "movement.h"
 #include "object.h"
+#include "pie.h"
 #include "projectile.h"
 #include "script.h"
 
@@ -498,6 +499,7 @@ static void die(int index)
     }
     s_moves[index].target = 0;
     s_moves[index].waits = 0;
+    pie_drop_all(address);              /* 0x004DA470 */
     if (play(index, GEN_DIE, 1, OBJECT_STATE_DYING)) {     /* 0x004DA110 */
         s_moves[index].dying = 1;
     } else {

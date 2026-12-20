@@ -19,6 +19,7 @@
 /* The hero (its pool index) uses an object (pool index). 1 when it
  * goes to do something. */
 int use_object(int hero, int object);
+int use_coming_to_talk(int object);
 
 /* The hero picks up the item on the ground in `slot` (ground.h). 1 when
  * it takes it or goes to. */

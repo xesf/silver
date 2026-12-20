@@ -204,7 +204,7 @@ static void pick_up(int hero, int slot)
     }
     object_stand(hero);
     ground_take(slot);
-    if (pie_give(item, object_address(hero)) == 0) {
+    if (pie_take(object_address(hero), item) == 0) {
         pie_item_free(item);
     }
 }
@@ -335,6 +335,20 @@ void use_tick(void)
             arrived(&s_aims[i]);
         }
     }
+}
+
+/* silver.exe 0x004A99AC hero_coming_to_talk: whether a hero is on its way to talk with
+ * `object` (movement mode 10 or 11 aimed at it): ours, a talk aim. */
+int use_coming_to_talk(int object)
+{
+    int i;
+
+    for (i = 0; s_ready && i < AIMS_MAX; i++) {
+        if (s_aims[i].hero >= 0 && s_aims[i].aim == AIM_TALK && s_aims[i].object == object) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void use_leave_scene(void)

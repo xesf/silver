@@ -206,7 +206,7 @@ static int try_keys(int letter)
             for (i = 0; i < 3; i++) {
                 at[i] = (float)(s32)word(lock + LOCK_POINT + 4 * (u32)i);
             }
-            return 1;
+            return use_unlock(hero, at, letter, key);
         }
     }
     return 0;
@@ -238,7 +238,9 @@ int door_use(const struct scenemap_door *door)
     }
     script_set_variable(SCRIPT_VAR_DOOR_USED, door->letter);
     if ((flags & DOOR_LOCKED) && (flags & DOOR_CLEARED) && !try_keys(door->letter)) {
-        slv_log("door %c: locked\n", 'A' + door->letter);
+        u32 lock = lock_of(door->letter);
+
+        slv_log("door %c: locked (key %d)\n", 'A' + door->letter, lock != 0 ? (int)word(lock + LOCK_KEY) : -1);
     }
     return !(flags & DOOR_LOCKED) && (flags & DOOR_CLEARED);
 }

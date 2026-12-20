@@ -549,6 +549,8 @@ static void start_state(u8 *object, int index)
 
 static int s_restoring;             /* ours: object_restore makes it */
 
+static s32 native_tag(s32 object, s32 name, s32 c, s32 d);
+
 /* silver.exe 0x004C4774 object_new_character: an object, its parts, its
  * script run, at the place. The object's address, or a NEW_ value. */
 static s32 new_character(const char *given)
@@ -621,6 +623,7 @@ static s32 new_character(const char *given)
     o->own_anims = (u32)script_variable(SCRIPT_VAR_OWN_ANIMS);
     move_sets_copy(o);
     stats_settle(o->address);           /* 0x004C4AFA */
+    native_tag((s32)o->address, 0, 0, 0);   /* 0x004C4B04: "NULL", the default topic (0x0055FA8C) */
     model = script_memory(o->parts[0], PARTS[0][1]);
     put_float(model + MODEL_5C, MODEL_5C_FIRST);      /* 0x004C2E18 */
     put_float(model + MODEL_60, MODEL_60_FIRST);

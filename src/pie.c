@@ -2,6 +2,7 @@
  * pie.c - what the characters carry (pie.h).
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -77,6 +78,7 @@ static const u32 STACKING_ICONS[] = { 0x3C, 0x192, 0x194, 0x196 };
 #define ITEM_ENTRY_0C 0x0C              /* an entry's, set against the first counter by engine function 108 */
 #define NATIVE_COUNTER_ADD 21           /* 0x004E40C0 */
 #define NATIVE_COUNTER_FIRST 134        /* 0x00436440 */
+#define NATIVE_COUNTER_FIRST_SET 272    /* 0x0043646C */
 #define NATIVE_ITEMS_WITHIN 108         /* 0x004373EC (dialog.c) */
 
 /* The nodes' names (0x004504C0), and the octants that lead to a node
@@ -147,10 +149,15 @@ static u32 s_items_made;
 #define NATIVE_USE_ITEM 253             /* 0x00502EA4 (weapon.c) */
 #define PART_70_ITEM 0x114              /* the item it uses (0x00503135) */
 #define OBJECT_FLAG_ITEM 0x80u          /* +0x20: an item object (0x0052275B) */
+#define NATIVE_DROP_ALL 40              /* 0x00500168 */
+#define DROP_SPEED 2.0f                 /* 0x00585A80: engine function 40's, outwards */
+#define DEGREES_RADIAN (3.14159265f / 180.0f)
+#define DROP_TURN 360.0f                /* 0x00500294: 0x16800 in 1/256 degree, shared out */
 #define DROP_UP 20.0f                   /* 0x00500579: the dropped item's velocity, straight up */
 #define NATIVE_READY 229                /* 0x00502C40 */
 #define NATIVE_UNEQUIP_ALL 97           /* 0x00504F54 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
+#define NATIVE_FREE_ITEM_OF 176         /* 0x00503294 */
 #define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
 #define NATIVE_FREE_ITEM 238            /* 0x004F7444 */
 #define PART_70_118 0x118               /* nonzero: function 174 answers nothing (0x005042B2); not known */
@@ -700,6 +707,100 @@ static s32 native_counter_first(s32 a, s32 b, s32 c, s32 d)
     return counter != 0 ? (s32)get(counter + COUNTER_NOW) : 0;
 }
 
+/* The pick-up's items by their icon (silver.exe 0x004F594B, 0x004F5AC1). */
+#define ICON_KNIVES 0x22                /* thknife: three of them */
+#define ICON_AXES 0x28                  /* thaxe */
+#define ICON_BOMBS 0x2A                 /* bombs */
+#define ICON_QUIVER 0x168               /* quiver: arrows, to the first watched counter */
+#define ICON_MONEYBAG 0x16C             /* moneybag: gold, the amount in its state's high half */
+#define ICON_MAGIC_ORB 0x178            /* borb: refills the statistics' +0x20 by half */
+#define ICON_FIRE_QUIVER 0x17A          /* quiverb: fire arrows, to the second watched counter */
+#define ITEM_GIVES_AT 0x50              /* quiver, quiverb: the entry's +0x50, how many it gives */
+#define ITEM_DUAL_SWORD 117             /* 0x004F5D1F: dualswrd, picked up as ... */
+#define ITEM_DAVID_SWORD 23             /* ... daveswrd */
+#define STATS_20 0x20                   /* the magic orb's statistic, now (0x0048A1EC) */
+#define STATS_20_MOST 0x28              /* and its most */
+#define MAGIC_ORB_SHARE 0.5             /* 0x00584EDC: of the most */
+#define MONEYBAG_SHIFT 16
+
+/* silver.exe 0x0048A1EC stats_20_add: adds n to the statistics' +0x20, up to +0x28. */
+static void stats_20_add(u32 character, s32 n)
+{
+    u32 st = get(character + OBJECT_STATS);
+    s32 now = (s32)get(st + STATS_20) + n, most = (s32)get(st + STATS_20_MOST);
+
+    put(st + STATS_20, (u32)(now > most ? most : now));
+}
+
+/* silver.exe 0x004F57C4 item_pick_up, what becomes of an item the hero picks up:
+ * into the party's pie, or used up at once (gold, arrows, the magic
+ * orb, a fourth throwing weapon). 0 when it could not be taken. Not
+ * done: the sound, the floating amount (0x004F5E50) and the message
+ * (0x0053D4F8). */
+u32 pie_take(u32 hero, u32 item)
+{
+    u32 entry = entry_of(item), counter = get(entry + ITEM_COUNTER), icon = get(entry + ITEM_ICON);
+    u32 watched = (u32)script_variable(SCRIPT_VAR_WATCHED_COUNTERS);
+    int index = items_index(entry);
+
+    if ((icon == ICON_KNIVES || icon == ICON_AXES || icon == ICON_BOMBS) && counter != 0) {
+        if (item_count(hero, index) != 0) {
+            counter_add(counter, (s32)get(counter + COUNTER_GIVES));
+            item_free(item);
+            return item;
+        }
+        if (is_hero(hero)) {            /* 0x004F5A06: the other two */
+            pie_add_item(item_new(index, 0), hero);
+            pie_add_item(item_new(index, 0), hero);
+        }
+    }
+    if (get(entry + ITEM_PLACE) > ITEM_PLACE_FIXED_BELOW && (get(entry + ITEM_FLAGS) & ITEM_FLAG_NOT_EQUIPPED)) {
+        switch (icon) {
+        case ICON_FIRE_QUIVER:
+            counter_add(get(watched + WATCHED_2), (s32)get(entry + ITEM_GIVES_AT));
+            put((u32)script_variable(SCRIPT_VAR_GOT_COUNTER_2), 1);
+            break;
+        case ICON_QUIVER:
+            counter_add(get(watched + WATCHED_1), (s32)get(entry + ITEM_GIVES_AT));
+            put((u32)script_variable(SCRIPT_VAR_GOT_COUNTER_1), 1);
+            break;
+        case ICON_MONEYBAG:
+            counter_add(counter, (s32)(get(item + ITEM_OBJECT_STATE) >> MONEYBAG_SHIFT));
+            break;
+        case ICON_MAGIC_ORB:
+            stats_20_add(hero, (s32)(get(get(hero + OBJECT_STATS) + STATS_20_MOST) * MAGIC_ORB_SHARE));
+            break;
+        default:
+            slv_log("Unknown Special Item %d\n", index);
+            return 0;
+        }
+        item_free(item);
+        return item;
+    }
+    if (get(entry + ITEM_PLACE) <= ITEM_PLACE_FIXED_BELOW && index == ITEM_DUAL_SWORD) {
+        item_free(item);
+        item = item_new(ITEM_DAVID_SWORD, 0);
+    }
+    if (counter != 0) {
+        counter_add(counter, (s32)get(counter + COUNTER_GIVES));
+    }
+    return pie_add_item(item, hero);
+}
+
+/* silver.exe 0x0043646C counter_first_set: f272(n), the first counter (gold) set to n. */
+static s32 native_counter_first_set(s32 n, s32 b, s32 c, s32 d)
+{
+    u32 counter = counter_of(COUNTER_FIRST);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (counter != 0) {
+        put(counter + COUNTER_NOW, (u32)n);
+    }
+    return 0;
+}
+
 /* silver.exe 0x004373EC: f108(character), how many items of its pie
  * have their entry's +0x0C within the first counter's value (Buzuki's
  * potions the party can take). */
@@ -1157,21 +1258,26 @@ static s32 native_item_count(s32 character, s32 index, s32 c, s32 d)
 }
 
 /* silver.exe 0x00503294: the first item object of item `index` in the
- * octant it goes to of the owner's pie that nobody has equipped; 0. */
+ * owner's pie that nobody has equipped; 0. An item with an octant of
+ * its own is looked for there, one that takes a free octant (a key) in
+ * every octant from its first on (0x00503461). */
 static u32 free_item_of(u32 owner, int index)
 {
     u32 entry = items_entry(index);
     struct pie *p = pie_of(owner, 0);
-    int node, octant, i;
+    int node, octant, last, fixed, i;
 
-    if (p == NULL || entry == 0 || item_place(entry, &node, &octant) < 0) {
+    if (p == NULL || entry == 0 || (fixed = item_place(entry, &node, &octant)) < 0) {
         return 0;
     }
-    for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
-        u32 item = p->nodes[node].octants[octant].items[i];
+    last = fixed ? octant : PIE_OCTANTS - 1;
+    for (; octant <= last; octant++) {
+        for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+            u32 item = p->nodes[node].octants[octant].items[i];
 
-        if (item != 0 && entry_of(item) == entry && get(item + ITEM_OBJECT_EQUIPPED_BY) == 0) {
-            return item;
+            if (item != 0 && entry_of(item) == entry && get(item + ITEM_OBJECT_EQUIPPED_BY) == 0) {
+                return item;
+            }
         }
     }
     return 0;
@@ -1252,6 +1358,59 @@ static s32 native_drop_index(s32 character, s32 index, s32 c, s32 d)
         return 0;
     }
     return (s32)item;
+}
+
+/* silver.exe 0x00500168 char_drop_all: f40(character), the character drops every
+ * item that drops (+0x16C bit 0) and every ranged weapon, up at 20 and
+ * out at 2 a tick, spread round it in equal turns. char_die (0x004DA110)
+ * calls it when 0x004BA63C allows, which is not read yet: ours, always. */
+void pie_drop_all(u32 character)
+{
+    struct pie *p;
+    struct object_view v;
+    s32 count;
+    float turn = 0.0f, step;
+    int i = object_index(character), n, o, k;
+
+    if (character == 0 || (count = (s32)get(character + OBJECT_DROP_COUNT)) == 0
+        || (p = pie_of(character, 0)) == NULL || p == &s_global || i < 0 || !object_view(i, &v)) {
+        return;
+    }
+    step = DROP_TURN / (float)count;
+    for (n = 0; n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            u32 items[PIE_OCTANT_ITEMS];
+
+            memcpy(items, p->nodes[n].octants[o].items, sizeof(items));
+            for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                float velocity[3];
+
+                if (items[k] == 0 || !((get(items[k] + ITEM_OBJECT_STATE) & ITEM_OBJECT_STATE_DROPS)
+                                       || get(entry_of(items[k]) + ITEM_KIND) == ITEM_KIND_RANGED)) {
+                    continue;
+                }
+                velocity[0] = cosf(turn * DEGREES_RADIAN) * DROP_SPEED;
+                velocity[1] = DROP_UP;
+                velocity[2] = sinf(turn * DEGREES_RADIAN) * DROP_SPEED;
+                if (ground_drop(character, items[k], v.position, velocity)) {
+                    turn += step;
+                }
+            }
+        }
+    }
+}
+
+static s32 native_drop_all(s32 character, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (character == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_DROP_ALL);
+        return 0;
+    }
+    pie_drop_all((u32)character);
+    return 0;
 }
 
 /* silver.exe 0x0052267C: f247(item, value), the item object's +0x154
@@ -1388,6 +1547,21 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEMS_WITHIN, NULL);
 }
 
+/* Engine function 176 (silver.exe 0x00503294): f176(character, index),
+ * its first item object of item `index` that nobody has equipped, else
+ * 0. The original stops the game on a null or wrong object, or an index
+ * past the table. */
+static s32 native_free_item_of(s32 owner, s32 index, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (owner == 0 || ((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_FREE_ITEM_OF);
+        return 0;
+    }
+    return (s32)free_item_of((u32)owner, (int)index);
+}
+
 static void new_game(int all)
 {
     pie_free_all();
@@ -1409,6 +1583,9 @@ static void new_game(int all)
     script_set_native(NATIVE_READY, native_ready);
     script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
+    script_set_native(NATIVE_FREE_ITEM_OF, native_free_item_of);
+    script_set_native(NATIVE_DROP_ALL, native_drop_all);
+    script_set_native(NATIVE_COUNTER_FIRST_SET, native_counter_first_set);
     script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);
     script_set_native(NATIVE_FREE_ITEM, native_free_item);
     script_set_native(NATIVE_COUNTER_ADD, native_counter_add);
