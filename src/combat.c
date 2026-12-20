@@ -9,7 +9,9 @@
 #include "clock.h"
 #include "combat.h"
 #include "control.h"
+#include "gameover.h"
 #include "items.h"
+#include "sfx.h"
 #include "movement.h"
 #include "object.h"
 #include "script.h"
@@ -59,7 +61,10 @@
 #define GEN_PARRY_RIGHT 17              /* "RParryR" (0x004D6C4C) */
 #define GEN_PARRY_LEFT 18               /* "LParryL" (0x004D6C3B) */
 #define GEN_DIE 38                      /* "DieTwist": ours, the original's choice of death not read */
-#define GEN_HIT_FACE 21                 /* "HitFace": ours, the original's choice of hit animation not read */
+#define GEN_HIT_FACE 21
+#define GEN_UNC_FALL 72                 /* "unc_fall" (0x004DADCA) */
+#define GEN_UNC_PANT 73                 /* "unc_pant" */
+#define SOUND_FALL 0x55                 /* the engine's sound event as a hero falls (0x004DAD3A) */                 /* "HitFace": ours, the original's choice of hit animation not read */
 
 /* Ours, until the attack state's tick and the AI's fight are read. */
 #define HIT_REACH 300.0f                /* a move hits within this */
@@ -86,6 +91,7 @@ static struct mover {
     int playing;                        /* a move plays; the character stands when it ends */
     int strikes;                        /* the move may hit, once, at its middle (ours) */
     int dying;                          /* ours: it leaves the game when its death animation ends */
+    int down;                           /* a hero fallen: it pants on the ground */
     int target;                         /* function 199's, its pool index + 1, or 0 */
     u32 next;                           /* ours: the tick a fighter attacks again */
 } s_moves[OBJECT_VIEW_MAX];
@@ -403,6 +409,30 @@ static int foes(u32 a, u32 b)
         || ((fa & OBJECT_FLAG_ENEMY) && (fb & OBJECT_FLAG_HERO));
 }
 
+/* silver.exe 0x004DAC14 char_fall: a hero with no hit points left falls
+ * (keeping 1, 0x004E15D6): its sound, state OBJECT_STATE_DOWN, out of
+ * its fight, "unc_fall". With no hero selected (and no hero of
+ * character 6 with +0x20 bit 0x20000 standing, 0x004DAE24: not done)
+ * the game is over (0x00534F60). Not done: what the original clears and
+ * unequips, the routine it then runs (0x004DAE9C: getting up?). Ours:
+ * the fallen hero leaves the selection (0x0053976C is not read). */
+static void fall(int index)
+{
+    u32 address = object_address(index);
+
+    put(get(address + OBJECT_STATS) + STATS_HIT_POINTS, 1);
+    sfx_play(SOUND_FALL);
+    s_moves[index].target = 0;
+    s_moves[index].waits = 0;
+    s_moves[index].down = 1;
+    play(index, GEN_UNC_FALL, 1, OBJECT_STATE_DOWN);
+    object_unselect(index);
+    slv_log("combat: %s falls\n", (const char *)script_memory(address + OBJECT_NAME, 1));
+    if (object_first_selected() < 0) {
+        gameover_start();
+    }
+}
+
 /* A hit's damage (weapon_damage), taken off the hit points, which do not
  * go below 0. Ours, as the hit routine (0x00543800) is not read: one
  * with none left plays its death and leaves the game (not a hero: the
@@ -412,13 +442,17 @@ static void hurt(int attacker, int target)
     u32 a = object_address(attacker), t = object_address(target), st = get(t + OBJECT_STATS);
     s32 hp;
 
-    if (st == 0 || s_moves[target].dying) {
+    if (st == 0 || s_moves[target].dying || s_moves[target].down) {
         return;
     }
     hp = (s32)get(st + STATS_HIT_POINTS) - weapon_damage(a, t);
     put(st + STATS_HIT_POINTS, (u32)(hp < 0 ? 0 : hp));
     slv_log("combat: %s has %d hit points\n", (const char *)script_memory(t + OBJECT_NAME, 1), hp < 0 ? 0 : (int)hp);
-    if (hp <= 0 && !(get(t + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
+    if (hp <= 0 && (get(t + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
+        fall(target);
+        return;
+    }
+    if (hp <= 0) {
         s_moves[target].target = 0;
         s_moves[target].waits = 0;
         if (play(target, GEN_DIE, 1, get(t + OBJECT_STATE))) {
@@ -455,7 +489,7 @@ static void strike(int index)
         u32 other = object_address(i), state, part;
         float dx, dz, d;
 
-        if (i == index || other == 0 || !foes(address, other) || s_moves[i].dying || !object_view(i, &t)) {
+        if (i == index || other == 0 || !foes(address, other) || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
@@ -520,7 +554,7 @@ int combat_engage(int index)
         u32 other = object_address(i);
         float dx, dz;
 
-        if (i == index || other == 0 || !foes(address, other) || s_moves[i].dying || !object_view(i, &t)) {
+        if (i == index || other == 0 || !foes(address, other) || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
@@ -545,8 +579,9 @@ static void fight(int index)
     struct object_view v, t;
     float dx, dz;
 
-    if (object_address(m->target - 1) == 0 || !object_view(index, &v) || !object_view(m->target - 1, &t)) {
-        m->target = 0;
+    if (object_address(m->target - 1) == 0 || s_moves[m->target - 1].down || s_moves[m->target - 1].dying
+        || !object_view(index, &v) || !object_view(m->target - 1, &t)) {
+        combat_stop(index);
         return;
     }
     if (m->playing || m->waits) {
@@ -592,6 +627,10 @@ void combat_tick(void)
             if (m->dying) {
                 combat_forget(i);
                 object_remove(i);
+                continue;
+            }
+            if (m->down) {
+                play(i, GEN_UNC_PANT, 1, OBJECT_STATE_DOWN);
                 continue;
             }
             object_stand(i);
@@ -717,10 +756,17 @@ void combat_fight(int index, int other)
     s_moves[index].next = g_tick_count + FIGHT_PAUSE_MIN;
 }
 
+/* Ours: the attack rounds left (0x0051512C is not read), the target
+ * it attacked forgotten. */
 void combat_stop(int index)
 {
+    u32 address = object_address(index), part;
+
     if (index >= 0 && index < OBJECT_VIEW_MAX) {
         s_moves[index].target = 0;
+        if (address != 0 && (part = get(address + OBJECT_PART_70)) != 0) {
+            put(part + PART_70_TARGET_NOW, 0);
+        }
     }
 }
 

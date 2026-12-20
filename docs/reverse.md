@@ -815,6 +815,26 @@ behaviours 0, 7 and 11. Function 129 (`char_slots_enemies`
 `0x00442B3C`) counts the characters in the 15 character memory slots
 (`0x005B0E90`) that are not heroes, NPCs or inanimate: the enemies.
 
+A hero's fall (`char_fall` `0x004DAC14`): sound 0x55 at it, state 6
+(not sensed, not fought), its flags and fight cleared, general
+animation 72 ("unc_fall"), then `0x004DAE9C`. A hero falls rather
+than dies when its hit points reach 1 or less at the end of a hit
+state (`0x004E1558`, after the "electro" state `0x004E14EC`), keeping
+1; others go to their death routine (part +0x70's +0x154,
+`char_die` `0x004DA110` by default: state 0x1B). With no hero selected
+(`0x0068D688`) and no hero of character 6 standing (`0x004DAE24`) the
+game is over (`gameover_start` `0x00534F60`, `gameover.c`): the scene
+dialog ends, the scene script's object goes, control 0, the music
+fades, race 0x1A's sounds load and event 1 plays for ever (volume
+45), event 2 every 300 ticks. Its object's routine (`gameover_tick`
+`0x005351CC`) waits 240 ticks, fades the palette to its reds over 256
+steps, waits 60, fades to black over 128, waits 60, frees the other
+objects and shows "Game Over" at (320 - width / 2, 240) in FONT while
+the palette fades in over 128, holds 360 ticks, fades out over 128,
+then frees the sounds and sets game state 5 (the main menu). Ours: the
+fall takes the hero out of the selection (`0x0053976C` is not read),
+a fallen hero pants on the ground, and the fades take a step a tick.
+
 Flying: function 197 (`native_fly_clear` `0x00487F08`) drops the
 flight's points (the movement part's +0x40 +0x68) and 198
 (`native_fly_to` `0x00488080`) adds one. `move_fly_tick`

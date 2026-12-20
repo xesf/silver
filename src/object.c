@@ -1623,6 +1623,13 @@ int object_load_globals(void)
     return ok;
 }
 
+void object_unselect(int index)
+{
+    if (index >= 0 && index < OBJECTS_MAX && s_objects[index].address != 0) {
+        unselect(s_objects[index].address);
+    }
+}
+
 /* Takes an object out of the party. */
 static void unselect(u32 object)
 {

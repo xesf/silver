@@ -15,6 +15,7 @@
 #include "clock.h"
 #include "font.h"
 #include "game.h"
+#include "gameover.h"
 #include "input.h"
 #include "level.h"
 #include "menu.h"
@@ -505,7 +506,7 @@ static void play_door_exit(void)
 static void play_tick(void)
 {
     ai_tick();
-    if (play.script_loaded && !play.script_stopped) {
+    if (play.script_loaded && !play.script_stopped && !gameover_active()) {   /* 0x00534F85 frees its object */
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_OBJECT);
     }
     dialog_update();
@@ -771,7 +772,7 @@ static enum game_state in_game_tick(void)
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
     }
-    if (!piemenu_is_open() && !input_down(INPUT_STANCE) && input_pressed(INPUT_CANCEL)) {
+    if (!gameover_active() && !piemenu_is_open() && !input_down(INPUT_STANCE) && input_pressed(INPUT_CANCEL)) {
         return GAME_STATE_LEAVE_GAME;
     }
     play_camera();
@@ -785,6 +786,9 @@ static enum game_state in_game_tick(void)
         play_tick();
         sfx_events_tick();
         ticks++;
+        if (gameover_tick()) {
+            return GAME_STATE_LEAVE_GAME;
+        }
         if (play.exit.pending && !play_take_exit()) {
             return GAME_STATE_LEAVE_GAME;
         }
@@ -822,6 +826,13 @@ static enum game_state in_game_tick(void)
         textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
     piemenu_draw();
+    if (gameover_active()) {
+        u8 palette[768];
+
+        gameover_draw();
+        gameover_palette(play.background.palette, palette);
+        screen_set_palette(palette);
+    }
     screen_draw_bars();
     return GAME_STATE_IN_GAME;
 }
@@ -829,6 +840,10 @@ static enum game_state in_game_tick(void)
 /* silver.exe 0x00445F68: leaves the game for the main menu. */
 static enum game_state game_leave(void)
 {
+    if (gameover_active()) {
+        gameover_reset();
+        screen_set_palette(play.background.palette);
+    }
     play_close();
     return GAME_STATE_MAIN_MENU;
 }

@@ -28,6 +28,7 @@
 #define OBJECT_FLAGS_18 0x18
 #define OBJECT_FLAGS_1C 0x1C
 #define OBJECT_FLAGS 0x20
+#define OBJECT_STATE_DOWN 6     /* a hero fallen (0x004DAC14); not sensed, not fought */
 #define OBJECT_NAME 0x24        /* the name as given, its kind letter first */
 #define OBJECT_NAME_SIZE 40     /* with its NUL: "Object Name '%s' Too Long" */
 #define OBJECT_START_WORD 0x60  /* the place word it was made with (0x004C4C98) */
@@ -97,6 +98,10 @@ void object_stand(int index);
 /* The character leaves the game as engine function 178 takes it: the
  * heroes aiming at it stop, and it is freed. */
 void object_remove(int index);
+
+/* The character leaves the party's selection (the hero the player has
+ * and the ones that follow). */
+void object_unselect(int index);
 
 /* The script address of the object at a pool index, or 0. */
 u32 object_address(int index);

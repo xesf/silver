@@ -781,6 +781,21 @@ s32 sfx_play(int number)
     return native_play(number, 0, 0, 0);
 }
 
+s32 sfx_play_race(int number, s32 object, int race)
+{
+    return native_play(number, object, race, 0);
+}
+
+void sfx_race(int race, int load)
+{
+    race_samples(race, load);
+}
+
+void sfx_set_volume(s32 handle, int volume)
+{
+    set_volume(handle, volume);
+}
+
 /* silver.exe 0x00410DD4 sfx_play_following: the same, the sound following `place`. */
 static s32 native_play_following(s32 number, s32 object, s32 race, s32 place)
 {

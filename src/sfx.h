@@ -32,6 +32,17 @@ int sfx_load_defs(void);
  * engine's own list, not placed. */
 s32 sfx_play(int number);
 
+/* silver.exe 0x00410E74 sfx_play(number, object, race, 0): an event of
+ * a list (race), `object` -1 for ever. The handle, 0 for none. */
+s32 sfx_play_race(int number, s32 object, int race);
+
+/* silver.exe 0x00413044 sfx_load_race, 0x004130B0 sfx_free_race: a
+ * list's samples loaded or freed. */
+void sfx_race(int race, int load);
+
+/* silver.exe 0x0041188C sfx_set_volume (SetSfxVolume), 0 .. 127. */
+void sfx_set_volume(s32 handle, int volume);
+
 /* One logic tick of the waiting sound events (0x00411E9C). */
 void sfx_events_tick(void);
 
