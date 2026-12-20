@@ -389,6 +389,7 @@ static int play_enter_scene(void)
     }
     snprintf(name, sizeof(name), "levels/%s/%s/%s.SCT", level, scene, scene);
     play.script_loaded = script_load(&play.script, name);
+    control_set(CONTROL_USER);          /* 0x004BC120 (0x0044DF18), before the script's start */
     if (play.script_loaded) {
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_START);
     } else {
