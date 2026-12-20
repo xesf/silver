@@ -148,6 +148,10 @@ int object_new_at_door(int template, int letter);
 /* A template's kind letter (its name's first, upper case), or 0. */
 int object_template_kind(int template);
 
+/* silver.exe 0x00511950: a template with a sleeping or waking
+ * animation. */
+int object_template_sleeps(int template);
+
 /* How many enemies are in the scene (ENEMY_L, 0x005D3C74). */
 int object_enemy_count(void);
 

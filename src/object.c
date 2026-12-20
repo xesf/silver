@@ -1037,6 +1037,13 @@ static s32 native_new_at_door(s32 index, s32 instance, s32 letter, s32 angle)
     return from_template(index, instance, at, angle);
 }
 
+int object_template_sleeps(int template)
+{
+    u32 t = template_address(template);
+
+    return t != 0 && ((s32)word_at(t + TEMPLATE_SLEEP) != -1 || (s32)word_at(t + TEMPLATE_WAKE) != -1);
+}
+
 int object_new_from_template(int template, const s32 at[3])
 {
     return object_index((u32)from_template(template, 0, at, 0));

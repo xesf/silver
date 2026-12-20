@@ -1278,3 +1278,48 @@ particles are not done.
 - Engine function 250 (`charfx_effect` `0x004E74F0`): the effect named
   by `0x00592AD8`'s +0x20 on the character (`fxscript_new`, kept at part
   +0x80's +0x134) and sound 0xE9 at its model's position.
+
+## Wandering generators
+
+Engine function 165 (`wander_new` `0x005103D4`): f165(&table, delay)
+makes a wandering generator (`wander_object` `0x005100C0`: an object of
+flags `0x10000000`, its block of 0x604 bytes at +0x64, +0x4E0 = -1,
++0x00 its id from `0x005687E0`) ticked by `wander_tick` (`0x005109D4`)
+from `delay` on, every tick. Its table is tokens of a word each to -1:
+
+| token | fields | meaning |
+|---|---|---|
+| 0 | +0x08 | place: 0 doors (letters inline to -1 at +0x18, count +0x10; one door sets +0x0C to 0), 1 points (count +0x28, then their address; read by `0x0050F088` to +0x2C, at most 32), 2 two words (+0x1C, +0x20, not used by the tick) |
+| 5 | +0x4CC | wait: 0 one (+0x4D0), 1 the least and most (+0x4D4, +0x4D8); `0x0050FFC0` sets +0x4DC |
+| 6 | +0x4E0 | behaviour 1's value for each one (as the generator's) |
+| 8 | +0x0C | pick of a door or point: 0 the current, 1 the next, 2 random |
+| 11 | +0x5EC | their AI held until woken |
+| 12 | +0x1EC | templates to -1, at most 8 (count +0x1C0) |
+| 13 | +0x1F4 | read, not used |
+| 14 | +0x1C4, +0x1C8 | how many: 0 the least and most, 1 one number |
+| 15 | +0x220 | AI lists to -1 (count +0x1F8) |
+| 16 | +0x240 | list order: 0 in turn, 1 random (`0x00511798`) |
+| 17 | +0x244, +0x248 | wake conditions to -1, 0x1C each: 0 a hero within +0x04 of one of them (`generate_hero_near_them`), 1 a hero within +0x10 of the point +0x04 (`0x00435724`), 2 a hero past the line +0x04 (`0x004301A4`), 3 one of them hit (part +0x70's +0x130) or dying (state 0x1B) |
+| 18 | +0x328 | the chance, out of 100, that they come at all |
+| 19 | +0x1AC | a point, read, not used |
+
+Its states (+0x04): 0 start: when `random(0, 100) <= +0x328`, the count
++0x1BC (from +0x1C4..+0x1C8, else 1..templates) and that many templates
+chosen once each (`0x00511898`, flags at +0x1CC), then 6; else 4.
+6 put: while fewer than 8 enemies, after each wait, the next chosen
+template without a sleeping or waking animation (`0x00511950`) is put
+at a clear point (100 around, `generate_put_at`) or at a door other
+than the one the party came by (`generate_put_at_door`); with AI lists
+it starts behaviour 13 on the next list; tagged as the generator's
+(`generate_tag`) and held (`0xFFFFDFFD`, all but behaviours 1 and 13)
+with token 11 or lists. With doors and wake conditions none is put and
+it stays. When every template was looked at: 5 watch: the first
+condition met gives the hero (+0x338) every one of them targets
+(`0x00511F1C`) and wakes them (`generate_wake_all`), then 1; with no
+condition a random hero at once (`0x00511F70`). With none there and
+none to come: 4. 1 more: one more (template at the count's slot), at a
+point toward the hero +0x338 or at a door toward the hero nearest it
+(`0x0050FA34`), then 2; with none to come, 7. 2 wait, then 1. 7: when
+none is left there, 4. 4: the generator removes itself. After each
+tick, its characters are found again (`generate_find_members`) and one
+that walked its AI list to the end goes on (`0x00511710`).

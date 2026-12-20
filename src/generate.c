@@ -34,6 +34,10 @@
 #define NATIVE_ALL_GONE 9               /* 0x00511AE4 */
 #define NATIVE_HERO_PAST_LINE 138       /* 0x004301A4 */
 #define NATIVE_HERO_NEAR 171            /* 0x00435724 */
+#define NATIVE_WANDER 165               /* 0x005103D4 */
+#define NATIVE_START_BEHAVIOUR 79       /* 0x0048CF24 */
+#define NATIVE_SET_LIST 263             /* 0x004A8BE0 */
+#define NATIVE_LIST_ENDED 166           /* 0x004A984C */
 
 #define GENERATORS_MAX 32               /* ours: at once in a scene */
 #define HANDLE_BASE 0x47450000          /* ours: a handle is this + the generator's id */
@@ -113,6 +117,8 @@ enum { GEN_START, GEN_PUT, GEN_WAIT, GEN_NEXT_WAVE, GEN_ALL_OUT, GEN_GONE };
 #define STATE_FLYING 16                 /* 0x0050F273: it flies to its target */
 #define FLAGS_1C_HIT 0x4u               /* 0x0050ECEB: cleared when it wakes them */
 #define PART_70_HIT_BY 0x140            /* 0x0050ECF7: who hit it */
+#define PART_70_130 0x130               /* 0x00511266: set when it is hit, not named yet */
+#define STATE_DYING 0x1B                /* 0x00511272 */
 
 struct drop {
     s32 item, value;
@@ -631,7 +637,7 @@ static int can_come(int type)
  * character made, its item given, behaviour 1 set, and sent toward the
  * target. Not done: 0x0047B768's turn, 0x004307B0. Its pool index, or
  * -1. */
-static int put_there(const struct generator *g, int type, const float at[3], int letter,
+static int put_there(s32 behaviour, int type, const float at[3], int letter,
                      const float target[3], const struct drop *drop)
 {
     s32 whole[3];
@@ -650,11 +656,11 @@ static int put_there(const struct generator *g, int type, const float at[3], int
         return -1;
     }
     object = object_address(index);
-    if (drop->item != DROP_NONE && drop->item != DROP_ITEM_85) {
+    if (drop != NULL && drop->item != DROP_NONE && drop->item != DROP_ITEM_85) {
         pie_add(object, (int)drop->item, 1, 0);
     }
-    if (g->behaviour != -1) {
-        ai_generated(object, g->behaviour);
+    if (behaviour != -1) {
+        ai_generated(object, behaviour);
     }
     if (target != NULL) {
         u32 state = get(object + OBJECT_STATE);
@@ -753,7 +759,7 @@ static void put_one(struct generator *g)
             memcpy(center, target, sizeof(center));
             came = point_around(center, radius, at);
             if (came) {
-                index = put_there(g, type, at, 0, center, drop);
+                index = put_there(g->behaviour, type, at, 0, center, drop);
             }
         }
         break;
@@ -770,7 +776,7 @@ static void put_one(struct generator *g)
         }
         came = point_clear(g->points[i], CLEAR_REACH);
         if (came && pick_target(g, g->points[i], target)) {
-            index = put_there(g, type, g->points[i], 0, target, drop);
+            index = put_there(g->behaviour, type, g->points[i], 0, target, drop);
         }
         break;
     }
@@ -796,7 +802,7 @@ static void put_one(struct generator *g)
         at[2] = door->z;
         came = 1;
         if (pick_target(g, at, target)) {
-            index = put_there(g, type, NULL, letter, target, drop);
+            index = put_there(g->behaviour, type, NULL, letter, target, drop);
         }
         break;
     }
@@ -1006,6 +1012,600 @@ static void tick(struct generator *g)
     }
 }
 
+
+/* ---- the wandering generators ------------------------------------- */
+
+/* Engine function 165 (silver.exe 0x005103D4) makes a wandering
+ * generator (0x005100C0: an object with a 0x604 byte block at +0x64,
+ * ticked by 0x005109D4 every tick from `delay` on). Its table, tokens
+ * of a word each, to -1: */
+enum {
+    WTOKEN_PLACE = 0,           /* kind, then by kind (WPLACE_) */
+    WTOKEN_DELAY = 5,           /* kind: 0 one wait, 1 the least and most */
+    WTOKEN_BEHAVIOUR = 6,       /* +0x4E0: behaviour 1's value for ai_generated */
+    WTOKEN_PICK = 8,            /* +0x0C: PICK_ */
+    WTOKEN_HOLD = 11,           /* +0x5EC: their AI held until woken */
+    WTOKEN_TYPES = 12,          /* templates to -1, at most 8 */
+    WTOKEN_UNUSED_13 = 13,      /* +0x1F4: read, not used */
+    WTOKEN_COUNT = 14,          /* kind: 0 the least and most, 1 one number */
+    WTOKEN_LISTS = 15,          /* AI lists (engine function 263) to -1 */
+    WTOKEN_LIST_ORDER = 16,     /* +0x240: 0 in turn, 1 at random */
+    WTOKEN_WAKES = 17,          /* conditions to -1 (WWAKE_) */
+    WTOKEN_CHANCE = 18,         /* +0x328: out of 100, that they come at all */
+    WTOKEN_POINT = 19           /* +0x1AC: a point, read, not used */
+};
+enum { WPLACE_DOORS, WPLACE_POINTS, WPLACE_NONE };
+enum { WWAKE_HERO_NEAR_THEM, WWAKE_HERO_NEAR_POINT, WWAKE_HERO_PAST_LINE, WWAKE_ONE_HIT };
+/* Its states (+0x04). */
+enum { W_START, W_MORE, W_WAIT, W_IDLE, W_GONE, W_WATCH, W_PUT, W_LAST_OUT };
+
+#define WANDERERS_MAX 16                /* ours */
+#define WANDER_HANDLE_BASE 0x57410000   /* ours */
+#define WTYPES_MAX 8                    /* 0x0051061C: "Too many ..." */
+#define WLISTS_MAX 8                    /* +0x220 to +0x240 */
+#define WWAKES_MAX 8                    /* +0x248, 0x1C each, to +0x328 */
+#define CHANCE_OUT_OF 100               /* 0x00510B6E */
+#define ENEMIES_AT_MOST 8               /* 0x00510C15: no more while 8 are there */
+#define HOLD_MASK 0xFFFFDFFDu           /* 0x00510FAB: all but behaviours 1 and 13 */
+#define BEHAVIOUR_LIST 13               /* 0x00510DF5: walks its AI list */
+
+struct wwake {
+    s32 kind;
+    u32 words;                          /* the entry's words in the script */
+};
+
+struct wanderer {
+    int used, id, wait_first, state;
+    int place, pick;                    /* +0x08, +0x0C */
+    int door_count, door_next;          /* +0x10, +0x14 */
+    u32 doors;                          /* +0x18: letters to -1 */
+    int point_next, point_count;        /* +0x24, +0x28 */
+    float points[POINTS_MAX][3];        /* +0x2C */
+    int slot, left, type_count;         /* +0x1B8, +0x1BC, +0x1C0 */
+    int count_min, count_max;           /* +0x1C4, +0x1C8 */
+    int chosen[WTYPES_MAX];             /* +0x1CC */
+    u8 types[WTYPES_MAX];               /* +0x1EC */
+    int list_count, list_next;          /* +0x1F8, +0x1FC */
+    u32 lists[WLISTS_MAX];              /* +0x220 */
+    int list_order;                     /* +0x240 */
+    int wake_count;                     /* +0x244 */
+    struct wwake wakes[WWAKES_MAX];     /* +0x248 */
+    int chance;                         /* +0x328 */
+    u32 hero;                           /* +0x338 */
+    int delay_kind, delay;              /* +0x4CC, +0x4D0 */
+    int delay_min, delay_max, wait;     /* +0x4D4, +0x4D8, +0x4DC */
+    s32 behaviour;                      /* +0x4E0 */
+    int hold;                           /* +0x5EC */
+    int members[OBJECT_VIEW_MAX];       /* +0x5F0: its list */
+    int member_count;
+    u32 on_list[OBJECT_VIEW_MAX];       /* the AI's +0x938: given a list, by pool index */
+};
+
+static struct wanderer s_wander[WANDERERS_MAX];
+
+/* silver.exe 0x005103D4's reading of the table. 0 on an error. */
+static int read_wander_table(struct wanderer *w, u32 at)
+{
+    s32 token, kind, word;
+
+    for (;; at += 4) {
+        token = (s32)(s8)(u8)word_at(at);
+        if (token == TABLE_END) {
+            break;
+        }
+        switch (token) {
+        case WTOKEN_PLACE:
+            w->place = word_at(at += 4);
+            if (w->place == WPLACE_POINTS) {
+                u32 points;
+
+                w->point_count = word_at(at += 4);
+                w->point_next = 0;
+                points = (u32)word_at(at += 4);
+                if (w->point_count > POINTS_MAX) {
+                    slv_log("Too many generate waypoints, max = 32\n");
+                    w->point_count = POINTS_MAX;
+                }
+                read_points(points, w->points, w->point_count);
+            } else if (w->place == WPLACE_DOORS) {
+                w->door_count = 0;
+                w->door_next = 0;
+                w->doors = at + 4;
+                while (word_at(at += 4) != TABLE_END) {
+                    w->door_count++;
+                }
+                if (w->door_count == 1) {
+                    w->pick = PICK_FIRST;
+                }
+            } else if (w->place == WPLACE_NONE) {
+                at += 8;                /* +0x1C, +0x20: read, not used */
+            }
+            break;
+        case WTOKEN_PICK:
+            w->pick = word_at(at += 4);
+            break;
+        case WTOKEN_POINT:
+            at += 12;
+            break;
+        case WTOKEN_TYPES:
+            w->type_count = 0;
+            while ((word = word_at(at += 4)) != TABLE_END) {
+                if (w->type_count == WTYPES_MAX) {
+                    slv_log("wandering generator %d: too many characters\n", w->id);
+                    continue;
+                }
+                w->types[w->type_count++] = (u8)word;
+            }
+            break;
+        case WTOKEN_UNUSED_13:
+        case WTOKEN_BEHAVIOUR:
+        case WTOKEN_LIST_ORDER:
+        case WTOKEN_CHANCE:
+            word = word_at(at += 4);
+            if (token == WTOKEN_BEHAVIOUR) {
+                w->behaviour = word;
+            } else if (token == WTOKEN_LIST_ORDER) {
+                w->list_order = word;
+            } else if (token == WTOKEN_CHANCE) {
+                w->chance = word;
+            }
+            break;
+        case WTOKEN_COUNT:
+            kind = word_at(at += 4);
+            if (kind == 0) {
+                w->count_min = word_at(at += 4);
+                w->count_max = word_at(at += 4);
+            } else if (kind == 1) {
+                w->count_min = w->count_max = word_at(at += 4);
+            }
+            break;
+        case WTOKEN_LISTS:
+            w->list_count = 0;
+            while ((word = word_at(at += 4)) != TABLE_END) {
+                if (w->list_count < WLISTS_MAX) {
+                    w->lists[w->list_count++] = (u32)word;
+                }
+            }
+            break;
+        case WTOKEN_WAKES:
+            w->wake_count = 0;
+            while ((kind = word_at(at += 4)) != TABLE_END) {
+                static const int WORDS[] = { 1, 4, 6, 0 };
+                struct wwake k;
+
+                k.kind = kind;
+                k.words = at + 4;
+                at += 4 * (u32)(kind >= 0 && kind < 4 ? WORDS[kind] : 0);
+                if (w->wake_count < WWAKES_MAX) {
+                    w->wakes[w->wake_count++] = k;
+                }
+            }
+            break;
+        case WTOKEN_DELAY:
+            w->delay_kind = word_at(at += 4);
+            if (w->delay_kind == DELAY_FIXED) {
+                w->delay = word_at(at += 4);
+            } else if (w->delay_kind == DELAY_RANDOM) {
+                w->delay_min = word_at(at += 4);
+                w->delay_max = word_at(at += 4);
+            }
+            break;
+        case WTOKEN_HOLD:
+            w->hold = 1;
+            break;
+        default:
+            slv_log("Unknown token %d in wandering generator.\n", (int)token);
+            return 0;
+        }
+    }
+    if (w->place == WPLACE_POINTS && w->list_count > 0 && w->list_count < w->type_count) {
+        slv_log("wandering generator %d: fewer AI lists than characters\n", w->id);
+    }
+    return 1;
+}
+
+/* silver.exe 0x0050FFC0: the wait before the next one. */
+static void wander_reset_wait(struct wanderer *w)
+{
+    if (w->delay_kind == DELAY_FIXED) {
+        w->wait = w->delay;
+    } else if (w->delay_kind == DELAY_RANDOM) {
+        w->wait = (int)clock_random_range(w->delay_min, w->delay_max);
+    } else {
+        w->wait = 0;
+    }
+}
+
+/* silver.exe 0x00511898: `left` templates chosen, each once. */
+static void choose_types(struct wanderer *w)
+{
+    int i, r;
+
+    for (i = 0; i < w->left && i < w->type_count; i++) {
+        r = (int)clock_random_range(0, w->type_count);
+        while (w->chosen[r]) {
+            r = (r + 1) % w->type_count;
+        }
+        w->chosen[r] = 1;
+    }
+}
+
+/* silver.exe 0x00511798: the AI list the next one walks. The original's
+ * random pick waits for a list already given (+0x200 set); ours takes
+ * any. */
+static u32 next_list(struct wanderer *w)
+{
+    int i = w->list_next;
+
+    if (w->list_count <= 0) {
+        return 0;
+    }
+    if (w->list_order == 0) {
+        w->list_next = (w->list_next + 1) % w->list_count;
+    } else {
+        i = w->list_next = (int)clock_random_range(0, w->list_count);
+    }
+    return w->lists[i];
+}
+
+
+/* A point of the wanderer's by its pick; NULL when it has none. */
+static const float *wander_point(struct wanderer *w)
+{
+    int i = w->point_next;
+
+    if (w->point_count <= 0) {
+        return NULL;
+    }
+    if (w->pick == PICK_NEXT) {
+        w->point_next = (w->point_next + 1) % w->point_count;
+    } else if (w->pick == PICK_RANDOM) {
+        i = w->point_next = (int)clock_random_range(0, w->point_count);
+    }
+    return w->points[i];
+}
+
+/* A door's letter by its pick; -1 for the door the party came in by
+ * (0x0056B7C4) or none. */
+static int wander_door(struct wanderer *w)
+{
+    int i = w->door_next, letter;
+
+    if (w->door_count <= 0) {
+        return -1;
+    }
+    if (w->pick == PICK_NEXT) {
+        w->door_next = (w->door_next + 1) % w->door_count;
+    } else if (w->pick == PICK_RANDOM) {
+        i = (int)clock_random_range(0, w->door_count);
+    }
+    letter = (int)word_at(w->doors + 4 * (u32)i);
+    if (letter == s_arrival_door || door_of(w->doors, i) == NULL) {
+        return -1;
+    }
+    return letter;
+}
+
+/* After one came: its tag (0x005119A8), and its AI held when asked. */
+static void wander_came(struct wanderer *w, int index, int slot)
+{
+    u32 object = object_address(index);
+
+    put(object + OBJECT_ID, get(object + OBJECT_ID) | TAG_FLAG | (u32)w->id << TAG_ID_SHIFT | (u32)slot);
+    if (w->member_count < OBJECT_VIEW_MAX) {
+        w->members[w->member_count++] = index;
+    }
+    w->chosen[slot] = 0;
+    w->left--;
+    slv_log("wandering generator %d: template %d came, %d left\n", w->id, w->types[slot], w->left);
+}
+
+/* silver.exe 0x00510C44: one chosen template put before they are woken. */
+static void wander_put(struct wanderer *w)
+{
+    int slot, type, index = -1, letter;
+    const float *at;
+    u32 object;
+
+    if (w->wait-- >= 0 || w->slot >= w->type_count) {
+        return;
+    }
+    slot = w->slot++;
+    type = w->types[slot];
+    if (!w->chosen[slot] || object_template_sleeps(type)) {
+        return;
+    }
+    switch (w->place) {
+    case WPLACE_POINTS:
+        if ((at = wander_point(w)) != NULL && point_clear(at, CLEAR_REACH)) {
+            index = put_there(w->behaviour, type, at, 0, NULL, NULL);
+            if (index >= 0 && w->list_count > 0) {
+                object = object_address(index);
+                script_call(NATIVE_START_BEHAVIOUR, (s32)object, BEHAVIOUR_LIST, 0, 0);
+                script_call(NATIVE_SET_LIST, (s32)object, (s32)next_list(w), 0, 0);
+                w->on_list[index] = object;
+            }
+        }
+        break;
+    case WPLACE_DOORS:
+        /* The original sends it toward the door slot's +0x28 point; ours
+         * leaves it at the door. */
+        if ((letter = wander_door(w)) >= 0) {
+            index = put_there(w->behaviour, type, NULL, letter, NULL, NULL);
+        }
+        break;
+    default:
+        break;
+    }
+    if (index < 0) {
+        return;
+    }
+    if (w->left - 1 != 0) {
+        wander_reset_wait(w);
+    }
+    wander_came(w, index, slot);
+    if (w->hold || w->list_count > 0) {
+        ai_pause(object_address(index), HOLD_MASK);
+    }
+}
+
+/* silver.exe 0x00511322: one more, once woken, toward the hero. */
+static void wander_more(struct wanderer *w)
+{
+    int slot, type, index = -1, letter, hero;
+    const float *at;
+    float target[3], from[3];
+    int have_target;
+
+    if (object_enemy_count() >= ENEMIES_AT_MOST) {
+        return;
+    }
+    if (w->left == 0) {
+        w->state = W_LAST_OUT;
+        return;
+    }
+    slot = w->left - 1;
+    type = w->types[slot];
+    if (!w->chosen[slot] || !can_come(type)) {
+        return;
+    }
+    switch (w->place) {
+    case WPLACE_POINTS:
+        if ((at = wander_point(w)) != NULL && point_clear(at, CLEAR_REACH)) {
+            hero = w->hero != 0 ? object_index(w->hero) : -1;
+            have_target = hero >= 0 && position_of(hero, target);
+            index = put_there(w->behaviour, type, at, 0, have_target ? target : NULL, NULL);
+        }
+        break;
+    case WPLACE_DOORS:
+        if ((letter = wander_door(w)) >= 0) {
+            const struct scenemap_door *door = scenemap_door(s_map, letter);
+
+            from[0] = door->x;
+            from[1] = door->y;
+            from[2] = door->z;
+            hero = nearest_hero(from);  /* 0x0050FA34 with its target fields 0 */
+            have_target = hero >= 0 && position_of(hero, target);
+            index = put_there(w->behaviour, type, NULL, letter, have_target ? target : NULL, NULL);
+        }
+        break;
+    default:
+        break;
+    }
+    if (index < 0) {
+        return;
+    }
+    wander_came(w, index, slot);
+    w->state = W_WAIT;
+}
+
+/* silver.exe 0x00511F1C, 0x00511E78 / 0x00511F70: they all go for the
+ * hero, and on. */
+static void wander_wake(struct wanderer *w, u32 hero)
+{
+    int i;
+
+    slv_log("wandering generator %d: woken, %d there\n", w->id, w->member_count);
+    for (i = 0; i < w->member_count; i++) {
+        u32 object = object_address(w->members[i]);
+
+        if (hero != 0) {
+            ai_set_target(object, hero);
+        }
+        if (ai_paused(object) != 0) {
+            ai_resume(object);
+        }
+    }
+    w->state = W_MORE;
+}
+
+/* silver.exe 0x00510FD8: the wake conditions; with none, they go for a
+ * hero at once. */
+static void wander_watch(struct wanderer *w)
+{
+    int i, k;
+    float at[3], their[3];
+
+    for (i = 0; i < w->wake_count; i++) {
+        const struct wwake *c = &w->wakes[i];
+        s32 hero = 0;
+
+        switch (c->kind) {
+        case WWAKE_HERO_NEAR_THEM:
+            for (k = 0; k < OBJECT_VIEW_MAX && hero == 0; k++) {
+                int m;
+
+                if (object_kind(k) != 'H' || !position_of(k, at)) {
+                    continue;
+                }
+                for (m = 0; m < w->member_count; m++) {
+                    if (position_of(w->members[m], their) && distance(at, their) < (float)word_at(c->words)) {
+                        hero = (s32)object_address(k);
+                        break;
+                    }
+                }
+            }
+            break;
+        case WWAKE_HERO_NEAR_POINT:
+            hero = script_call(NATIVE_HERO_NEAR, word_at(c->words + 12), (s32)c->words, 0, 0);
+            break;
+        case WWAKE_HERO_PAST_LINE:
+            hero = script_call(NATIVE_HERO_PAST_LINE, (s32)c->words, 0, 0, 0);
+            break;
+        case WWAKE_ONE_HIT:
+            for (k = 0; k < w->member_count; k++) {
+                u32 object = object_address(w->members[k]);
+                u32 part = get(object + OBJECT_PART_70);
+
+                if ((part != 0 && get(part + PART_70_130) != 0) || get(object + OBJECT_STATE) == STATE_DYING) {
+                    wander_wake(w, 0);
+                    return;
+                }
+            }
+            break;
+        default:
+            break;
+        }
+        if (hero != 0) {
+            w->hero = (u32)hero;
+            wander_wake(w, w->hero);
+            return;
+        }
+    }
+    if (w->wake_count == 0) {
+        int hero = random_hero();
+
+        w->hero = hero >= 0 ? object_address(hero) : 0;
+        wander_wake(w, w->hero);
+    }
+    if (w->state == W_WATCH && w->member_count == 0 && w->left == 0) {
+        w->state = W_GONE;
+    }
+}
+
+/* silver.exe 0x005119E4: its characters there. */
+static void wander_find_members(struct wanderer *w)
+{
+    int i;
+
+    w->member_count = 0;
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 object = object_kind(i) != 0 ? object_address(i) : 0;
+
+        if (object != 0 && (get(object + OBJECT_ID) & TAG_FLAG)
+            && (int)((get(object + OBJECT_ID) & TAG_ID_MASK) >> TAG_ID_SHIFT) == w->id) {
+            w->members[w->member_count++] = i;
+        } else if (w->on_list[i] != 0 && w->on_list[i] != object) {
+            w->on_list[i] = 0;
+        }
+    }
+}
+
+/* silver.exe 0x005109D4 */
+static void wander_tick(struct wanderer *w)
+{
+    int i;
+
+    switch (w->state) {
+    case W_START:
+        if ((int)clock_random_range(0, CHANCE_OUT_OF) <= w->chance) {
+            if (w->count_max != 0) {
+                w->left = (int)clock_random_range(w->count_min, w->count_max + 1);
+            } else {
+                w->left = (int)clock_random_range(1, w->type_count + 1);
+            }
+            if (w->left > w->type_count) {
+                w->left = w->type_count;    /* ours: each template comes once */
+            }
+            choose_types(w);
+            w->slot = 0;
+            w->state = W_PUT;
+        } else {
+            w->state = W_GONE;
+        }
+        break;
+    case W_PUT:
+        /* With doors and wake conditions the original puts none here and
+         * stays: so does ours. */
+        if ((w->place == WPLACE_POINTS || w->wake_count == 0) && object_enemy_count() < ENEMIES_AT_MOST
+            && w->slot < w->type_count && can_come(w->types[w->slot])) {
+            wander_put(w);
+        }
+        if (w->slot == w->type_count) {
+            w->state = W_WATCH;
+        }
+        break;
+    case W_WATCH:
+        wander_watch(w);
+        break;
+    case W_MORE:
+        wander_more(w);
+        break;
+    case W_WAIT:
+        if (w->wait-- <= 0) {
+            wander_reset_wait(w);
+            w->state = W_MORE;
+        }
+        break;
+    case W_LAST_OUT:
+        if (w->member_count == 0) {
+            w->state = W_GONE;
+        }
+        break;
+    case W_GONE:
+        w->used = 0;
+        return;
+    default:
+        break;
+    }
+    wander_find_members(w);
+    /* silver.exe 0x00511710: one that walked its list to the end goes on. */
+    for (i = 0; i < w->member_count; i++) {
+        int m = w->members[i];
+        u32 object = object_address(m);
+
+        if (w->on_list[m] == object && script_call(NATIVE_LIST_ENDED, (s32)object, 0, 0, 0) != 0
+            && ai_paused(object) != 0) {
+            ai_resume(object);
+            w->on_list[m] = 0;
+        }
+    }
+}
+
+/* Engine function 165 (silver.exe 0x005103D4): f165(&table, delay), a
+ * wandering generator that starts `delay` ticks later; its handle. */
+static s32 native_wander(s32 table, s32 delay, s32 c, s32 d)
+{
+    struct wanderer *w = NULL;
+    int i;
+
+    (void)c;
+    (void)d;
+    for (i = 0; i < WANDERERS_MAX && w == NULL; i++) {
+        if (!s_wander[i].used) {
+            w = &s_wander[i];
+        }
+    }
+    if (w == NULL) {
+        slv_log("Wandering Generator Error: Too many baddies.\n");
+        return 0;
+    }
+    memset(w, 0, sizeof(*w));
+    w->used = 1;
+    w->id = s_next_id++;
+    w->behaviour = -1;
+    w->wait_first = (int)delay;
+    w->state = W_START;
+    if (!read_wander_table(w, (u32)table)) {
+        w->used = 0;
+        return 0;
+    }
+    slv_log("wandering generator %d: place %d, %d templates, %d-%d of them, chance %d, %d wake conditions (first %d)\n",
+            w->id, w->place, w->type_count, w->count_min, w->count_max, w->chance, w->wake_count,
+            w->wake_count > 0 ? (int)w->wakes[0].kind : -1);
+    return WANDER_HANDLE_BASE + w->id;
+}
+
 void generate_tick(void)
 {
     int i;
@@ -1027,6 +1627,14 @@ void generate_tick(void)
             continue;
         }
         tick(g);
+    }
+    for (i = 0; i < WANDERERS_MAX; i++) {
+        struct wanderer *w = &s_wander[i];
+
+        if (!w->used || (w->wait_first > 0 && --w->wait_first > 0)) {
+            continue;
+        }
+        wander_tick(w);
     }
 }
 
@@ -1109,6 +1717,7 @@ void generate_set_scene(const struct scenemap *map, int arrival_door)
 void generate_leave_scene(void)
 {
     memset(s_gen, 0, sizeof(s_gen));
+    memset(s_wander, 0, sizeof(s_wander));
     memset(s_resumes, 0, sizeof(s_resumes));
 }
 
@@ -1118,6 +1727,7 @@ void generate_init_natives(void)
     script_set_native(NATIVE_WAVES_TO_COME, native_waves_to_come);
     script_set_native(NATIVE_ALL_OUT, native_all_out);
     script_set_native(NATIVE_ALL_GONE, native_all_gone);
+    script_set_native(NATIVE_WANDER, native_wander);
 }
 
 void generate_free_natives(void)
@@ -1126,5 +1736,6 @@ void generate_free_natives(void)
     script_set_native(NATIVE_WAVES_TO_COME, NULL);
     script_set_native(NATIVE_ALL_OUT, NULL);
     script_set_native(NATIVE_ALL_GONE, NULL);
+    script_set_native(NATIVE_WANDER, NULL);
     generate_leave_scene();
 }
