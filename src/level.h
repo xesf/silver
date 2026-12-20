@@ -22,7 +22,7 @@
 
 #define LEVEL_ENTRY_SIZE 16
 #define SCENE_ENTRY_SIZE 64
-#define SCENE_ENTRY_VERSION 4
+#define SCENE_ENTRY_VERSION 4         /* the background, repX.PAK (set_scene_version) */
 #define SCENE_ENTRY_ACT 8
 #define SCENE_ENTRY_OVERRIDE_ACT 0x2C   /* set_scene_override_act */
 #define SCENE_ENTRY_DOORS 0x0C          /* a word of door flags a door (door.h) */

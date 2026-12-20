@@ -63,6 +63,10 @@ u32 ai_paused(u32 object);
 /* The behaviours running or paused, a bit each. */
 u32 ai_running_mask(u32 object);
 
+/* Whether a character's AI answers the hits it takes itself (the
+ * demon, behaviour 2's variant 2): it neither fights back nor reels. */
+int ai_fights_alone(u32 object);
+
 #define AI_BEHAVIOUR_MELEE 9        /* closes in and strikes (0x004AFD50) */
 
 /* A generator's character with a behaviour value (its token 6):

@@ -44,6 +44,7 @@
 #include "ground.h"
 #include "piemenu.h"
 #include "player.h"
+#include "projectile.h"
 #include "route.h"
 #include "treasure.h"
 #include "use.h"
@@ -296,10 +297,16 @@ static struct {
 
 static void play_leave_scene(void);
 static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state);
+static s32 native_set_home(s32 object, s32 level, s32 scene, s32 act);
 static s32 native_brightness(s32 value, s32 b, s32 c, s32 d);
 static void set_bright_palette(void);
 
 #define NATIVE_EXIT_SCENE 230   /* 0x004BAC00 */
+#define NATIVE_SET_HOME 193             /* 0x00433D8C */
+#define OBJECT_PART_98 0x98             /* field kind 7, 400 bytes */
+#define HOME_LEVEL 0x28                 /* part +0x98's: the level it lives in (a byte) */
+#define HOME_SCENE 0x29                 /* the scene (a byte) */
+#define HOME_HIGH 0x2A                  /* the high half of f193's fourth argument (a byte) */
 #define NATIVE_ARRIVAL_DOOR 111 /* 0x00434914 */
 #define NATIVE_USE_EXTRA_DEPTH 78 /* 0x00478080 */
 #define NATIVE_BRIGHTNESS 243   /* 0x0043A428 */
@@ -376,6 +383,7 @@ static enum game_state game_new(void)
         return GAME_STATE_MAIN_MENU;
     }
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
+    script_set_native(NATIVE_SET_HOME, native_set_home);
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
     script_set_native(NATIVE_BRIGHTNESS, native_brightness);
@@ -492,6 +500,30 @@ static int play_enter_scene(void)
     play.camera_y = SLV_CLAMP(play.camera_y, 0.0f, (float)max_y);
     play.scene_loaded = 1;
     return 1;
+}
+
+/* silver.exe 0x00433D8C (dialog.c): f193(character, level, scene,
+ * act), the scene a character lives in, by its names, kept in its part
+ * +0x98; the low half of the fourth argument is the act the next scene
+ * starts in (0x00565D0C, as engine function 230's). */
+static s32 native_set_home(s32 object, s32 level, s32 scene, s32 act)
+{
+    const char *l = script_string((u32)level), *s = script_string((u32)scene);
+    u32 part = object != 0 ? rd_u32(script_memory((u32)object + OBJECT_PART_98, 4)) : 0;
+    u8 *home = part != 0 ? script_memory(part, HOME_HIGH + 1) : NULL;
+    int li, si;
+
+    if (l == NULL || s == NULL || !level_find(l, s, &li, &si)) {
+        slv_log("f193: no scene %s %s\n", l != NULL ? l : "?", s != NULL ? s : "?");
+        return 0;
+    }
+    play.enter_act = (int)((u32)act & 0xFFFFu);
+    if (home != NULL) {
+        home[HOME_LEVEL] = (u8)li;
+        home[HOME_SCENE] = (u8)si;
+        home[HOME_HIGH] = (u8)((u32)act >> 16);
+    }
+    return 0;
 }
 
 /* Engine function 230 (silver.exe 0x004BAC00 script_exit_scene):
@@ -615,6 +647,7 @@ static void play_tick(void)
     lift_tick();
     use_tick();
     combat_tick();
+    projectile_tick();
     {
         int max_x, max_y;
 
@@ -647,6 +680,7 @@ static void play_leave_scene(void)
     lift_leave_scene();
     history_leave_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BB607 */
     combat_leave_scene();
+    projectile_leave_scene();
     generate_leave_scene();
     particle_leave_scene();
     treasure_leave_scene();
@@ -816,6 +850,7 @@ int game_check_scenes(void)
     fxscript_init_natives();
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
+    script_set_native(NATIVE_SET_HOME, native_set_home);
     script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
     for (level = 0; level < level_count(); level++) {
         for (scene = 0; scene < level_scene_count(level); scene++) {

@@ -14,6 +14,7 @@
 #include "generate.h"
 #include "movement.h"
 #include "object.h"
+#include "projectile.h"
 #include "script.h"
 
 /* The object (object.h). */
@@ -1389,6 +1390,381 @@ static void variant_companion(u32 object)
     }
 }
 
+/* ---- variant 2: the demon (ai_demb.c) ---- */
+
+#define VARIANT_DEMON 2
+#define NATIVE_DEMON_COMES 301          /* 0x004A15A8 */
+#define DEMON_WAIT_FIRST 10             /* 0x004A13D8: ticks before its first attack */
+#define DEMON_WAIT_MIN 10               /* 0x004A0C46: and between them, 10 .. 50 */
+#define DEMON_WAIT_END 0x33
+#define DEMON_STEP 6.0f                 /* 0x00580520: it moves this far a tick to its point */
+#define DEMON_THERE 8.0                 /* 0x00580518: and is there this near */
+#define DEMON_DODGE_REACH 600.0f        /* 0x005804CC: an ice shot this near is dodged */
+#define DEMON_FEW_ENEMIES 2             /* 0x004A0CC6: it strikes the ground with no more about */
+#define DEMON_STRIKE_REACH 500          /* 0x004A0FEB: that far about its target */
+#define DEMON_HAND 0.75f                /* ours: its shots leave there, as its hand bones
+                                         * (model +4's +0x4C and +0x5C) are not read */
+#define STATS_HEIGHT 0x30               /* the box's height (0x004EDA58) */
+#define PART_70_SHOT_KIND 0x134         /* the kind of the last projectile that hit it */
+#define PART_70_SHOT_BY 0x130
+#define SHOT_NONE ((u32)-1)
+#define OBJECT_STATE_DODGING 0x18       /* 0x004A0AD1 */
+
+/* Its sounds (engine function 149's numbers). */
+#define SOUND_DEMON_COMES 8             /* 0x004A16DE */
+#define SOUND_DEMON_HURT 1              /* 0x004A09C7 */
+#define SOUND_DEMON_DODGES 4            /* 0x004A0AEE */
+#define SOUND_DEMON_STRIKES 2           /* 0x004A0FBE */
+#define SOUND_DEMON_RISES 7             /* 0x004A0F1B */
+
+/* Its general animations (its own: chars/<it>/). */
+#define DEMON_ANIM_SHOOT 0x3A           /* "Stand" in gen_anim.sct */
+#define DEMON_ANIM_STRIKE 0x27          /* "REquip" */
+#define DEMON_ANIM_HANDS 0x3B           /* "Stand" */
+#define DEMON_ANIM_HURT 0x39            /* "Stand" */
+#define DEMON_ANIM_RISE 0x4A            /* "unc_up" */
+#define DEMON_ANIM_DODGE 0x6A           /* "shldup" */
+
+/* The frames things happen at (0x005804D0 ..). */
+#define DEMON_FIRE_FRAME 40.0f          /* 0x005804F0: state 4's shot */
+#define DEMON_HANDS_FIRST 18.0f         /* 0x005804E8 */
+#define DEMON_HANDS_SECOND 25.0f        /* 0x005804EC */
+#define DEMON_STRIKE_FRAME 29.0f        /* 0x005804E0, 0x005804E4 */
+static const float DEMON_RISE_SOUNDS[] = { 19.0f, 59.0f, 39.0f, 79.0f };  /* 0x005804D0 .. 0x005804DC */
+
+/* Record 2's params. */
+#define DEMON_PARAM_4 0x04              /* 0x5A as it has come (0x004A14E8), not read yet */
+#define DEMON_PARAM_4_CAME 0x5A
+#define DEMON_PARAM_OPEN 0x14           /* 1 while it strikes the ground: an ice shot gets through */
+#define OBJECT_STATE_HIT 5              /* 0x004A1712: a character reeling from a hit */
+
+/* 0x00565464: the point it hovers at in SCREEN6. */
+static const float DEMON_HOVER[3] = { 545.0f, 640.0f, 7725.0f };
+
+/* 0x00565474: its attacks in turn: 1 shoots, 2 and 3 strike the ground
+ * (as 1 with more than two enemies about), -1 starts again. */
+static const s32 DEMON_PATTERN[] = { 1, 2, 1, 2, 1, 2, 1, 1, 3, 1, 3, 1, 1, 2, 2, 3, -1 };
+
+/* Variant 2's states (record 2's +0x08, the jump table 0x004A0B2C). */
+enum {
+    DEMON_START, DEMON_WAIT, DEMON_APPEAR, DEMON_HOVER_STATE, DEMON_SHOOT, DEMON_HANDS_1, DEMON_HANDS_2,
+    DEMON_HANDS_END, DEMON_STRIKE_2, DEMON_STRIKE_0, DEMON_STRUCK, DEMON_HURT, DEMON_RISE, DEMON_DODGE
+};
+
+/* Its globals (one demon at a time). */
+static struct {
+    s32 wait;                           /* 0x00565470 */
+    s32 turn;                           /* 0x0068D3B4: the place in DEMON_PATTERN */
+    s32 volleys;                        /* 0x0068D3B0: the hand shots to go */
+    float frame_was;                    /* ours: the frame a tick before, to see one passed */
+} s_demon;
+
+/* silver.exe 0x004A1700: it moves on to its point, unless hit (state 5). */
+static void demon_hover(u32 object)
+{
+    struct object_view v;
+    float d[3], len;
+    int self = object_index(object), i;
+
+    if (rd(object + OBJECT_STATE) == OBJECT_STATE_HIT || !object_view(self, &v)) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        d[i] = DEMON_HOVER[i] - v.position[i];
+    }
+    len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (len <= DEMON_THERE) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        v.position[i] += d[i] / len * DEMON_STEP;
+    }
+    object_place(self, v.position, v.angle);
+}
+
+static void demon_play(u32 object, int slot)
+{
+    combat_play_general(object_index(object), slot, rd(object + OBJECT_STATE));
+}
+
+/* Whether its animation is done (0x004DCB70); ours: no move plays. */
+static int demon_done(u32 object)
+{
+    return !combat_busy(object_index(object));
+}
+
+/* Whether its animation passed `frame` this tick. */
+static int demon_passed(u32 object, float frame)
+{
+    const struct anim *a;
+    float now;
+
+    if (!charanim_playing(object_index(object), &a, &now)) {
+        return 0;
+    }
+    return now >= frame && s_demon.frame_was < frame;
+}
+
+static void demon_sound(u32 object, int number)
+{
+    script_call(NATIVE_SOUND, (s32)object, number, 0, 0);
+}
+
+static void demon_fire(u32 object, int kind, u32 target)
+{
+    struct object_view v;
+    u32 stats = rd(object + OBJECT_STATS);
+    float from[3];
+
+    if (target == 0 || object_index(target) < 0 || !object_view(object_index(object), &v)) {
+        return;
+    }
+    memcpy(from, v.position, sizeof(from));
+    from[1] += (float)(s32)rd(stats + STATS_HEIGHT) * DEMON_HAND;
+    projectile_fire(kind, object_index(object), from, object_index(target), NULL);
+}
+
+/* States 8 and 9 (0x004A0F97, 0x004A1025): it strikes the ground near
+ * its target. Not done: the point (0x004A1CA8, within 500 of it),
+ * 0x00487288, and the strike 0x0042380C (sound 0xF1 and the effects
+ * 0x004239BC, 0x0042390C and 0x00423964 there). */
+static void demon_strike(u32 object, u32 record, int how)
+{
+    static int s_told;
+
+    demon_sound(object, SOUND_DEMON_STRIKES);
+    wr(record + REC_PARAMS + DEMON_PARAM_OPEN, 1);
+    wr(record + REC_STATE, DEMON_STRUCK);
+    if (!s_told) {
+        s_told = 1;
+        slv_log("ai: %s: the strike on the ground (0x0042380C, %d) is not done\n", name_of(object), how);
+    }
+}
+
+/* silver.exe 0x004A0650 (before its states): the hits and the dodge. A
+ * projectile but an ice shot hurts it (state 11); it dodges an ice shot
+ * within 600 unless it strikes the ground or is hurt. Not done: its
+ * reeling from a hit (state 5, "HitFace", 0x005654B8 and 0x0068D3B8),
+ * as ours does not make it reel (ai_fights_alone). */
+static void demon_hits(u32 object, u32 record, u32 part)
+{
+    struct object_view v;
+    u32 state = rd(record + REC_STATE), shot = rd(part + PART_70_SHOT_KIND);
+
+    if (state != DEMON_START && shot != SHOT_NONE && shot != PROJECTILE_ICE && state != DEMON_HURT) {
+        wr(record + REC_PARAMS + DEMON_PARAM_OPEN, 0);
+        wr(part + PART_70_SHOT_BY, 0);
+        wr(part + PART_70_SHOT_KIND, SHOT_NONE);
+        demon_play(object, DEMON_ANIM_HURT);
+        demon_sound(object, SOUND_DEMON_HURT);
+        wr(record + REC_STATE, DEMON_HURT);
+        return;
+    }
+    if (projectile_count() == 0 || rd(object + OBJECT_STATE) == OBJECT_STATE_DODGING || !object_view(object_index(object), &v)) {
+        return;
+    }
+    if (projectile_near(PROJECTILE_ICE, v.position, DEMON_DODGE_REACH) && state != DEMON_HURT
+        && rd(record + REC_PARAMS + DEMON_PARAM_OPEN) == 0) {
+        demon_play(object, DEMON_ANIM_DODGE);
+        wr(object + OBJECT_STATE, OBJECT_STATE_DODGING);
+        demon_sound(object, SOUND_DEMON_DODGES);
+        wr(record + REC_STATE, DEMON_DODGE);
+    }
+}
+
+/* State 3's choice of attack (0x004A0C41). */
+static void demon_choose(u32 object, u32 record)
+{
+    s32 next = DEMON_PATTERN[s_demon.turn];
+
+    s_demon.wait = clock_random_range(DEMON_WAIT_MIN, DEMON_WAIT_END);
+    if (next == 1 || ((next == 2 || next == 3) && object_enemy_count() > DEMON_FEW_ENEMIES)) {
+        demon_play(object, DEMON_ANIM_SHOOT);
+        wr(record + REC_STATE, DEMON_SHOOT);
+        s_demon.turn++;
+    } else if (next == 2 || next == 3) {
+        demon_play(object, DEMON_ANIM_STRIKE);
+        wr(record + REC_STATE, next == 2 ? DEMON_STRIKE_2 : DEMON_STRIKE_0);
+        s_demon.turn++;
+    } else {
+        s_demon.turn = 0;
+        demon_play(object, DEMON_ANIM_SHOOT);
+        wr(record + REC_STATE, DEMON_SHOOT);
+    }
+}
+
+/* silver.exe 0x004A0650: variant 2, the demon of SCREEN6. It waits
+ * until engine function 301 calls it, hovers at its point, turns to the
+ * first selected hero and attacks in turn: a shot (projectile 6), two
+ * from its hands (10), strikes on the ground. Not done: its fade in
+ * (the model's +0x4C .. +0x54 rising to 1 by 0.008 and 0.035 a tick:
+ * ours shows it at once), the turning (0x004A1A2C), the effects of its
+ * shots (0x004239BC) and of its rising (0x00465378, 0x004A1D40), and
+ * its own death routine 0x004A1808 (ours: the generic one). */
+static void variant_demon(u32 object)
+{
+    u32 block = block_of(object), record = record_of(object, BEHAVIOUR_FIGHT);
+    u32 part = rd(object + OBJECT_PART_70), target = rd(block + AI_TARGET);
+    int self = object_index(object), hero;
+    const struct anim *a;
+    struct object_view t;
+    size_t k;
+
+    if (combat_dying(self) || part == 0) {
+        return;
+    }
+    if (rd(record + REC_STATE) >= DEMON_HOVER_STATE && rd(record + REC_STATE) != STATE_STOPPING) {
+        if ((hero = object_first_selected()) < 0 || rd(object_address(hero) + OBJECT_STATE) == OBJECT_STATE_DOWN) {
+            return;
+        }
+        wr(block + AI_TARGET, target = object_address(hero));
+        demon_hits(object, record, part);
+    }
+    switch (rd(record + REC_STATE)) {
+    case DEMON_START:
+        wr(part + PART_70_SHOT_BY, 0);
+        wr(part + PART_70_SHOT_KIND, SHOT_NONE);
+        s_demon.wait = DEMON_WAIT_FIRST;
+        s_demon.turn = 0;
+        wr(record + REC_PARAMS + DEMON_PARAM_OPEN, 0);
+        wr(record + REC_STATE, DEMON_WAIT);
+        wr(record + REC_PARAMS, 0);
+        break;
+    case DEMON_WAIT:
+        break;
+    case DEMON_APPEAR:
+        wr(record + REC_STATE, DEMON_HOVER_STATE);
+        wr(record + REC_PARAMS + DEMON_PARAM_4, DEMON_PARAM_4_CAME);
+        wr(record + REC_PARAMS, 0);
+        break;
+    case DEMON_HOVER_STATE:
+        wr(record + REC_PARAMS + DEMON_PARAM_OPEN, 0);
+        demon_hover(object);
+        if (object_view(object_index(target), &t)) {
+            movement_face(self, t.position);
+        }
+        if (s_demon.wait > 0) {
+            s_demon.wait--;
+        } else if (demon_done(object)) {
+            demon_choose(object, record);
+        }
+        break;
+    case DEMON_SHOOT:
+        demon_hover(object);
+        if (demon_passed(object, DEMON_FIRE_FRAME)) {
+            demon_fire(object, PROJECTILE_DEMON_FIRE, target);
+            wr(record + REC_STATE, DEMON_HOVER_STATE);
+        } else if (demon_done(object)) {
+            wr(record + REC_STATE, DEMON_HOVER_STATE);
+        }
+        break;
+    case DEMON_HANDS_1:
+        demon_hover(object);
+        if (demon_passed(object, DEMON_HANDS_FIRST)) {
+            demon_fire(object, PROJECTILE_DEMON_HANDS, target);
+            wr(record + REC_STATE, DEMON_HANDS_2);
+        } else if (demon_done(object)) {
+            wr(record + REC_STATE, DEMON_HANDS_END);
+        }
+        break;
+    case DEMON_HANDS_2:
+        demon_hover(object);
+        if (demon_passed(object, DEMON_HANDS_SECOND)) {
+            demon_fire(object, PROJECTILE_DEMON_HANDS, target);
+            wr(record + REC_STATE, DEMON_HANDS_END);
+        } else if (demon_done(object)) {
+            wr(record + REC_STATE, DEMON_HANDS_END);
+        }
+        break;
+    case DEMON_HANDS_END:
+        demon_hover(object);
+        if (demon_done(object)) {
+            if (--s_demon.volleys <= 0) {
+                wr(record + REC_STATE, DEMON_HOVER_STATE);
+            } else {
+                demon_play(object, DEMON_ANIM_HANDS);
+                wr(record + REC_STATE, DEMON_HANDS_1);
+            }
+        }
+        break;
+    case DEMON_STRIKE_2:
+    case DEMON_STRIKE_0:
+        demon_hover(object);
+        if (demon_passed(object, DEMON_STRIKE_FRAME)) {
+            demon_strike(object, record, rd(record + REC_STATE) == DEMON_STRIKE_2 ? 2 : 0);
+        } else if (demon_done(object)) {
+            demon_strike(object, record, rd(record + REC_STATE) == DEMON_STRIKE_2 ? 2 : 0);
+        }
+        break;
+    case DEMON_STRUCK:
+        if (demon_done(object)) {
+            demon_play(object, DEMON_ANIM_RISE);
+            wr(record + REC_STATE, DEMON_RISE);
+        }
+        break;
+    case DEMON_RISE:
+        for (k = 0; k < sizeof(DEMON_RISE_SOUNDS) / sizeof(DEMON_RISE_SOUNDS[0]); k++) {
+            if (demon_passed(object, DEMON_RISE_SOUNDS[k])) {
+                demon_sound(object, SOUND_DEMON_RISES);
+            }
+        }
+        if (demon_done(object)) {
+            wr(record + REC_PARAMS + DEMON_PARAM_OPEN, 0);
+            wr(record + REC_STATE, DEMON_HOVER_STATE);
+        }
+        break;
+    case DEMON_HURT:
+        demon_hover(object);
+        if (demon_done(object)) {
+            demon_play(object, DEMON_ANIM_HANDS);
+            wr(record + REC_STATE, DEMON_HANDS_1);
+            s_demon.volleys = 2;
+        }
+        break;
+    case DEMON_DODGE:
+        if (demon_done(object)) {
+            wr(object + OBJECT_STATE, OBJECT_STANDING);
+            demon_play(object, DEMON_ANIM_HANDS);
+            wr(record + REC_STATE, DEMON_HANDS_1);
+            s_demon.volleys = 1;
+        }
+        break;
+    case STATE_STOPPING:
+        wr(record + REC_STATE, DEMON_START);
+        wr(record + REC_RUNNING, 0);
+        break;
+    default:
+        break;
+    }
+    s_demon.frame_was = charanim_playing(self, &a, &s_demon.frame_was) ? s_demon.frame_was : -1.0f;
+}
+
+int ai_fights_alone(u32 object)
+{
+    return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
+        && rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON;
+}
+
+/* silver.exe 0x004A15A8: f301(demon), the demon waiting comes: sound 8,
+ * and it fades in. */
+static s32 native_demon_comes(s32 object, s32 b, s32 c, s32 d)
+{
+    u32 record;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    record = record_of((u32)object, BEHAVIOUR_FIGHT);
+    if (rd(record + REC_STATE) == DEMON_WAIT) {
+        script_call(NATIVE_SOUND, object, SOUND_DEMON_COMES, 0, 0);
+        wr(record + REC_STATE, DEMON_APPEAR);
+    }
+    return 0;
+}
+
 /* silver.exe 0x0048DB54: behaviour 2, the variant's routine. */
 static void behaviour_fight(u32 object)
 {
@@ -1397,6 +1773,8 @@ static void behaviour_fight(u32 object)
 
     if (variant == VARIANT_COMPANION) {
         variant_companion(object);
+    } else if (variant == VARIANT_DEMON) {
+        variant_demon(object);
     } else if (variant < VARIANTS && s_variant_missing[variant]++ == 0) {
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);
     }
@@ -2474,6 +2852,7 @@ static const struct {
     { NATIVE_CLEAR, native_clear },
     { NATIVE_START, native_start },
     { NATIVE_VARIANT, native_variant },
+    { NATIVE_DEMON_COMES, native_demon_comes },
     { NATIVE_UNFOLLOW, native_unfollow },
     { NATIVE_FOLLOW, native_follow },
     { NATIVE_PAUSE_ENEMIES, native_pause_enemies },

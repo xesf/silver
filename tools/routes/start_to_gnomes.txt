@@ -7,11 +7,12 @@
 # GNOLIB2, the library areas, TELEROOM, GNOLAST (the ice wand) and the
 # teleporter back to the outer gate, Fuge at the entrance and the
 # flight to GNOSTAIR, the courtyard, GOTOLIFT and the lift down to
-# BOILAREA, the janitor, the golems of SCREEN1 to SCREEN5 and the
-# demon's pool in SCREEN6. The heal orders stand in
-# for the potions a player drinks.
+# BOILAREA, the janitor, the golems of SCREEN1 to SCREEN5, the imps of
+# SCREEN6 and its demon (the ice staff readied from the ring), Duke's
+# band, and back out to SCREEN5. The heal orders stand in for the
+# potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=335000
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=346000
 10000 door C
 11000 use TREASURE
 12500 pickup
@@ -912,4 +913,43 @@
 333000 heal
 333100 where
 333200 door A
-335100 where
+335300 fight
+335450 heal
+335550 fight
+335700 heal
+335800 fight
+335950 heal
+336050 fight
+336200 heal
+336300 fight
+336450 heal
+336550 fight
+336700 heal
+336800 fight
+336950 heal
+337050 fight
+337200 heal
+337300 fight
+337450 heal
+337550 fight
+337700 heal
+337800 where
+337810 ring
+337820 choose 3
+337830 choose 0
+337900 fight
+338050 heal
+338150 fight
+338300 heal
+338400 fight
+338550 heal
+338650 fight
+338800 heal
+338900 fight
+339050 heal
+339150 fight
+339300 heal
+339400 fight
+339550 heal
+339650 fight
+346000 where

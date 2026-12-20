@@ -196,13 +196,16 @@ static void act(void)
         }
         s.node = child;
         sfx_play(SOUND_OPEN);
+        slv_log("ring: octant %d opens node %d\n", s.octant, child);
         return;
     }
     item = pie_octant_choice(s.character, s.character, s.node, s.octant);
     if (item == 0 || !pie_can_ready(s.character, item) || !pie_ready(s.character, item)) {
+        slv_log("ring: octant %d of node %d refused\n", s.octant, s.node);
         sfx_play(SOUND_REFUSED);
         return;
     }
+    slv_log("ring: %s readied\n", (const char *)script_memory(item + OBJECT_NAME, 1));
     /* 0x00569DD4, 1 in the game: the ring closes once an item is chosen. */
     piemenu_close();
     sfx_play(SOUND_READY);

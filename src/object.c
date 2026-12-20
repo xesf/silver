@@ -16,6 +16,7 @@
 #include "items.h"
 #include "movement.h"
 #include "object.h"
+#include "projectile.h"
 #include "combat.h"
 #include "scroll.h"
 #include "pie.h"
@@ -1506,14 +1507,14 @@ static s32 native_hero_near(s32 reach, s32 point, s32 c, s32 d)
 
 /* silver.exe 0x004E31A0: f208(), how many projectiles fly (PROJECT_L,
  * 0x005D3D04, its +0x14); 0x004F22F0: f209(&line), the first of them
- * past a line. Ours has no projectiles yet: the list is empty. */
+ * past a line. Ours returns none past a line yet (it gives an object). */
 static s32 native_projectiles(s32 a, s32 b, s32 c, s32 d)
 {
     (void)a;
     (void)b;
     (void)c;
     (void)d;
-    return 0;
+    return projectile_count();
 }
 
 static s32 native_projectile_past_line(s32 line, s32 b, s32 c, s32 d)

@@ -96,6 +96,18 @@ void combat_init_natives(void);
 /* silver.exe 0x00530B58 char_kill: the character dies, as if hit. */
 void combat_kill(int index);
 
+/* Whether objects a and b (addresses) are on the sides that fight each
+ * other: a hero and an enemy. */
+int combat_foes(u32 a, u32 b);
+
+/* Character `index` hits `target` (pool indexes): a hit counted, its
+ * damage, and the target reels. */
+void combat_hit(int index, int target);
+
+/* Character `index` plays general animation `slot` (its own first) in
+ * `state`, and stands when it ends; 0 when it has none. */
+int combat_play_general(int index, int slot, u32 state);
+
 /* Ours, for testing (route.h's heal): the character's hit points back
  * to their most. */
 void combat_heal(int index);

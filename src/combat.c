@@ -15,6 +15,7 @@
 #include "sfx.h"
 #include "movement.h"
 #include "object.h"
+#include "projectile.h"
 #include "script.h"
 
 #define NATIVE_MOVE 13                  /* 0x004350B0 */
@@ -56,7 +57,11 @@
 #define KIND_6 6
 #define KIND_16 16
 #define KIND_1 1
-#define KIND_7 7
+#define KIND_7 7                        /* the wands (the ice staff, ...): they cast (0x004CDD40) */
+#define ITEM_CODE 0x34                  /* the entry's own number; a wand's picks its shot (0x004D1C56) */
+#define CODE_ICE_STAFF 0x30
+#define CODE_FIRE_SWORD 0x32
+#define CODE_LIGHTNING_STAFF 0x34
 
 /* A general animation's entry (0x0046DC74). */
 #define GEN_ANIM_SIZE 0x14
@@ -74,6 +79,12 @@
 #define GEN_HIT_FACE 21
 #define GEN_UNC_FALL 72                 /* "unc_fall" (0x004DADCA) */
 #define GEN_UNC_PANT 73                 /* "unc_pant" */
+#define GEN_FCAST 0x60                  /* "fcast", a cast ahead (0x004D1848) */
+#define GEN_ANIM_FIRE 0x08              /* a general animation's frame a cast fires at (0x004D18FB) */
+#define STATE_CAST 8                    /* 0x004D18CF */
+#define CAST_HAND 0.75f                 /* ours: a shot leaves at this share of the caster's height, as
+                                         * the hand bone (model +4's +0x4C, 0x004D1D1A) is not read */
+#define STATS_HEIGHT 0x30               /* its box's height (0x004EDA58) */
 #define SOUND_FALL 0x55                 /* the engine's sound event as a hero falls (0x004DAD3A) */                 /* "HitFace": ours, the original's choice of hit animation not read */
 
 /* Ours, until the attack state's tick and the AI's fight are read. */
@@ -104,6 +115,9 @@ static struct mover {
     int down;                           /* a hero fallen: it pants on the ground */
     int target;                         /* function 199's, its pool index + 1, or 0 */
     u32 next;                           /* ours: the tick a fighter attacks again */
+    int casting;                        /* a wand's cast plays: its projectile kind + 1 */
+    int cast_at;                        /* its target, pool index + 1 */
+    float fire_frame;                   /* the frame it fires at */
 } s_moves[OBJECT_VIEW_MAX];
 
 static u32 get(u32 address)
@@ -405,13 +419,18 @@ int combat_dodge(int index)
     return play(index, GEN_DODGE_BACK, 1, STATE_DODGE);
 }
 
+int combat_play_general(int index, int slot, u32 state)
+{
+    return index >= 0 && index < OBJECT_VIEW_MAX && play(index, slot, 1, state);
+}
+
 int combat_busy(int index)
 {
     return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].playing;
 }
 
 /* The sides that fight each other: a hero and an enemy. */
-static int foes(u32 a, u32 b)
+int combat_foes(u32 a, u32 b)
 {
     u32 fa = get(a + OBJECT_FLAGS), fb = get(b + OBJECT_FLAGS);
 
@@ -478,7 +497,7 @@ static void die(int index)
     }
     s_moves[index].target = 0;
     s_moves[index].waits = 0;
-    if (play(index, GEN_DIE, 1, get(address + OBJECT_STATE))) {
+    if (play(index, GEN_DIE, 1, OBJECT_STATE_DYING)) {     /* 0x004DA110 */
         s_moves[index].dying = 1;
     } else {
         object_remove(index);
@@ -523,7 +542,7 @@ static void hurt(int attacker, int target)
         return;
     }
     if ((get(a + OBJECT_FLAGS) & OBJECT_FLAG_HERO) && (get(t + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)
-        && s_moves[target].target == 0) {
+        && s_moves[target].target == 0 && !ai_fights_alone(t)) {
         s_moves[target].target = attacker + 1;
         s_moves[target].next = g_tick_count + FIGHT_PAUSE_MIN;
     }
@@ -546,10 +565,10 @@ static void strike(int index)
     fx = sinf(v.angle * DEGREES_RADIAN);
     fz = cosf(v.angle * DEGREES_RADIAN);
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
-        u32 other = object_address(i), state, part;
+        u32 other = object_address(i), state;
         float dx, dz, d;
 
-        if (i == index || other == 0 || !foes(address, other) || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)) {
+        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
@@ -559,17 +578,29 @@ static void strike(int index)
             continue;
         }
         state = get(other + OBJECT_STATE);
-        if (state == STATE_DODGE || state == STATE_PARRY || (part = get(other + OBJECT_PART_70)) == 0) {
+        if (state == STATE_DODGE || state == STATE_PARRY) {
             continue;
         }
-        put(part + PART_70_HITS, get(part + PART_70_HITS) + 1);
-        put(part + PART_70_HIT_LAST, address);
-        hurt(index, i);
-        slv_log("combat: %s hits %s (tick %u, control %d)\n", (const char *)script_memory(address + OBJECT_NAME, 1),
-                (const char *)script_memory(other + OBJECT_NAME, 1), (unsigned)g_tick_count, control_mode());
-        if (!s_moves[i].dying && !s_moves[i].down && (!s_moves[i].playing || !s_moves[i].strikes)) {
-            play(i, GEN_HIT_FACE, 1, state);
-        }
+        combat_hit(index, i);
+    }
+}
+
+void combat_hit(int index, int target)
+{
+    u32 address = object_address(index), other = object_address(target);
+    u32 part = get(other + OBJECT_PART_70), state = get(other + OBJECT_STATE);
+
+    if (address == 0 || other == 0 || part == 0) {
+        return;
+    }
+    put(part + PART_70_HITS, get(part + PART_70_HITS) + 1);
+    put(part + PART_70_HIT_LAST, address);
+    hurt(index, target);
+    slv_log("combat: %s hits %s (tick %u, control %d)\n", (const char *)script_memory(address + OBJECT_NAME, 1),
+            (const char *)script_memory(other + OBJECT_NAME, 1), (unsigned)g_tick_count, control_mode());
+    if (!s_moves[target].dying && !s_moves[target].down && (!s_moves[target].playing || !s_moves[target].strikes)
+        && !ai_fights_alone(other)) {
+        play(target, GEN_HIT_FACE, 1, state);
     }
 }
 
@@ -587,7 +618,7 @@ int combat_nearest_foe(int index, float position[3])
         u32 other = object_address(i);
         float dx, dz;
 
-        if (i == index || other == 0 || !foes(address, other) || !object_view(i, &t)) {
+        if (i == index || other == 0 || !combat_foes(address, other) || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
@@ -615,7 +646,7 @@ int combat_engage(int index)
         u32 other = object_address(i);
         float dx, dz;
 
-        if (i == index || other == 0 || !foes(address, other) || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)) {
+        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
@@ -633,12 +664,76 @@ int combat_engage(int index)
     return 1;
 }
 
-/* Ours: a fighter (function 199) walks to its target and attacks. */
+/* silver.exe 0x004D1C56: the projectile of the wand in a character's
+ * hand, or -1 when it holds none. */
+static int wand_shot(int index)
+{
+    u32 part = get(object_address(index) + OBJECT_PART_70), weapon = get(part + PART_70_WEAPON), entry;
+
+    if (part == 0 || weapon == 0 || (entry = get(weapon + ITEM_OBJECT_ENTRY)) == 0 || get(entry + ITEM_KIND) != KIND_7) {
+        return -1;
+    }
+    switch (get(entry + ITEM_CODE)) {
+    case CODE_ICE_STAFF:
+        return PROJECTILE_ICE;
+    case CODE_FIRE_SWORD:
+        return PROJECTILE_FIRE_SWORD;
+    case CODE_LIGHTNING_STAFF:
+        return PROJECTILE_LIGHTNING;
+    default:
+        slv_log("Unknown Wand Type\n");
+        return -1;
+    }
+}
+
+/* silver.exe 0x004D16B4: a character with a wand casts at `target`: it
+ * turns to it and plays "fcast" (state 8); 0x004D1990 fires at the
+ * animation's frame. Not done: the turning casts (cast90a .. cast180c,
+ * by the angle to turn), and "Stand" with the stand event 0x004C7798
+ * after it. */
+static int cast(int index, int target, int kind)
+{
+    struct mover *m = &s_moves[index];
+    struct object_view t;
+    u32 table = script_variable(SCRIPT_VAR_GEN_ANIMS);
+
+    if (!object_view(target, &t)) {
+        return 0;
+    }
+    movement_face(index, t.position);
+    if (!play(index, GEN_FCAST, 1, STATE_CAST)) {
+        return 0;
+    }
+    m->casting = kind + 1;
+    m->cast_at = target + 1;
+    m->fire_frame = (float)(s32)get(table + GEN_FCAST * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
+    return 1;
+}
+
+/* silver.exe 0x004D1990, at the frame: the projectile leaves. */
+static void cast_fire(int index)
+{
+    struct mover *m = &s_moves[index];
+    struct object_view v;
+    u32 stats = get(object_address(index) + OBJECT_STATS);
+    float from[3];
+
+    if (object_view(index, &v) && object_address(m->cast_at - 1) != 0) {
+        memcpy(from, v.position, sizeof(from));
+        from[1] += (float)(s32)get(stats + STATS_HEIGHT) * CAST_HAND;
+        projectile_fire(m->casting - 1, index, from, m->cast_at - 1, NULL);
+    }
+    m->casting = 0;
+}
+
+/* Ours: a fighter (function 199) walks to its target and attacks; one
+ * with a wand casts from where it stands. */
 static void fight(int index)
 {
     struct mover *m = &s_moves[index];
     struct object_view v, t;
     float dx, dz;
+    int shot;
 
     if (object_address(m->target - 1) == 0 || s_moves[m->target - 1].down || s_moves[m->target - 1].dying
         || !object_view(index, &v) || !object_view(m->target - 1, &t)) {
@@ -646,6 +741,18 @@ static void fight(int index)
         return;
     }
     if (m->playing || m->waits) {
+        return;
+    }
+    if ((shot = wand_shot(index)) >= 0) {
+        if (movement_walking(index)) {
+            object_stand(index);
+        }
+        if ((s32)(g_tick_count - m->next) >= 0) {
+            cast(index, m->target - 1, shot);
+            m->next = g_tick_count + (u32)clock_random_range(FIGHT_PAUSE_MIN, FIGHT_PAUSE_MAX);
+        } else {
+            movement_face(index, t.position);
+        }
         return;
     }
     dx = t.position[0] - v.position[0];
@@ -681,11 +788,15 @@ void combat_tick(void)
             m->strikes = 0;
             strike(i);
         }
+        if (m->playing && m->casting && charanim_playing(i, &a, &frame) && frame >= m->fire_frame) {
+            cast_fire(i);
+        }
         if (m->target != 0) {
             fight(i);
         }
         if (m->playing && !charanim_playing(i, &a, &frame)) {
             m->playing = 0;
+            m->casting = 0;
             if (m->dying) {
                 combat_forget(i);
                 object_remove(i);

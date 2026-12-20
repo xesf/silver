@@ -1576,3 +1576,37 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`0x005126B6`), FrameNum: the next frame to decode, which reaches the
   frame count when the ring frame is next (SCREEN6 waits for 29).
 - Engine function 46 (`0x004323D8`): a group walks out by a door.
+- Projectiles: `projectile_new` (`0x004E9EC8`, kind in eax) makes an
+  object (flags 0x00100000, its kind at +0x7C) in PROJECT_L
+  (`0x005D3D04`, 0x80 of them). The kind table `0x00566680` (0x48 bytes
+  each): +0x00 its life in ticks (0x7FFFFFFF until it hits), +0x04 its
+  radius, +0x08 its speed a tick (times the caster's model +0x5C).
+  `projectile_fly` (`0x004EEBA0`) moves it, `projectile_free`
+  (`0x004EC498`) ends it. `projectile_hit_char` (`0x004ED818`): its way
+  this tick against the character's box (feet to stats +0x30 high,
+  stats +0x34 each way) widened by half its radius (`0x00584804`), then
+  writes part +0x70's +0x130 (its number), +0x134 (its kind) and +0x13C
+  (the tick); `0x004EDE20` does the damage.
+- `char_do_move` (`0x004CD90C`) runs a queued move by the weapon's
+  item kind (entry +0x04, the jump table `0x004CDBF0`, kind - 2): 7, the
+  wands, `char_cast_wand` (`0x004D16B4`: state 8, "fcast" or the
+  turning casts 0x5C .. 0x5F by the angle); 5 and 11 `char_throw`
+  (`0x004D1EA0`). `char_cast_wand_tick` (`0x004D1990`) fires at the
+  general animation's +0x08 frame (12 for "fcast") the projectile of
+  the wand's item +0x34: 0x30 the ice staff 7, 0x32 the fire sword 8,
+  0x34 the lightning staff 9.
+- The SCREEN6 demon, behaviour 2's variant 2 (`ai_demon` `0x004A0650`,
+  ai_demb.c): `script_demon_comes` (engine function 301 `0x004A15A8`)
+  wakes it; `demon_hover` (`0x004A1700`) keeps it at (545, 640, 7725);
+  the attacks go by the table `0x00565474`; states 4 .. 13 by the jump
+  table `0x004A0B2C`. A hit by any projectile but kind 7 hurts it (state
+  11); it dodges an ice shot within 600 unless it strikes the ground
+  (`demon_strike_ground` `0x0042380C`: sound 0xF1 and effects at a point
+  near its target) or is hurt.
+- Engine function 280 `set_scene_version` (`0x004BB6A4`): the
+  background a scene loads, repX.PAK. Engine function 193
+  `script_set_home` (`0x00433D8C`): a character's scene in its part
+  +0x98 (+0x28 level, +0x29 scene, +0x2A the high half of the fourth
+  argument), and the low half becomes the next scene's act
+  (`0x00565D0C`). Engine function 177 `enemies_stop` (`0x0048C250`).
+- A character's generic death (`0x004DA110`) puts it in state 27.

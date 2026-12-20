@@ -92,6 +92,7 @@ const char *level_scene_name(int level, int scene)
 #define NATIVE_SET_SCENE_OVERRIDE_ACT 279 /* 0x004BB360 */
 #define NATIVE_SCENE_ACT 130            /* 0x004BAF60 */
 #define NATIVE_SET_SCENE_DOOR_STATE 113 /* 0x004BB150 */
+#define NATIVE_SET_SCENE_VERSION 280    /* 0x004BB6A4 */
 
 static int level_name_is(int level, const char *name)
 {
@@ -171,6 +172,20 @@ static s32 native_scene_act(s32 level_name, s32 scene_name, s32 c, s32 d)
     return entry != 0 ? word_at(entry + SCENE_ENTRY_ACT) : 0;
 }
 
+/* silver.exe 0x004BB6A4 set_scene_version: f280(level, scene,
+ * version), the background the scene loads (repX.PAK, X the version;
+ * 0 its own). Its messages name 'set_scene_act'. */
+static s32 native_set_scene_version(s32 level_name, s32 scene_name, s32 version, s32 d)
+{
+    u32 entry = named_scene_entry(level_name, scene_name, "set_scene_act");
+
+    (void)d;
+    if (entry != 0) {
+        wr_u32(script_memory(entry + SCENE_ENTRY_VERSION, 4), (u32)version);
+    }
+    return 0;
+}
+
 /* silver.exe 0x004BB150 set_scene_door_state: f113(level, scene, door,
  * flags), a door's flags in that scene's entry (door.h). The original
  * stops the game for a door past 8. */
@@ -197,6 +212,7 @@ int level_load_tables(void)
     script_set_native(NATIVE_SET_SCENE_OVERRIDE_ACT, native_set_scene_override_act);
     script_set_native(NATIVE_SCENE_ACT, native_scene_act);
     script_set_native(NATIVE_SET_SCENE_DOOR_STATE, native_set_scene_door_state);
+    script_set_native(NATIVE_SET_SCENE_VERSION, native_set_scene_version);
     if (!script_load(&s_sprites, SPRITES_SCRIPT) || !script_run(&s_sprites, 0)) {
         slv_log("%s did not run\n", SPRITES_SCRIPT);
         return 0;

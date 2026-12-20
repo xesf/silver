@@ -496,7 +496,9 @@ static s32 native_walk_to(s32 object, s32 x, s32 y, s32 z)
  * and 0x004348EF, set it too; a character's reset 0x004C5D76 clears it;
  * what reads it is not found yet), then engine function 24 to the
  * door's point (its slot's +0x40, 0x00691674 by the door's +0x2B high
- * nibble), each coordinate cut to a whole number. */
+ * nibble), each coordinate cut to a whole number. Ours: the first
+ * selected hero takes the party through the door, as what reads +0xF0
+ * is not found. */
 static s32 native_walk_out(s32 object, s32 letter, s32 c, s32 d)
 {
     u32 part = word_at((u32)object + OBJECT_PART_7C);
@@ -519,6 +521,9 @@ static s32 native_walk_out(s32 object, s32 letter, s32 c, s32 d)
         const struct scenemap_door *door = &s_map->door[i];
 
         if (door->letter == letter) {
+            if (player_door_walk(object_index((u32)object), (int)letter)) {
+                return 0;               /* ours: the hero takes the party out, as engine function 44 */
+            }
             return native_walk_to(object, (s32)door->point[0], (s32)door->point[1], (s32)door->point[2]);
         }
     }

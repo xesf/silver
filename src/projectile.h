@@ -1,0 +1,38 @@
+/*
+ * projectile.h - the shots of wands, spells and missiles (PROJECT_L,
+ * silver.exe 0x005D3D04): made by 0x004E9EC8, they fly on and hit the
+ * characters in their way (0x004ED818).
+ */
+#ifndef SLV_PROJECTILE_H
+#define SLV_PROJECTILE_H
+
+#include "silver.h"
+
+#define PROJECTILE_KINDS 40             /* the kind table 0x00566680 */
+
+/* The kinds the engine's routines fire (the first argument of
+ * 0x004E9EC8). */
+#define PROJECTILE_DEMON_FIRE 6         /* the demon's (0x004A1373) */
+#define PROJECTILE_ICE 7                /* the ice staff's, item +0x34 0x30 (0x004D1D3A) */
+#define PROJECTILE_FIRE_SWORD 8         /* the fire sword's, 0x32 */
+#define PROJECTILE_LIGHTNING 9          /* the lightning staff's, 0x34 */
+#define PROJECTILE_DEMON_HANDS 10       /* the demon's (0x004A1199, 0x004A1243) */
+
+/* Character `caster` (a pool index) fires a projectile of `kind` from
+ * `from` at character `target`, or at point `to` when target is -1.
+ * 0 when there is no room. */
+int projectile_fire(int kind, int caster, const float from[3], int target, const float to[3]);
+
+/* Whether a projectile of `kind` flies within `reach` of `point`. */
+int projectile_near(int kind, const float point[3], float reach);
+
+/* How many projectiles fly. */
+int projectile_count(void);
+
+/* Once a logic tick: they fly and hit. */
+void projectile_tick(void);
+
+/* The scene ends: they go. */
+void projectile_leave_scene(void);
+
+#endif
