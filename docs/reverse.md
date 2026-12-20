@@ -1225,3 +1225,11 @@ particles are not done.
   state 8 unless 7, 0x19 or 0x26; above 0x2D00 (45 degrees) a turn
   animation, 0x35 to 0x38 by side and size, played out by
   `char_turn_tick` `0x004CD400`; else the angle is set at once).
+- Engine function 236 (`sfx_play_at` `0x00436B18`): engine function 162
+  (`sfx_play` `0x00410E74`) with the place given in whole numbers, made
+  floats on the stack.
+- Engine function 66 (`pie_item_count` `0x00451AE8`): f66(character or
+  0, index) counts the items in the octant the item goes to
+  (`item_place` `0x005036E4`) of the character's pie (0: the party's,
+  `0x005D764C`; else the character's +0xD4) that are the item or are
+  shown by the same name (entry +0x28, compared without case).

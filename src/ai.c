@@ -210,7 +210,7 @@ enum {
 #define NATIVE_ANIM_LOAD 183            /* 0x004BC654 */
 #define NATIVE_FLY_START 197            /* 0x00487F08 */
 #define NATIVE_FLY_TO 198               /* 0x00488080 */
-#define NATIVE_236 236                  /* 0x00436B18 */
+#define NATIVE_SOUND_AT 236             /* 0x00436B18 */
 #define NATIVE_ANIM_PLAY 300            /* 0x0043794C */
 
 #define AI_OBJECTS_MAX 512
@@ -573,7 +573,7 @@ static int action_f75(u32 object, u32 action)
 static int action_f236(u32 object, u32 action)
 {
     (void)object;
-    script_call(NATIVE_236, (s32)arg(action, 1), (s32)arg(action, 2), (s32)arg(action, 3), (s32)arg(action, 4));
+    script_call(NATIVE_SOUND_AT, (s32)arg(action, 1), (s32)arg(action, 2), (s32)arg(action, 3), (s32)arg(action, 4));
     return 1;
 }
 

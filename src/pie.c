@@ -125,6 +125,7 @@ static u32 s_items_made;
 #define NATIVE_ITEM_IN_GLOBAL 48        /* 0x0050358C item_in_global_inventory */
 #define NATIVE_GIVE_TESTED_ITEM 84      /* 0x00436498 */
 #define NATIVE_ITEM_OBJECT 175          /* 0x0042FBC0 */
+#define NATIVE_ITEM_COUNT 66            /* 0x00451AE8 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
 #define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
 #define NATIVE_FREE_ITEM 238            /* 0x004F7444 */
@@ -944,6 +945,44 @@ static s32 native_equipped_item(s32 character, s32 index, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00451AE8: f66(character or 0, index), the items in the
+ * octant an item goes to of the character's pie (0: the party's) that
+ * are that item or one shown by the same name (+0x28). */
+static s32 native_item_count(s32 character, s32 index, s32 c, s32 d)
+{
+    u32 entry;
+    const char *shown, *other;
+    struct pie *p;
+    const struct octant *o;
+    int node, octant, i, count = 0;
+
+    (void)c;
+    (void)d;
+    if (((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
+        slv_log("Ensure Failed. ((item_index & 0x7FFFFFFF) < NUM_ITEM_INDEX)\n");
+        return 0;
+    }
+    entry = items_entry(index);
+    p = pie_of((u32)character, 0);
+    if (entry == 0 || p == NULL || item_place(entry, &node, &octant) < 0) {
+        return 0;
+    }
+    shown = script_string(get(entry + ITEM_SHOWN));
+    o = &p->nodes[node].octants[octant];
+    for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+        u32 other_entry = o->items[i] != 0 ? entry_of(o->items[i]) : 0;
+
+        if (other_entry == 0) {
+            continue;
+        }
+        other = script_string(get(other_entry + ITEM_SHOWN));
+        if (other_entry == entry || (shown != NULL && other != NULL && strcasecmp(shown, other) == 0)) {
+            count++;
+        }
+    }
+    return count;
+}
+
 /* silver.exe 0x0042FBC0: f175(index), the first item object (ITEM_L,
  * 0x005D3C78, in the order they were made) of an item, else 0. */
 static s32 native_item_object(s32 index, s32 b, s32 c, s32 d)
@@ -986,6 +1025,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_IN_GLOBAL, NULL);
     script_set_native(NATIVE_GIVE_TESTED_ITEM, NULL);
     script_set_native(NATIVE_ITEM_OBJECT, NULL);
+    script_set_native(NATIVE_ITEM_COUNT, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
     script_set_native(NATIVE_REMOVE_ITEM, NULL);
     script_set_native(NATIVE_FREE_ITEM, NULL);
@@ -1000,6 +1040,7 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_IN_GLOBAL, native_item_in_global);
     script_set_native(NATIVE_GIVE_TESTED_ITEM, native_give_tested_item);
     script_set_native(NATIVE_ITEM_OBJECT, native_item_object);
+    script_set_native(NATIVE_ITEM_COUNT, native_item_count);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
     script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);
     script_set_native(NATIVE_FREE_ITEM, native_free_item);

@@ -103,6 +103,7 @@ enum {
     NATIVE_FADE_IN = 127,                   /* 0x004128E4 */
     NATIVE_FADE_OUT = 159,                  /* 0x0041296C */
     NATIVE_PLAY = 162,                      /* 0x00410E74 */
+    NATIVE_PLAY_AT = 236,                   /* 0x00436B18 */
     NATIVE_LOAD_LIST = 189,                 /* 0x00412D10 script_load_sound_event_list */
     NATIVE_SET_RATE = 251,                  /* 0x00412A64 */
     NATIVE_SET_PAN = 281,                   /* 0x004119F8 SetSfxPan */
@@ -776,6 +777,32 @@ static s32 native_play(s32 number, s32 object, s32 race, s32 place)
     return event_start(number, object, race, entry, (u32)place);
 }
 
+/* silver.exe 0x00436B18: f236(number, object, race, &x y z or 0),
+ * engine function 162 with the place in whole numbers. The original
+ * passes floats on its stack; ours keeps them in one vector of the
+ * script heap, as a sound may follow its place. */
+static s32 native_play_at(s32 number, s32 object, s32 race, s32 point)
+{
+    static u32 s_at;
+    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
+    u8 *at;
+    int i;
+
+    if (p == NULL) {
+        return native_play(number, object, race, 0);
+    }
+    if (s_at == 0) {
+        s_at = script_heap_new(12);
+    }
+    if ((at = script_memory(s_at, 12)) == NULL) {
+        return native_play(number, object, race, 0);
+    }
+    for (i = 0; i < 3; i++) {
+        wr_f32(at + 4 * i, (float)rd_s32(p + 4 * i));
+    }
+    return native_play(number, object, race, (s32)s_at);
+}
+
 s32 sfx_play(int number)
 {
     return native_play(number, 0, 0, 0);
@@ -936,6 +963,7 @@ int sfx_load_defs(void)
     script_set_native(NATIVE_FADE_IN, native_fade_in);
     script_set_native(NATIVE_FADE_OUT, native_fade_out);
     script_set_native(NATIVE_PLAY, native_play);
+    script_set_native(NATIVE_PLAY_AT, native_play_at);
     script_set_native(NATIVE_LOAD_LIST, native_load_list);
     script_set_native(NATIVE_SET_RATE, native_set_rate);
     script_set_native(NATIVE_SET_PAN, native_set_pan);
