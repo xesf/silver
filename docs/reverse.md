@@ -1112,8 +1112,28 @@ there is one for an id at a scene, by indexes or by names; 216
 (`0x0051E0F8`, `remove_misc_from_history_with_level` `0x0051E12C`)
 copies the current scene's out (the id, then the words) and removes
 it; 124 (`get_misc_from_level`, `0x0051E200`) copies one out by names.
-The other kinds, and the other functions of the module (36, 51, 52,
-68, 221, 258), are not read yet.
+When a scene is left (`history_leave_scene` `0x0051DA64`, from
+`scene_leave`), each inanimate object gets a record of kind 1
+(`history_keep_object` `0x0051E5B4`, once per id and scene,
+`0x0051F1F4`): +0x10 its flags, +0x14 its place word (+0x60), +0x18
+flags +0x18 & `0xF3FFF7FE`, +0x1C flags +0x1C & `0xFFFEFF38`, +0x20 its
+id, +0x24 its position (whole), +0x30 its angle, +0x34, +0x38, +0x3C
+the stats' +0x04, +0x1C (hit points), +0x20, +0x40 part +0x80's +0x00,
++0x44 the items equipped at part +0x70's +0xE4, +0xF0, +0x108, +0xFC
+(item indexes, -1 none), +0x54 and +0x58 its AI (`0x0048C41C`), +0x5C
+up to 12 {item, state} of its own pie (`0x0051E8BC`). Each item on the
+ground gets kind 2 (`0x0051F098`), each hero and NPC whose part +0x80's
++0x44 is set kind 3 (`0x0051DB80`). When a scene is entered
+(`history_enter_scene` `0x0051DC20`, before its script starts), its
+records are taken: kind 1 makes the object again (`history_restore_object`
+`0x0051EB88`, the heroes first): its name from the kind letter
+(`0x0051F554`), the character table and the instance (`0x0051F4AC`,
+a '.' for flag `0x200000`), made at the place with the character
+script's item list cleared (`0x00565E44`), then its fields and items;
+kind 2 puts the item on the ground (`init_item_at_pos`, `0x004F3730`),
+kind 3 sets the character's string back. Ours does kind 1 for the
+inanimate objects. The other functions of the module (36, 51, 52, 68,
+221, 258) are not read yet.
 
 Engine function 170 (`0x004E97C4`, charfx.c) sets an object's flags
 +0x1C bit `0x400000` and starts an effect on its model (`0x004E84AC`,

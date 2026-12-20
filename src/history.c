@@ -5,16 +5,19 @@
  * newest first from the list's +0x0C, free ones from +0x08. A record
  * has a kind (+0x00), the level and scene it is about (+0x04, +0x08),
  * flags (+0x0C, ORed with 0x006923B4 when added) and its kind's data
- * from +0x10. Ours keeps the misc records (kind 4: an id and three
- * words a script notes), the only ones the engine functions here use.
- * Not done: the other kinds, written as the scenes are left, and the
- * history in a saved game.
+ * from +0x10. Ours keeps the object records (kind 1: what a scene's
+ * inanimate objects were when it was left) and the misc records (kind
+ * 4: an id and three words a script notes). Not done: kind 2 (the items
+ * on the ground, 0x0051F098), kind 3 (a character's PART_80_TAG,
+ * 0x0051DB80), kind 5, the records engine functions 51, 52 and 36 make,
+ * and the history in a saved game.
  */
 
 #include <string.h>
 
 #include "history.h"
 #include "level.h"
+#include "object.h"
 #include "script.h"
 
 #define NATIVE_ADD_MISC 7               /* 0x0051DFFC */
@@ -34,9 +37,26 @@ struct misc {
     s32 words[MISC_WORDS];
 };
 
-/* Newest last: the original searches newest first. */
+struct kept {
+    int level, scene;
+    struct object_record object;
+};
+
+/* Newest last: the original searches newest first. Ours keeps the two
+ * kinds apart; together they fill the original's records. */
 static struct misc s_misc[RECORDS_MAX];
 static int s_count;
+static struct kept s_kept[RECORDS_MAX];
+static int s_kept_count;
+
+static int full(void)
+{
+    if (s_count + s_kept_count < RECORDS_MAX) {
+        return 0;
+    }
+    slv_log("No Free Links Left In game_history_list_p\n");
+    return 1;
+}
 
 /* The newest misc record of an id at a scene, or -1. */
 static int find(s32 id, int level, int scene)
@@ -71,8 +91,7 @@ static s32 native_add_misc(s32 id, s32 a, s32 b, s32 c)
 {
     struct misc *m;
 
-    if (s_count == RECORDS_MAX) {
-        slv_log("No Free Links Left In game_history_list_p\n");
+    if (full()) {
         return 1;
     }
     m = &s_misc[s_count++];
@@ -151,9 +170,60 @@ static s32 native_get_misc(s32 id, s32 out, s32 level_name, s32 scene_name)
     return 0;
 }
 
+/* silver.exe 0x0051F1F4: whether an object has a record at a scene. */
+static int kept_at(u32 id, int level, int scene)
+{
+    int i;
+
+    for (i = 0; i < s_kept_count; i++) {
+        if (s_kept[i].object.id == id && s_kept[i].level == level && s_kept[i].scene == scene) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x0051DA64: the scene's inanimate objects kept
+ * (0x0051E5B4, once for an object). */
+void history_leave_scene(int level, int scene)
+{
+    struct object_record r;
+    int i;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        if (object_kind(i) != 'B' || !object_record(i, &r) || kept_at(r.id, level, scene) || full()) {
+            continue;
+        }
+        s_kept[s_kept_count].level = level;
+        s_kept[s_kept_count].scene = scene;
+        s_kept[s_kept_count].object = r;
+        s_kept_count++;
+    }
+}
+
+/* silver.exe 0x0051DC20: the objects kept for the scene made again, the
+ * newest first, and their records taken from the history. */
+void history_enter_scene(int level, int scene)
+{
+    int i, j = 0;
+
+    for (i = s_kept_count - 1; i >= 0; i--) {
+        if (s_kept[i].level == level && s_kept[i].scene == scene) {
+            object_restore(&s_kept[i].object);
+        }
+    }
+    for (i = 0; i < s_kept_count; i++) {
+        if (s_kept[i].level != level || s_kept[i].scene != scene) {
+            s_kept[j++] = s_kept[i];
+        }
+    }
+    s_kept_count = j;
+}
+
 void history_new_game(void)
 {
     s_count = 0;
+    s_kept_count = 0;
     script_set_native(NATIVE_ADD_MISC, native_add_misc);
     script_set_native(NATIVE_MISC_HERE, native_misc_here);
     script_set_native(NATIVE_MISC_IN, native_misc_in);
@@ -164,6 +234,7 @@ void history_new_game(void)
 void history_free(void)
 {
     s_count = 0;
+    s_kept_count = 0;
     script_set_native(NATIVE_ADD_MISC, NULL);
     script_set_native(NATIVE_MISC_HERE, NULL);
     script_set_native(NATIVE_MISC_IN, NULL);

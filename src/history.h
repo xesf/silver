@@ -10,6 +10,12 @@
  * scripts given its engine functions. */
 void history_new_game(void);
 
+/* A scene is left (silver.exe 0x0051DA64, from scene_leave): what its
+ * objects are is kept; and entered (0x0051DC20, before its script
+ * starts): what was kept is made again. */
+void history_leave_scene(int level, int scene);
+void history_enter_scene(int level, int scene);
+
 /* Its engine functions taken from the scripts. */
 void history_free(void);
 

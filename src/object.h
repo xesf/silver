@@ -110,6 +110,27 @@ u32 object_address(int index);
 int object_index(u32 address);
 
 /* Frees the objects and the global character scripts. */
+/* What the game history keeps of an object when its scene is left
+ * (silver.exe 0x0051E5B4, a record of kind 1). */
+#define OBJECT_RECORD_EQUIPPED 4
+#define OBJECT_RECORD_ITEMS 12
+struct object_record {
+    u32 flags, start_word, flags18, flags1c, id;        /* +0x10 .. +0x20 */
+    s32 at[3], angle;                                   /* +0x24 .. +0x30 */
+    u32 stats_4, hit_points, stats_20, part80;          /* +0x34 .. +0x40 */
+    s32 equipped[OBJECT_RECORD_EQUIPPED];               /* +0x44: item indexes, -1 none */
+    u32 ai_mask;                                        /* +0x54 */
+    s32 ai_variant;                                     /* +0x58 */
+    s32 items[OBJECT_RECORD_ITEMS * 2];                 /* +0x5C: item, state, to -1 */
+};
+
+/* The record of an object; 0 when there is none. */
+int object_record(int index, struct object_record *r);
+
+/* The object made again from its record (silver.exe 0x0051EB88): its
+ * pool index, or -1. */
+int object_restore(const struct object_record *r);
+
 /* The list an object is on, by its kind letter: 'H' hero, 'F' enemy,
  * 'N' NPC, 'B' inanimate; 0 when the slot is free. */
 int object_kind(int index);

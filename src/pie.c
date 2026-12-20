@@ -429,6 +429,11 @@ void pie_item_free(u32 item)
     item_free(item);
 }
 
+u32 pie_item_state(u32 item)
+{
+    return get(item + ITEM_OBJECT_STATE);
+}
+
 int pie_item_index(u32 item)
 {
     return items_index(entry_of(item));

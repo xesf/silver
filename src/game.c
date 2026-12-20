@@ -416,6 +416,7 @@ static int play_enter_scene(void)
     }
     snprintf(name, sizeof(name), "levels/%s/%s/%s.SCT", level, scene, scene);
     play.script_loaded = script_load(&play.script, name);
+    history_enter_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BC083 */
     control_set(CONTROL_USER);          /* 0x004BC120 (0x0044DF18), before the script's start */
     if (play.script_loaded) {
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_START);
@@ -578,6 +579,7 @@ static void play_leave_scene(void)
     sceneanim_end();
     piemenu_close();
     use_leave_scene();
+    history_leave_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BB607 */
     combat_leave_scene();
     generate_leave_scene();
     treasure_leave_scene();

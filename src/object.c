@@ -517,6 +517,8 @@ static void start_state(u8 *object, int index)
     }
 }
 
+static int s_restoring;             /* ours: object_restore makes it */
+
 /* silver.exe 0x004C4774 object_new_character: an object, its parts, its
  * script run, at the place. The object's address, or a NEW_ value. */
 static s32 new_character(const char *given)
@@ -592,7 +594,9 @@ static s32 new_character(const char *given)
     model = script_memory(o->parts[0], PARTS[0][1]);
     put_float(model + MODEL_5C, MODEL_5C_FIRST);      /* 0x004C2E18 */
     put_float(model + MODEL_60, MODEL_60_FIRST);
-    pie_character_items(o->address);    /* 0x004C4BE3 */
+    if (!s_restoring) {                 /* 0x0051EBD9 clears the list it reads */
+        pie_character_items(o->address);    /* 0x004C4BE3 */
+    }
 
     /* 0x004BC474: the place. */
     place = script_memory(s_place, PLACE_SIZE);
@@ -1812,6 +1816,142 @@ void object_place(int index, const float position[3], float angle)
         put_float(model + MODEL_POSITION_2 + 4 * (u32)i, position[i]);
     }
     s_objects[index].angle = angle;
+}
+
+/* What a history record keeps of an object (silver.exe 0x0051E5B4). */
+#define RECORD_FLAGS_18_KEPT 0xF3FFF7FEu    /* 0x0051E684 */
+#define RECORD_FLAGS_1C_KEPT 0xFFFEFF38u    /* 0x0051E695 */
+#define STATS_4 0x04                        /* not named yet */
+#define STATS_HIT_POINTS 0x1C
+#define STATS_20 0x20                       /* not named yet */
+#define PART_80_FIRST 0x00                  /* not named yet */
+#define NAME_DOT_FLAG 0x200000u             /* 0x0051F528: the name ends in '.' */
+static const u32 RECORD_EQUIPPED[OBJECT_RECORD_EQUIPPED] = { 0xE4, 0xF0, 0x108, 0xFC };
+
+int object_record(int index, struct object_record *r)
+{
+    const struct object *o;
+    const u8 *object, *model, *stats, *part70, *part80;
+    int i, k, node, octant, pairs = 0;
+
+    if (index < 0 || index >= OBJECTS_MAX || s_objects[index].address == 0) {
+        return 0;
+    }
+    o = &s_objects[index];
+    object = script_memory(o->address, OBJECT_SIZE);
+    model = script_memory(o->parts[0], PARTS[0][1]);
+    stats = script_memory(rd_u32(object + OBJECT_STATS), 4 + STATS_20);
+    part70 = script_memory(rd_u32(object + OBJECT_PART_70), 0x10C);
+    part80 = script_memory(rd_u32(object + OBJECT_PART_80), 4);
+    if (object == NULL || model == NULL) {
+        return 0;
+    }
+    memset(r, 0, sizeof(*r));
+    r->flags = rd_u32(object + OBJECT_FLAGS);
+    r->start_word = rd_u32(object + OBJECT_START_WORD);
+    r->flags18 = rd_u32(object + OBJECT_FLAGS_18) & RECORD_FLAGS_18_KEPT;
+    r->flags1c = rd_u32(object + OBJECT_FLAGS_1C) & RECORD_FLAGS_1C_KEPT;
+    r->id = rd_u32(object + OBJECT_ID);
+    for (i = 0; i < 3; i++) {
+        r->at[i] = (s32)rd_f32(model + MODEL_POSITION + 4 * (u32)i);
+    }
+    r->angle = (s32)o->angle;
+    if (stats != NULL) {
+        r->stats_4 = rd_u32(stats + STATS_4);
+        r->hit_points = rd_u32(stats + STATS_HIT_POINTS);
+        r->stats_20 = rd_u32(stats + STATS_20);
+    }
+    r->part80 = part80 != NULL ? rd_u32(part80 + PART_80_FIRST) : 0;
+    for (i = 0; i < OBJECT_RECORD_EQUIPPED; i++) {
+        u32 item = part70 != NULL ? rd_u32(part70 + RECORD_EQUIPPED[i]) : 0;
+
+        r->equipped[i] = item != 0 ? pie_item_index(item) : -1;
+    }
+    /* Not done: the AI's running behaviours and variant (0x0048C41C). */
+    r->ai_mask = 0;
+    r->ai_variant = -1;
+    for (i = 0; i < OBJECT_RECORD_ITEMS * 2; i++) {
+        r->items[i] = -1;
+    }
+    /* 0x0051E8BC: a character's own pie, nodes from the last. */
+    if (!(r->flags & OBJECT_FLAG_HERO)) {
+        for (node = PIE_NODES - 1; node >= 0; node--) {
+            for (octant = 0; octant < PIE_OCTANTS; octant++) {
+                u32 items[PIE_OCTANT_ITEMS];
+
+                if (!pie_octant(o->address, node, octant, items)) {
+                    continue;
+                }
+                for (k = 0; k < PIE_OCTANT_ITEMS && pairs < OBJECT_RECORD_ITEMS; k++) {
+                    if (items[k] != 0) {
+                        r->items[2 * pairs] = pie_item_index(items[k]);
+                        r->items[2 * pairs + 1] = (s32)pie_item_state(items[k]);
+                        pairs++;
+                    }
+                }
+            }
+        }
+    }
+    return 1;
+}
+
+/* silver.exe 0x0051EB88, with 0x0051F4AC for the name. Not done:
+ * 0x004C38CC with the stats' +4, the heroes' items (0x0051EDC4), the AI
+ * (engine function 80 with the mask, 0x0048D0E8 with the variant). */
+int object_restore(const struct object_record *r)
+{
+    u32 table = (u32)script_variable(SCRIPT_VAR_CHARACTERS);
+    const u8 *entry = script_memory(table + (((r->id >> 16) - 1) & 0xFFFF) * CHARACTER_ENTRY, 4);
+    const char *base = entry != NULL ? script_string(rd_u32(entry)) : NULL;
+    char name[OBJECT_NAME_SIZE];
+    int letter, index, i;
+    u8 *object, *stats, *part80;
+    s32 made;
+
+    letter = r->flags & OBJECT_FLAG_INANIMATE ? 'B' : r->flags & OBJECT_FLAG_ENEMY ? 'F'
+           : r->flags & OBJECT_FLAG_HERO ? 'H' : r->flags & OBJECT_FLAG_NPC ? 'N' : 0;
+    if (base == NULL || letter == 0) {
+        slv_log("history: no character for id 0x%x\n", (unsigned)r->id);
+        return -1;
+    }
+    if ((r->id & OBJECT_INSTANCE_MASK) != 0) {
+        snprintf(name, sizeof(name), "%c%s%u%s", letter, base, (unsigned)(r->id & OBJECT_INSTANCE_MASK),
+                 r->flags & NAME_DOT_FLAG ? "." : "");
+    } else {
+        snprintf(name, sizeof(name), "%c%s%s", letter, base, r->flags & NAME_DOT_FLAG ? "." : "");
+    }
+    s_restoring = 1;
+    made = make_at(name, r->at, r->angle, r->start_word);
+    s_restoring = 0;
+    index = object_index((u32)made);
+    object = made != 0 ? script_memory((u32)made, OBJECT_SIZE) : NULL;
+    if (object == NULL) {
+        return -1;
+    }
+    wr_u32(object + OBJECT_FLAGS, r->flags);
+    wr_u32(object + OBJECT_FLAGS_18, r->flags18);
+    wr_u32(object + OBJECT_FLAGS_1C, r->flags1c);
+    stats = script_memory(rd_u32(object + OBJECT_STATS), 4 + STATS_20);
+    if (stats != NULL) {
+        wr_u32(stats + STATS_4, r->stats_4);
+        wr_u32(stats + STATS_HIT_POINTS, r->hit_points);
+        wr_u32(stats + STATS_20, r->stats_20);
+    }
+    part80 = script_memory(rd_u32(object + OBJECT_PART_80), 4);
+    if (part80 != NULL) {
+        wr_u32(part80 + PART_80_FIRST, r->part80);
+    }
+    if (!(r->flags & OBJECT_FLAG_HERO)) {
+        for (i = 0; i < OBJECT_RECORD_ITEMS && r->items[2 * i] != -1; i++) {   /* 0x0051E9FC */
+            pie_add((u32)made, r->items[2 * i], (u32)r->items[2 * i + 1], 0);
+        }
+        for (i = 0; i < OBJECT_RECORD_EQUIPPED; i++) {
+            if (r->equipped[i] != -1) {
+                pie_add((u32)made, r->equipped[i], 0, 1);
+            }
+        }
+    }
+    return index;
 }
 
 int object_kind(int index)

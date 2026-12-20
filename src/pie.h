@@ -101,6 +101,9 @@ void pie_item_free(u32 item);
 /* An item object's index in the item table, or -1. */
 int pie_item_index(u32 item);
 
+/* An item object's state (+0x16C: engine function 6's third argument). */
+u32 pie_item_state(u32 item);
+
 /* The model an item object lies on the ground as: its script name
  * without a leading digit (0x004F41D2), chars/ITEMS/<name>.CHR through
  * the model cache (0x004F4E0C). NULL when it has none. */
