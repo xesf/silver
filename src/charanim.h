@@ -46,6 +46,8 @@ int charanim_playing(int object, const struct anim **anim, float *frame);
 int charanim_held(int object, const struct anim **anim, float *frame);
 
 /* The handle an object plays, 0 for none. */
+/* Whether the animation playing has reached its end once (or none plays). */
+int charanim_ended(int object);
 int charanim_handle(int object);
 
 /* The object at a pool index plays nothing now (engine function 92

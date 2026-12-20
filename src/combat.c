@@ -57,6 +57,7 @@
 #define KIND_6 6
 #define KIND_16 16
 #define KIND_1 1
+#define KIND_2 2                        /* the bows (BowBob's stand, 0x004C76D4) */
 #define KIND_7 7                        /* the wands (the ice staff, ...): they cast (0x004CDD40) */
 #define ITEM_CODE 0x34                  /* the entry's own number; a wand's picks its shot (0x004D1C56) */
 #define CODE_ICE_STAFF 0x30
@@ -775,6 +776,48 @@ static void fight(int index)
     }
 }
 
+/* The stands (general animations), by the item readied (0x004C759C). */
+#define GEN_USTAND 0x00                 /* none readied */
+#define GEN_BOW_BOB 0x2C                /* a bow (KIND_2) */
+#define GEN_MAGIC_BOB 0x4C              /* magic (KIND_6): "magkbob" */
+#define GEN_STAND 0x54                  /* any other item */
+
+/* silver.exe 0x004C759C char_stand_anim: the stand for what it has
+ * readied (part +0x70's +0xF0). */
+static int stand_slot(int index)
+{
+    u32 part = get(object_address(index) + OBJECT_PART_70), weapon = part != 0 ? get(part + PART_70_WEAPON) : 0;
+    u32 entry = weapon != 0 ? get(weapon + ITEM_OBJECT_ENTRY) : 0;
+
+    if (weapon == 0 || entry == 0) {
+        return GEN_USTAND;
+    }
+    if (get(entry + ITEM_KIND) == KIND_2) {
+        return GEN_BOW_BOB;
+    }
+    return get(entry + ITEM_KIND) == KIND_6 ? GEN_MAGIC_BOB : GEN_STAND;
+}
+
+/* silver.exe 0x004C7798 char_stand's tick, the part done: a character
+ * standing (state 13) whose animation has ended plays its stand
+ * (0x004C759C) when another plays (0x004DCB70), magkbob with magic
+ * readied (0x004C7932); a stand that loops plays on. Not done: the
+ * fliers (0x004C7DC4), +0x10 0xC50000 (0x0053DE24), 0x0053B3A0 and
+ * what follows 0x004C87A8. */
+static void stand_tick(int index)
+{
+    u32 address = object_address(index);
+    struct mover *m = &s_moves[index];
+    int handle;
+
+    if (address == 0 || m->playing || m->dying || m->down || get(address + OBJECT_STATE) != OBJECT_STANDING
+        || !charanim_ended(index) || movement_walking(index) || movement_flying(index)
+        || (handle = general_handle(index, stand_slot(index))) == 0 || handle == charanim_handle(index)) {
+        return;
+    }
+    charanim_play(index, handle, 0);
+}
+
 void combat_tick(void)
 {
     int i;
@@ -812,6 +855,7 @@ void combat_tick(void)
             m->waits = 0;
             combat_move(i, m->kind, m->point);
         }
+        stand_tick(i);
     }
 }
 

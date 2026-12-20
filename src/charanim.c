@@ -166,6 +166,18 @@ int charanim_held(int object, const struct anim **anim, float *frame)
     return 1;
 }
 
+/* Whether the animation playing has reached its end at least once (the
+ * model's +0x2C, 0x00472FA3 .. 0x00473045; restarting clears it). */
+int charanim_ended(int object)
+{
+    const struct anim *a;
+
+    if (object < 0 || object >= OBJECT_VIEW_MAX || (a = charanim_get(s_playing[object].handle)) == NULL) {
+        return 1;
+    }
+    return (g_clock - s_playing[object].base) * SPEED >= (float)(a->frames - 1);
+}
+
 int charanim_handle(int object)
 {
     return object >= 0 && object < OBJECT_VIEW_MAX ? s_playing[object].handle : 0;

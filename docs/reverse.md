@@ -1639,3 +1639,14 @@ that walked its AI list to the end goes on (`0x00511710`).
   way is clear (`0x0048F2FC`), turning to the target first when it
   does not face it within cos 0.707 (`0x0048F0B0`). Ours fights as
   behaviour 7 does.
+- `char_stand_tick` (`0x004C7798`) runs while a character stands
+  (state 13). When the model's animation has ended (+0x2C), it plays the
+  stand that `char_stand_anim` (`0x004C759C`) picks for the item readied
+  (part +0x70's +0xF0). The stands are UStand (none), BowBob (a bow),
+  magkbob (magic) and Stand (any other item). `char_anim_is`
+  (`0x004DCB70`) checks whether that stand is the one playing, and
+  `char_anim_play_general` (`0x004DC950`) plays it. A stand that
+  changes is what engine function 92 sees in Inwiztow: Othias readies
+  fire magic, and his UStand gives way to magkbob.
+- Engine function 231 (`0x004354E4`) turns an object to a point, as
+  function 53 does.
