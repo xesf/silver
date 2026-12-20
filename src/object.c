@@ -217,6 +217,7 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 #define NATIVE_TAG 268              /* 0x0042A218 */
 #define NATIVE_CHARACTER_ID 102     /* 0x004366AC */
 #define NATIVE_TAG_ALL 264          /* 0x0042A190 */
+#define NATIVE_TEMPLATE_AI 81       /* 0x0048DFC0 */
 
 /* Engine function 103's answer: one vector for every call (0x00592A48). */
 #define WHOLE_POSITION_SIZE 12
@@ -901,6 +902,7 @@ static int template_name(s32 index, s32 instance, char *full, u32 *word)
 #define FLAGS_18_TEMPLATE_12 0x800000u  /* not named yet */
 
 static u32 word_at(u32 address);
+static struct object *character_checked(s32 address, int fn);
 
 static u32 template_address(s32 index)
 {
@@ -941,6 +943,27 @@ static void template_setup(u32 object, u32 template)
         slv_log("%s: the template's animations %d, %d are not done\n", (const char *)o + OBJECT_NAME,
                 (int)sleep, (int)wake);
     }
+}
+
+/* silver.exe 0x0048DFC0: f81(character, template), the template's AI
+ * (after its items) given to a character made already. */
+static s32 native_template_ai(s32 object, s32 index, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_TEMPLATE_AI);
+    u32 template = template_address(index), at;
+
+    (void)c;
+    (void)d;
+    if (o == NULL || template == 0) {
+        return 0;
+    }
+    for (at = template + TEMPLATE_ITEMS; (s32)word_at(at) != -1; at += 12) {
+        if ((s32)word_at(at) < TEMPLATE_ITEM_EXTRA_BELOW) {
+            at += 4;
+        }
+    }
+    ai_template(o->address, at + 4, 0);
+    return 0;
 }
 
 static s32 from_template(s32 index, s32 instance, const s32 at[3], s32 angle)
@@ -1686,7 +1709,8 @@ static const struct {
     { NATIVE_SCALE, native_scale },
     { NATIVE_RANDOM, native_random },
     { NATIVE_TAG, native_tag },
-    { NATIVE_TAG_ALL, native_tag_all }
+    { NATIVE_TAG_ALL, native_tag_all },
+    { NATIVE_TEMPLATE_AI, native_template_ai }
 };
 #define CHARACTER_NATIVE_COUNT ((int)(sizeof(CHARACTER_NATIVES) / sizeof(CHARACTER_NATIVES[0])))
 

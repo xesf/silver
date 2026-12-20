@@ -1243,3 +1243,10 @@ particles are not done.
   (`item_place` `0x005036E4`) of the character's pie (0: the party's,
   `0x005D764C`; else the character's +0xD4) that are the item or are
   shown by the same name (entry +0x28, compared without case).
+- Engine function 81 (`char_template_ai` `0x0048DFC0`): f81(character,
+  template) reads the template (`0x0068D370`, entries of 8 bytes) past
+  its four words and its items, and gives the character its AI as a new
+  one gets it (`0x0048DB70`), never held: behaviour 2's level and
+  parameters (`0x0048C5F0`) and its variant (`0x0048D0E8`), then each
+  behaviour's record +0x04 set, its level, its parameters and its start
+  (`0x0048CF24`).
