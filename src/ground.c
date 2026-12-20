@@ -2,10 +2,13 @@
  * ground.c - item objects lying on the ground (ground.h).
  */
 
+#include <math.h>
 #include <string.h>
 
 #include "ground.h"
+#include "object.h"
 #include "pie.h"
+#include "script.h"
 
 #define PUT_HEIGHT 8.0f             /* 0x005859E8: above the owner's place */
 #define FLOOR_RAY_ABOVE 40.0f       /* 0x004FF79A: the floor ray starts this far above */
@@ -19,6 +22,8 @@ struct lying {
     float position[3];              /* the item's +0x5C */
     float velocity[3];              /* +0x78 */
     int resting;
+    int sliding;                    /* +0x134: ticks left of engine function 155's slide */
+    float slide_to[3];              /* +0x138 */
 };
 
 static struct lying s_lying[GROUND_MAX];
@@ -65,6 +70,7 @@ int ground_drop(u32 owner, u32 item, const float from[3], const float velocity[3
     s_lying[i].position[2] = from[2];
     memcpy(s_lying[i].velocity, velocity, sizeof(s_lying[i].velocity));
     s_lying[i].resting = 0;
+    s_lying[i].sliding = -1;
     return 1;
 }
 
@@ -82,6 +88,7 @@ int ground_place(u32 item, const float at[3])
     memcpy(s_lying[i].position, at, sizeof(s_lying[i].position));
     memset(s_lying[i].velocity, 0, sizeof(s_lying[i].velocity));
     s_lying[i].resting = 1;
+    s_lying[i].sliding = -1;
     return 1;
 }
 
@@ -112,15 +119,72 @@ static void fly(struct lying *l)
     }
 }
 
+/* silver.exe 0x004F718C: one tick of a slide; at its end the item is
+ * at the point and rests (0x004FFDC8). Not done: its shadow's height
+ * (0x005000B0 with 40 above, item +0xAC), its sound (0x004585A4) and
+ * 0x004F4954, 0x004F49BC. */
+static void slide(struct lying *l)
+{
+    u8 *o;
+    int i;
+
+    if (l->sliding > 0) {
+        for (i = 0; i < 3; i++) {
+            l->position[i] += l->velocity[i];
+        }
+        l->sliding--;
+        return;
+    }
+    memcpy(l->position, l->slide_to, sizeof(l->position));
+    memset(l->velocity, 0, sizeof(l->velocity));
+    l->resting = 1;
+    l->sliding = -1;
+    if ((o = script_memory(l->item, OBJECT_SIZE)) != NULL) {
+        wr_u32(o + OBJECT_STATE, 0);
+    }
+}
+
 void ground_tick(void)
 {
     int i;
 
     for (i = 0; i < GROUND_MAX; i++) {
-        if (s_lying[i].item != 0 && !s_lying[i].resting) {
+        if (s_lying[i].item == 0 || s_lying[i].resting) {
+            continue;
+        }
+        if (s_lying[i].sliding >= 0) {
+            slide(&s_lying[i]);
+        } else {
             fly(&s_lying[i]);
         }
     }
+}
+
+int ground_slide(u32 item, const float to[3], float speed)
+{
+    struct lying *l = NULL;
+    float d[3], length;
+    int i;
+
+    for (i = 0; i < GROUND_MAX && l == NULL; i++) {
+        if (s_lying[i].item == item) {
+            l = &s_lying[i];
+        }
+    }
+    if (l == NULL || speed <= 0) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        d[i] = to[i] - l->position[i];
+    }
+    length = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);    /* 0x00475F28 */
+    for (i = 0; i < 3; i++) {
+        l->velocity[i] = length > 0 ? d[i] / length * speed : 0.0f;
+    }
+    memcpy(l->slide_to, to, sizeof(l->slide_to));
+    l->sliding = (int)(length / speed);
+    l->resting = 0;
+    return 1;
 }
 
 int ground_view(int slot, struct ground_view *out)

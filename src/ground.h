@@ -43,6 +43,11 @@ void ground_tick(void);
  * init_item_at_pos). 0 when there is no room. */
 int ground_place(u32 item, const float at[3]);
 
+/* silver.exe 0x004F6F1C: the item lying on the ground slides straight
+ * to `to` at `speed` units a tick, then rests there (engine function
+ * 155). 0 when it is not on the ground. */
+int ground_slide(u32 item, const float to[3], float speed);
+
 /* An item on the ground by slot, 0 .. GROUND_MAX - 1: 0 when the slot
  * is empty. */
 int ground_view(int slot, struct ground_view *out);

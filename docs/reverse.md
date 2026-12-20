@@ -1369,3 +1369,22 @@ that walked its AI list to the end goes on (`0x00511710`).
   a light flash every 30. Engine function 286 (`geffects_composite_end`
   `0x0042689C`) sets +0x70 to 0: the next tick stops the glow, fades the
   sound out (0x53) and frees the object. Ours: not the light.
+- Engine function 227 (`dialog_face_each_other` `0x0042F750`): f227(a,
+  b), each character's part +0x80 +0x3C the other, and each turns to
+  face the other (event `0x0042F9E0`: `0x004CD0A8` toward its position).
+- Engine function 146 (`init_char_named_at_door` `0x004345DC`): f146(door,
+  name, angle, word), engine function 147 at the door's slot point
+  (+0x40, whole numbers, as 150); the movement part's +0x348 the door.
+- Engine function 64 (`0x00434980`): f64(door, count, kind, life), a
+  particle parent on a door (`psys_door` `0x00466E68` with the door's
+  polygon from `0x004B7C28`): +0x14C the polygon, +0xBC the count,
+  +0xB4 the life (-1 for ever), its emitter fields by the kind (0, 1,
+  2), an event every 600 ticks (`0x00456DCC`). Doors past H stop the
+  game.
+- Engine function 155 (`item_slide_to` `0x004F6F1C`): f155(item, &x y z,
+  speed as float bits): the item's state 1, its velocity the way there
+  (`0x00475F28` normalises it) times the speed, +0x134 the ticks (length
+  / speed), +0x138 the point; heroes walking to pick it up stop. Its
+  event (`0x004F718C`) moves it a step a tick, its shadow on the floor
+  under it; at the end it is at the point, state 0, and rests
+  (`0x004FFDC8`).

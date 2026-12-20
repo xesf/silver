@@ -128,6 +128,7 @@ static u32 s_items_made;
 #define NATIVE_ITEM_OBJECT 175          /* 0x0042FBC0 */
 #define NATIVE_ITEM_COUNT 66            /* 0x00451AE8 */
 #define NATIVE_ITEM_AT 154              /* 0x004F3730 init_item_at_pos */
+#define NATIVE_ITEM_SLIDE 155           /* 0x004F6F1C */
 #define NATIVE_READY_INDEX 85           /* 0x004336E4 */
 #define NATIVE_UNEQUIP_ALL 97           /* 0x00504F54 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
@@ -999,6 +1000,34 @@ static s32 native_item_at(s32 point, s32 index, s32 angle, s32 state)
     return (s32)item;
 }
 
+/* silver.exe 0x004F6F1C item_slide_to: f155(item, &x y z, speed as a
+ * float's bits), the item slides to the point (ground_slide); state 1
+ * while it moves. Not done: the heroes walking to pick it up stop
+ * (movement +0x104 5, 0x004C45B0). */
+static s32 native_item_slide(s32 item, s32 point, s32 speed_bits, s32 d)
+{
+    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
+    u8 bits[4];
+    float to[3];
+    int i;
+
+    (void)d;
+    if (item == 0 || p == NULL) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_ITEM_SLIDE);
+        return 0;
+    }
+    wr_u32(bits, (u32)speed_bits);
+    for (i = 0; i < 3; i++) {
+        to[i] = (float)rd_s32(p + 4 * i);
+    }
+    if (!ground_slide((u32)item, to, rd_f32(bits))) {
+        slv_log("item_slide_to: the item is not on the ground\n");
+        return 0;
+    }
+    put((u32)item + OBJECT_STATE, 1);
+    return 0;
+}
+
 /* silver.exe 0x00451AE8: f66(character or 0, index), item_count. */
 static s32 native_item_count(s32 character, s32 index, s32 c, s32 d)
 {
@@ -1099,6 +1128,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_OBJECT, NULL);
     script_set_native(NATIVE_ITEM_COUNT, NULL);
     script_set_native(NATIVE_ITEM_AT, NULL);
+    script_set_native(NATIVE_ITEM_SLIDE, NULL);
     script_set_native(NATIVE_READY_INDEX, NULL);
     script_set_native(NATIVE_UNEQUIP_ALL, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
@@ -1117,6 +1147,7 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_OBJECT, native_item_object);
     script_set_native(NATIVE_ITEM_COUNT, native_item_count);
     script_set_native(NATIVE_ITEM_AT, native_item_at);
+    script_set_native(NATIVE_ITEM_SLIDE, native_item_slide);
     script_set_native(NATIVE_READY_INDEX, native_ready_index);
     script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);

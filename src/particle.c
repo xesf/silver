@@ -24,6 +24,11 @@
 #define NATIVE_DUST 65                  /* 0x004664D4 */
 #define DUST_NAME "dust"                /* 0x0057D7D4 */
 #define NATIVE_COMPOSITE 232            /* 0x00425A1C */
+#define NATIVE_DOOR_EFFECT 64           /* 0x00434980 */
+#define DOOR_EFFECT_NAME "door"         /* ours: 0x00466E68 gives no name */
+#define DOORS_MAX 8                     /* 0x0043499D */
+#define PARENT_DOOR PARENT_FOLLOWS_OBJECT /* +0x14C: the door's polygon; ours its letter */
+#define PARENT_DOOR_COUNT 0xBC          /* f64's second word */
 #define NATIVE_COMPOSITE_END 286        /* 0x0042689C */
 #define NATIVE_SFX_FADE_IN 127          /* 0x004128E4 */
 #define NATIVE_SFX_FADE_OUT 159         /* 0x0041296C */
@@ -241,6 +246,29 @@ static s32 native_composite_end(s32 a, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00434980: f64(door, count, kind, life), a particle
+ * parent on a door of the scene (0x00466E68 with the door's polygon,
+ * 0x004B7C28): its emitter fields by the kind; the parent. The original
+ * stops the game for a door past H. */
+static s32 native_door_effect(s32 letter, s32 count, s32 kind, s32 life)
+{
+    u32 address;
+    u8 *parent;
+
+    if (letter < 0 || letter >= DOORS_MAX) {
+        slv_log("Door out of range (f%d)\n", NATIVE_DOOR_EFFECT);
+        return 0;
+    }
+    if ((address = new_parent(DOOR_EFFECT_NAME)) == 0 || (parent = script_memory(address, OBJECT_SIZE)) == NULL) {
+        return 0;
+    }
+    wr_u32(parent + PARENT_DOOR, (u32)letter);
+    wr_u32(parent + PARENT_DOOR_COUNT, (u32)count);
+    wr_u32(parent + PARENT_LEFT, (u32)life);
+    (void)kind;                         /* the emitter's fields: not done */
+    return (s32)address;
+}
+
 /* silver.exe 0x0045E154 particle_stop: the parent makes no more. */
 static s32 native_stop(s32 a, s32 b, s32 c, s32 d)
 {
@@ -313,6 +341,7 @@ void particle_tick(void)
 void particle_init_natives(void)
 {
     script_set_native(NATIVE_COMPOSITE, native_composite);
+    script_set_native(NATIVE_DOOR_EFFECT, native_door_effect);
     script_set_native(NATIVE_COMPOSITE_END, native_composite_end);
     script_set_native(NATIVE_NEW_EFFECT, native_new_effect);
     script_set_native(NATIVE_STOP, native_stop);
@@ -347,5 +376,6 @@ void particle_free(void)
     script_set_native(NATIVE_STOP, NULL);
     script_set_native(NATIVE_DUST, NULL);
     script_set_native(NATIVE_COMPOSITE, NULL);
+    script_set_native(NATIVE_DOOR_EFFECT, NULL);
     script_set_native(NATIVE_COMPOSITE_END, NULL);
 }

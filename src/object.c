@@ -135,6 +135,7 @@ static const int LIST_MAX[LIST_COUNT] = { 8, 8, 16, 8 };
 enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 
 #define NATIVE_NEW_CHARACTER 147    /* 0x00432754 */
+#define NATIVE_NAMED_AT_DOOR 146    /* 0x004345DC */
 #define NATIVE_NEW_FROM_TEMPLATE 151    /* 0x00432864 */
 #define NATIVE_FIND_CHARACTER 105   /* 0x0042FC84 */
 #define NATIVE_NEW_AT_DOOR 150      /* 0x004346B0 */
@@ -861,6 +862,26 @@ static s32 native_new_character(s32 position, s32 name_address, s32 angle, s32 w
     if (!read_position(position, at)) {
         return 0;
     }
+    return make_at(script_string((u32)name_address), at, angle, (u32)word);
+}
+
+/* Engine function 146 (silver.exe 0x004345DC): f146(door, name, angle,
+ * word), engine function 147 at the door's point (its slot's +0x40,
+ * in whole numbers, as engine function 150). The original stops the game for a door the scene
+ * has not; ours logs it. Not done: the movement part's +0x348 (the
+ * door). */
+static s32 native_named_at_door(s32 letter, s32 name_address, s32 angle, s32 word)
+{
+    const struct scenemap_door *door = s_map != NULL ? scenemap_door(s_map, (int)letter) : NULL;
+    s32 at[3];
+
+    if (door == NULL) {
+        slv_log("Ensure Failed. (door) (f%d)\n", NATIVE_NAMED_AT_DOOR);
+        return 0;
+    }
+    at[0] = (s32)door->x;
+    at[1] = (s32)door->y;
+    at[2] = (s32)door->z;
     return make_at(script_string((u32)name_address), at, angle, (u32)word);
 }
 
@@ -1773,6 +1794,7 @@ int object_load_globals(void)
         pie_new_game();
     }
     script_set_native(NATIVE_NEW_CHARACTER, native_new_character);
+    script_set_native(NATIVE_NAMED_AT_DOOR, native_named_at_door);
     script_set_native(NATIVE_NEW_FROM_TEMPLATE, native_new_from_template);
     script_set_native(NATIVE_FIND_CHARACTER, native_find_character);
     script_set_native(NATIVE_NEW_AT_DOOR, native_new_at_door);
@@ -1883,6 +1905,7 @@ void object_shutdown(void)
     }
     script_set_object(SCRIPT_OBJECT_PLACE, 0);
     script_set_native(NATIVE_NEW_CHARACTER, NULL);
+    script_set_native(NATIVE_NAMED_AT_DOOR, NULL);
     script_set_native(NATIVE_NEW_FROM_TEMPLATE, NULL);
     script_set_native(NATIVE_FIND_CHARACTER, NULL);
     script_set_native(NATIVE_NEW_AT_DOOR, NULL);
