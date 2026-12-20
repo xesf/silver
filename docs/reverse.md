@@ -1257,3 +1257,10 @@ particles are not done.
   (`0x004FFDC8`). An item whose entry +0x09 has bit 0 is placed by its
   own +0x84 instead (`0x004F455C`, `0x004F49BC`). Ours lays it, without
   the angle.
+- Engine function 187 (`char_set_anim` `0x0046DF18`): f187(character,
+  &entry) loads an own animation entry ({name, slot, ...}, as in the
+  character's list, `0x0046DDE4`) for a character made already:
+  `SILVER\CHARS\` + its name without the kind letter + `\` + the
+  entry's name + `.ANM` (`0x00442D5C` on `0x005D83B4`), its +0x40 to
+  the entry's +0x08, and the entry into part +0x7C's +0x74 table at its
+  slot.

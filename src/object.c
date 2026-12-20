@@ -218,6 +218,8 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 #define NATIVE_CHARACTER_ID 102     /* 0x004366AC */
 #define NATIVE_TAG_ALL 264          /* 0x0042A190 */
 #define NATIVE_TEMPLATE_AI 81       /* 0x0048DFC0 */
+#define NATIVE_SET_ANIM 187         /* 0x0046DF18 */
+#define SET_ANIMS_MAX 16            /* ours: the most a script gives one character is 3 */
 
 /* Engine function 103's answer: one vector for every call (0x00592A48). */
 #define WHOLE_POSITION_SIZE 12
@@ -246,6 +248,8 @@ struct object {
     char base[OBJECT_NAME_SIZE];    /* its character's name: no kind letter, suffix or instance */
     float angle;                    /* degrees, from its place */
     u32 own_anims;                  /* SCRIPT_VAR_OWN_ANIMS as its script left it, or 0 */
+    u32 set_anims[SET_ANIMS_MAX];   /* entries engine function 187 gave, the newest last */
+    int set_anim_count;
 };
 
 struct character_script {
@@ -943,6 +947,27 @@ static void template_setup(u32 object, u32 template)
         slv_log("%s: the template's animations %d, %d are not done\n", (const char *)o + OBJECT_NAME,
                 (int)sleep, (int)wake);
     }
+}
+
+/* silver.exe 0x0046DF18: f187(character, &entry), an own animation
+ * entry ({name, slot, ...}) loaded for the character after it is made
+ * (chars\<character>\<name>.ANM into part +0x7C's +0x74 slot). Ours
+ * keeps the entry; the file is found when the slot is played. */
+static s32 native_set_anim(s32 object, s32 entry, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_SET_ANIM);
+
+    (void)c;
+    (void)d;
+    if (o == NULL || entry == 0) {
+        return 0;
+    }
+    if (o->set_anim_count == SET_ANIMS_MAX) {
+        memmove(o->set_anims, o->set_anims + 1, sizeof(o->set_anims) - sizeof(o->set_anims[0]));
+        o->set_anim_count--;
+    }
+    o->set_anims[o->set_anim_count++] = (u32)entry;
+    return 0;
 }
 
 /* silver.exe 0x0048DFC0: f81(character, template), the template's AI
@@ -1710,7 +1735,8 @@ static const struct {
     { NATIVE_RANDOM, native_random },
     { NATIVE_TAG, native_tag },
     { NATIVE_TAG_ALL, native_tag_all },
-    { NATIVE_TEMPLATE_AI, native_template_ai }
+    { NATIVE_TEMPLATE_AI, native_template_ai },
+    { NATIVE_SET_ANIM, native_set_anim }
 };
 #define CHARACTER_NATIVE_COUNT ((int)(sizeof(CHARACTER_NATIVES) / sizeof(CHARACTER_NATIVES[0])))
 
@@ -2078,9 +2104,16 @@ const char *object_own_anim(int index, int slot, const char **character)
 {
     const struct object *o = index >= 0 && index < OBJECTS_MAX ? &s_objects[index] : NULL;
     u32 pair, entry;
+    int i;
 
     if (o == NULL || o->address == 0) {
         return NULL;
+    }
+    for (i = o->set_anim_count - 1; i >= 0; i--) {
+        if ((s32)word_at(o->set_anims[i] + OWN_ANIM_SLOT) == slot) {
+            *character = o->base;
+            return script_string(word_at(o->set_anims[i] + OWN_ANIM_NAME));
+        }
     }
     for (pair = o->own_anims; pair != 0 && word_at(pair) != 0; pair += OWN_ANIMS_PAIR) {
         for (entry = word_at(pair); word_at(entry + OWN_ANIM_NAME) != 0; entry += OWN_ANIM_ENTRY) {
