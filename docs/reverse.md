@@ -1194,3 +1194,21 @@ function 303 (`particle_stop` `0x0045E154`) clears +0x110 and +0xB4.
 Ours makes the parent and keeps the place, target and number (in
 fields of ours) so the scripts' handles work; the emitters and the
 particles are not done.
+
+## Dialog variations, walking to a point, ids, effect scripts
+
+- Engine function 269 (`dialog_set_variation` `0x00436D44`): f269(name,
+  second name, entry) sets the entry a conversation plays next (+0x04 of
+  the conversation found by `0x0042E188`), reporting one at or past its
+  count (+0x00). Engine function 110 (`dialog_variation` `0x00436DDC`)
+  reads it.
+- Engine function 26 (`dialog_walk_to_point` `0x0042E720`): f26(object,
+  &x y z) is engine function 24 (`0x0042E5BC`: `character_walk_to`
+  `0x0047B768`, then part +0x70's +0x04 = 0 and movement +0x104 = 1)
+  with the point at an address.
+- Engine function 102 (`dialog_character_id` `0x004366AC`): a
+  character's id (+0x10).
+- Engine function 246 (`fxscript_start` `0x00437B60`): f246(table,
+  index, &point, character) makes an effect object (`fxscript_new`
+  `0x00437CE8`) running the table's entry, at the point or on the
+  character. Ours checks the arguments only.

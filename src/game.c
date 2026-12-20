@@ -19,6 +19,7 @@
 #include "generate.h"
 #include "history.h"
 #include "particle.h"
+#include "fxscript.h"
 #include "input.h"
 #include "level.h"
 #include "menu.h"
@@ -318,6 +319,7 @@ static void play_close(void)
     object_shutdown();
     history_free();
     particle_free();
+    fxscript_free();
     level_free_tables();
     banks_free_all();
     memset(&play, 0, sizeof(play));
@@ -351,6 +353,7 @@ static enum game_state game_new(void)
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     history_new_game();
     particle_init_natives();
+    fxscript_init_natives();
     play.arrival_door = 0;              /* 0x004BA3D6 */
     play.arrival_kind = ARRIVED_START;
     play.had_scene = 0;                 /* 0x00445E08 */
@@ -750,6 +753,7 @@ int game_check_scenes(void)
     }
     history_new_game();
     particle_init_natives();
+    fxscript_init_natives();
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     for (level = 0; level < level_count(); level++) {

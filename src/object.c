@@ -215,6 +215,7 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 #define NATIVE_SCALE 194            /* 0x00434F7C */
 #define NATIVE_RANDOM 211           /* 0x00406B20 */
 #define NATIVE_TAG 268              /* 0x0042A218 */
+#define NATIVE_CHARACTER_ID 102     /* 0x004366AC */
 
 /* Engine function 103's answer: one vector for every call (0x00592A48). */
 #define WHOLE_POSITION_SIZE 12
@@ -1062,6 +1063,18 @@ static struct object *character_checked(s32 address, int fn)
     return &s_objects[i];
 }
 
+/* silver.exe 0x004366AC: f102(character), its id (+0x10). */
+static s32 native_character_id(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_CHARACTER_ID);
+    const u8 *p = o != NULL ? script_memory(o->address, OBJECT_SIZE) : NULL;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    return p != NULL ? (s32)rd_u32(p + OBJECT_ID) : 0;
+}
+
 /* silver.exe 0x00431640: f103(object), the address of its position
  * in whole units (toward zero), in one vector every call shares. */
 static s32 native_position_whole(s32 object, s32 b, s32 c, s32 d)
@@ -1645,6 +1658,7 @@ static const struct {
     { NATIVE_NEAR, native_near },
     { NATIVE_HERO_NEAR, native_hero_near },
     { NATIVE_POSITION_WHOLE, native_position_whole },
+    { NATIVE_CHARACTER_ID, native_character_id },
     { NATIVE_POSITION, native_position },
     { NATIVE_SCALE, native_scale },
     { NATIVE_RANDOM, native_random },

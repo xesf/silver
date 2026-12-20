@@ -27,6 +27,8 @@
 #define NATIVE_TIMER_PAST 297           /* 0x00434C88 */
 #define NATIVE_TIMER_BETWEEN 298        /* 0x00434CCC */
 #define NATIVE_TALKING_WITH 295         /* 0x00432B84 */
+#define NATIVE_SET_VARIATION 269        /* 0x00436D44 */
+#define NATIVE_VARIATION 110            /* 0x00436DDC */
 
 /* 0x00592A84: 1 when the player started the conversation by talking to
  * a character (0x0042DAC4, which also keeps it at 0x00592A80), 0 when
@@ -597,6 +599,53 @@ static s32 native_conversation_start(s32 name_at, s32 second_at, s32 c, s32 e)
     return 1;
 }
 
+/* A conversation by the names at two script addresses, with the
+ * original's message when there is none; -1. */
+static int conversation_at(s32 name_at, s32 second_at)
+{
+    const char *name = script_string((u32)name_at);
+    const char *second = script_string((u32)second_at);
+    int index = name != NULL && second != NULL && d.loaded ? find_conversation(name, second) : -1;
+
+    if (index < 0) {
+        slv_log("**** Dialog Event '%s' '%s' Does Not Exist ****\n", name != NULL ? name : "?",
+                second != NULL ? second : "?");
+    }
+    return index;
+}
+
+/* silver.exe 0x00436D44: f269(name, second name, entry), the entry the
+ * conversation plays next; one out of its range is an error the
+ * original reports and still sets. */
+static s32 native_set_variation(s32 name_at, s32 second_at, s32 entry, s32 e)
+{
+    int index = conversation_at(name_at, second_at);
+
+    (void)e;
+    if (index < 0) {
+        return 0;
+    }
+    if (entry < 0 || entry >= d.text.conversations[index].count) {
+        slv_log("f269: entry %d out of 0..%d\n", (int)entry, d.text.conversations[index].count - 1);
+        if (entry < 0 || entry > d.text.conversations[index].count) {
+            return 0;               /* ours: kept inside the slots */
+        }
+    }
+    d.conversations[index].position = entry;
+    return 0;
+}
+
+/* silver.exe 0x00436DDC: f110(name, second name), the entry the
+ * conversation plays next. */
+static s32 native_variation(s32 name_at, s32 second_at, s32 c, s32 e)
+{
+    int index = conversation_at(name_at, second_at);
+
+    (void)c;
+    (void)e;
+    return index < 0 ? 0 : d.conversations[index].position;
+}
+
 /* The mark the sequence is at, or 0. */
 static int current_mark(void)
 {
@@ -668,6 +717,8 @@ void dialog_init_natives(void)
 {
     script_set_native(NATIVE_CONVERSATION_START, native_conversation_start);
     script_set_native(NATIVE_TALKING_WITH, native_talking_with);
+    script_set_native(NATIVE_SET_VARIATION, native_set_variation);
+    script_set_native(NATIVE_VARIATION, native_variation);
     script_set_native(NATIVE_CONVERSATION_BREAK, native_conversation_break);
     script_set_native(NATIVE_CONVERSATION_STOP, native_conversation_stop);
     script_set_native(NATIVE_CONVERSATION_RESUME, native_conversation_resume);
