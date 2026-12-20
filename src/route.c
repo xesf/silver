@@ -17,7 +17,7 @@
 #define ROUTE_MAX 4096
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -65,6 +65,8 @@ int route_load(const char *path)
             o.letter = letter - 'A';
         } else if (strcmp(word, "use") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
             o.kind = ORDER_USE;
+        } else if (strcmp(word, "spot") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
+            o.kind = ORDER_SPOT;
         } else if (strcmp(word, "attack") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_ATTACK;
         } else if (strcmp(word, "fight") == 0) {
@@ -123,6 +125,10 @@ void route_tick(int tick)
         } else if (o->kind == ORDER_USE) {
             if (!player_use_named(o->name)) {
                 slv_log("route: tick %d: %s not used\n", tick, o->name);
+            }
+        } else if (o->kind == ORDER_SPOT) {
+            if (!player_use_spot(o->letter)) {
+                slv_log("route: tick %d: hotspot %d not used\n", tick, o->letter);
             }
         } else if (o->kind == ORDER_FIGHT) {
             if (!player_fight()) {

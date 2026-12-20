@@ -98,6 +98,10 @@ static float dist2(const float a[3], const float b[3])
 /* What the pointer is on: an object (its pool index) or an item on the
  * ground (GROUND_FIRST + its slot), the nearest to the eye; -1 none. */
 #define GROUND_FIRST OBJECT_VIEW_MAX
+#define SPOT_FIRST (GROUND_FIRST + GROUND_MAX)  /* ours: then a hotspot, + its place in the map */
+#define SPOT_ALWAYS_LAST 18         /* hotspots up to this one are never turned off (0x004B3549) */
+#define SPOT_MASKED_LAST 33         /* the last with a bit in variable 53 (0x00565AF8) */
+#define SPOT_BIT_BASE 17            /* its bit: 1 << (id - this) */
 
 static int pointed(int hero_index, int x, int y)
 {
@@ -133,8 +137,25 @@ static int pointed(int hero_index, int x, int y)
     return best;
 }
 
+/* silver.exe 0x004B33B8 (a polygon of type 4 clicked): variable 39
+ * takes the hotspot's number, or 0 when variable 53 turns it off. */
+static int use_spot(const struct scenemap_spot *spot)
+{
+    int id = spot->id;
+    u32 off = (u32)script_variable(SCRIPT_VAR_SPOTS_OFF);
+
+    if (id > SPOT_ALWAYS_LAST && id <= SPOT_MASKED_LAST && (off & (1u << (id - SPOT_BIT_BASE)))) {
+        id = 0;
+    }
+    script_set_variable(SCRIPT_VAR_SPOT_USED, id);
+    return id != 0;
+}
+
 static int use(int index, int thing)
 {
+    if (thing >= SPOT_FIRST) {
+        return use_spot(&s_map->spot[thing - SPOT_FIRST]);
+    }
     use_cancel(index);
     return thing < GROUND_FIRST ? use_object(index, thing) : use_ground(index, thing - GROUND_FIRST);
 }
@@ -147,14 +168,16 @@ static int focus(int index, const struct object_view *hero_view)
     int i, best = -1, best_ahead = 0;
     float best_d = 0;
 
-    for (i = 0; i < OBJECT_VIEW_MAX + GROUND_MAX; i++) {
+    for (i = 0; i < SPOT_FIRST + s_map->spot_count; i++) {
         struct object_view v;
         struct ground_view g;
         const float *p;
         float dx, dz, d;
         int ahead;
 
-        if (i < GROUND_FIRST) {
+        if (i >= SPOT_FIRST) {
+            p = s_map->spot[i - SPOT_FIRST].centre;
+        } else if (i < GROUND_FIRST) {
             if (i == index || !object_view(i, &v) || !player_usable(i)) {
                 continue;
             }
@@ -430,6 +453,19 @@ int player_usable(int object)
     return p != NULL && (rd_u32(p + OBJECT_FLAGS) & OBJECT_FLAG_INANIMATE)
         && (rd_u32(p + OBJECT_ID) & OBJECT_ID_CHARACTER) == TREASURE_ID
         && rd_u32(p + OBJECT_STATE) == TREASURE_SHUT;
+}
+
+int player_use_spot(int id)
+{
+    struct object_view v;
+    int i;
+
+    for (i = 0; hero(&v) >= 0 && i < s_map->spot_count; i++) {
+        if (s_map->spot[i].id == id) {
+            return use_spot(&s_map->spot[i]);
+        }
+    }
+    return 0;
 }
 
 int player_use_named(const char *name)

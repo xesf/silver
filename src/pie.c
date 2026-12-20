@@ -134,6 +134,11 @@ static u32 s_items_made;
 #define NATIVE_EQUIP_INDEX 86           /* 0x004338A8 */
 #define NATIVE_DROP_INDEX 20            /* 0x005003B4 (weapon.c) */
 #define NATIVE_ITEM_FLAGS 274           /* 0x004F61E4 (items.c) */
+#define NATIVE_ITEM_154 247             /* 0x0052267C (magic.c) */
+#define NATIVE_USE_ITEM 253             /* 0x00502EA4 (weapon.c) */
+#define ITEM_OBJECT_154 0x154           /* engine function 247's word: not known */
+#define PART_70_ITEM 0x114              /* the item it uses (0x00503135) */
+#define OBJECT_FLAG_ITEM 0x80u          /* +0x20: an item object (0x0052275B) */
 #define DROP_UP 20.0f                   /* 0x00500579: the dropped item's velocity, straight up */
 #define NATIVE_READY 229                /* 0x00502C40 */
 #define NATIVE_UNEQUIP_ALL 97           /* 0x00504F54 */
@@ -1172,6 +1177,44 @@ static s32 native_drop_index(s32 character, s32 index, s32 c, s32 d)
     return (s32)item;
 }
 
+/* silver.exe 0x0052267C: f247(item, value), the item object's +0x154
+ * (magic.c; what reads it is not found yet). */
+static s32 native_item_154(s32 item, s32 value, s32 c, s32 d)
+{
+    const u8 *o = item != 0 ? script_memory((u32)item, OBJECT_SIZE) : NULL;
+
+    (void)c;
+    (void)d;
+    if (o == NULL || rd_u32(o) != OBJECT_MAGIC || !(rd_u32(o + OBJECT_FLAGS) & OBJECT_FLAG_ITEM)) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_ITEM_154);
+        return 0;
+    }
+    put((u32)item + ITEM_OBJECT_154, (u32)value);
+    return 0;
+}
+
+/* silver.exe 0x00502EA4: f253(character, item), the character uses the
+ * item it holds ("%s is not holding %s" else): state 0x27, part +0x70
+ * +0x114 the item, the use routine 0x004F943C. Ours: the item is
+ * recorded; the use is not done. */
+static s32 native_use_item(s32 character, s32 item, s32 c, s32 d)
+{
+    u32 part = character != 0 ? get((u32)character + OBJECT_PART_70) : 0;
+    static int s_missing;
+
+    (void)c;
+    (void)d;
+    if (part == 0 || item == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_USE_ITEM);
+        return 0;
+    }
+    put(part + PART_70_ITEM, (u32)item);
+    if (s_missing++ == 0) {
+        slv_log("f%d: the item's use is not done\n", NATIVE_USE_ITEM);
+    }
+    return 0;
+}
+
 /* silver.exe 0x004F61E4: f274(item, flags), the flags set in its
  * ITEM_OBJECT_STATE. */
 static s32 native_item_flags(s32 item, s32 flags, s32 c, s32 d)
@@ -1253,6 +1296,8 @@ void pie_free_all(void)
     script_set_native(NATIVE_EQUIP_INDEX, NULL);
     script_set_native(NATIVE_DROP_INDEX, NULL);
     script_set_native(NATIVE_ITEM_FLAGS, NULL);
+    script_set_native(NATIVE_ITEM_154, NULL);
+    script_set_native(NATIVE_USE_ITEM, NULL);
     script_set_native(NATIVE_READY, NULL);
     script_set_native(NATIVE_UNEQUIP_ALL, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
@@ -1276,6 +1321,8 @@ static void new_game(int all)
     script_set_native(NATIVE_EQUIP_INDEX, native_equip_index);
     script_set_native(NATIVE_DROP_INDEX, native_drop_index);
     script_set_native(NATIVE_ITEM_FLAGS, native_item_flags);
+    script_set_native(NATIVE_ITEM_154, native_item_154);
+    script_set_native(NATIVE_USE_ITEM, native_use_item);
     script_set_native(NATIVE_READY, native_ready);
     script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);

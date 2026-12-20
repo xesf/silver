@@ -1540,3 +1540,17 @@ that walked its AI list to the end goes on (`0x00511710`).
   counts an enemy running behaviour 9 (AI +0x678) as a threat. The walk
   zones are 2D polygons that can lie over one another (a perch, a
   stair): ours picks the one whose floor is nearest the point's height.
+- The library areas and TELEROOM: behaviour 8 `ai_swoop` (`0x0049F86C`,
+  a flier's attack: state 1 waits for a target, 2 flies near it,
+  `0x00486800` within 8 times its reach at the height of the target's
+  bone 0x1C, by `0x00488080`; 3 to 7 attack and climb; one it no longer
+  senses sends it to 4). Engine functions 247 `item_set_154`
+  (`0x0052267C`, an item object's +0x154), 30 `char_aim_at`
+  (`0x00491338`, as 28 with the ranged strike routine `0x004CE528`) and
+  253 `char_use_item` (`0x00502EA4`: state 0x27, part +0x70 +0x114 the
+  item, `0x004F943C`). Hotspots: a walk-map polygon of type 4 with its
+  number at +0x25; clicking one (`player_click_polygon` `0x004B33B8`,
+  from the pick `0x004B35FC`) sets script variable 39 (`0x00565BDC`) to
+  it, except numbers 19 to 33 whose bit (1 << (number - 17), the table
+  `0x00565AF8`) is set in variable 53 (`0x0068D638`, cleared at a scene's
+  start `0x004BB521`). TELEROOM's lever is hotspot 18.

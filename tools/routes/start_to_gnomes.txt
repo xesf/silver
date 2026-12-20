@@ -1,12 +1,13 @@
-# A new game from the start to the gnomes' libraries: the training, the
+# A new game from the start to Tyronis in TELEROOM: the training, the
 # grunts in Davhouse, Barabott, SubArch, Dockside, Barabott again,
 # ExBarrac, Barrlink, Havenadd's gate, H_ToRain, the rebel camp (both
 # acts with Duke), the caves and the tomb, the gnomes' outer gate (the
 # talk with the Wizard's door, Grandad's barge), the entrance fight,
-# EASTOWER, MIDDLE, GNOLIB1 (the imps off their perch), GNOSNAKE and
-# GNOLIB2. The heal orders stand in for the potions a player drinks.
+# EASTOWER, MIDDLE, GNOLIB1 (the imps off their perch), GNOSNAKE,
+# GNOLIB2, the library areas and TELEROOM. The heal orders stand in
+# for the potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=193500
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=221500
 10000 door C
 11000 use TREASURE
 12500 pickup
@@ -435,3 +436,51 @@
 192500 fight
 192900 heal
 193000 where
+193100 fight
+193500 fight
+193900 heal
+194000 where
+194100 door A
+196100 fight
+196500 fight
+196900 heal
+197000 where
+197100 door B
+199100 fight
+199500 fight
+199900 heal
+200000 where
+200100 door A
+202100 fight
+202400 heal
+202600 fight
+202900 heal
+203100 fight
+203400 heal
+203600 fight
+203900 heal
+204100 fight
+204400 heal
+204600 fight
+204900 heal
+205100 where
+205200 fight
+205600 fight
+206000 heal
+206100 where
+206200 door B
+208200 fight
+208600 fight
+209000 heal
+209100 where
+209200 door A
+211200 fight
+211600 fight
+212000 heal
+212100 where
+212200 door B
+214200 where
+215200 where
+215300 door B
+218200 where
+221200 where

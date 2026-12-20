@@ -83,9 +83,13 @@
 #define BEHAVIOUR_COMBAT 7              /* fights the target behaviour 0 chose */
 #define BEHAVIOUR_WAYPOINTS 10          /* walks or flies between waypoints */
 #define BEHAVIOUR_LIST 13               /* plays the script's action list */
+#define BEHAVIOUR_8 8                   /* a flier's attack (0x0049F86C) */
 #define BEHAVIOUR_9 9                   /* closes in on its target and strikes (0x004AFD50) */
 #define MELEE_WAIT 1                    /* behaviour 9's states: no target yet */
 #define MELEE_CHOOSE 13                 /* with one, it chooses how to fight it */
+#define SWOOP_WAIT 1                    /* behaviour 8's states: no target yet */
+#define SWOOP_FLY 2                     /* it flies near the target */
+#define SWOOP_STRIKE 3                  /* there it attacks */
 
 /* Behaviour 13's states (0x004A8D94). */
 enum {
@@ -1615,7 +1619,6 @@ static void behaviour_missing(u32 object)
  * needs them and keeps the levels in s_group. */
 #define BEHAVIOUR_GROUP 1
 #define BEHAVIOUR_3 3                   /* AI +0x258: running, it keeps a lone group going */
-#define BEHAVIOUR_8 8
 #define REC1_GROUP REC_PARAMS           /* parameter 0: the group's number */
 #define REC1_LEADER (REC_PARAMS + 0x04) /* the member that shares out the foes */
 #define REC1_ALONE (REC_PARAMS + 0x10)  /* the last one, and no generator to send more */
@@ -1897,6 +1900,61 @@ static void behaviour_melee(u32 object)
     }
 }
 
+/* silver.exe 0x0049F86C: behaviour 8, a flier's attack. Every run with
+ * a target sets AI +0x40; one it no longer senses (0x00499920) sends it
+ * to state 4. State 1 waits for a target; 2 flies to a point near it
+ * (0x00486800, within 8 times its reach, at the height of the target's
+ * bone 0x1C, by engine function 198's flight 0x00488080); 3 on attack
+ * and climb again (states 3 to 7). Ours: it flies to the target, then
+ * our combat fights it (combat.c). */
+static void behaviour_swoop(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_8), block = block_of(object);
+    u32 state = rd(record + REC_STATE), target = rd(block + AI_TARGET);
+    int self = object_index(object), them = target != 0 ? object_index(target) : -1;
+    struct object_view t;
+
+    if (combat_dying(self)) {
+        return;
+    }
+    if (state != 0 && state != STATE_STOPPING) {
+        wr(block + AI_BREAK, them >= 0 ? 1 : 0);
+    }
+    switch (state) {
+    case 0:
+        take_pending(record);
+        wr(record + REC_STATE, SWOOP_WAIT);
+        break;
+    case SWOOP_WAIT:
+        if (them >= 0) {
+            wr(record + REC_STATE, SWOOP_FLY);
+        }
+        break;
+    case SWOOP_FLY:
+        if (them < 0 || combat_dying(them) || !object_view(them, &t)) {
+            wr(record + REC_STATE, SWOOP_WAIT);
+        } else {
+            movement_fly_to(self, t.position);
+            wr(record + REC_STATE, SWOOP_STRIKE);
+        }
+        break;
+    case SWOOP_STRIKE:
+        if (them < 0 || combat_dying(them)) {
+            combat_stop(self);
+            wr(record + REC_STATE, SWOOP_WAIT);
+        } else if (!movement_flying(self) && !combat_fighting(self)) {
+            combat_fight(self, them);
+        }
+        break;
+    case STATE_STOPPING:
+        combat_stop(self);
+        record_clear(record);
+        break;
+    default:
+        break;
+    }
+}
+
 /* The routines (0x005637A4): 0 0x0049A1E4, 1 0x0049C1C4, 2 0x0048DB54,
  * 3 0x004B1210, 4 0x0040DCB0, 5 0x004A85A0, 6 0x00495A60,
  * 7 0x00495D40, 8 0x0049F86C, 9 0x004AFD50, 10 0x0049B3F0,
@@ -1916,6 +1974,8 @@ static void run_behaviour(u32 object, int fn)
         behaviour_list(object);
     } else if (fn == BEHAVIOUR_WAYPOINTS) {
         behaviour_waypoints(object);
+    } else if (fn == BEHAVIOUR_8) {
+        behaviour_swoop(object);
     } else if (fn == BEHAVIOUR_9) {
         behaviour_melee(object);
     } else {

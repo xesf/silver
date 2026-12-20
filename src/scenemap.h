@@ -58,6 +58,9 @@
 #include "silver.h"
 
 #define SCENEMAP_DOORS_MAX 16
+#define SCENEMAP_SPOTS_MAX 32
+#define SPOT_ID_FIRST 2             /* a hotspot's numbers (0x004B3549's cases) */
+#define SPOT_ID_LAST 34
 
 struct scenemap_door {
     int letter;                 /* 0 = A */
@@ -68,6 +71,13 @@ struct scenemap_door {
     float near_normal[3], near_point[3]; /* a plane before it, on the scene's side (+0x1C, +0x28) */
     int vertex_count;           /* its outline on the floor */
     const u8 *vertices;         /* u16 vertex numbers, in the chunk */
+};
+
+/* A hotspot, a polygon of type 4: the player uses it (0x004B33B8) and
+ * script variable 39 takes its number, +0x25. */
+struct scenemap_spot {
+    int id;                     /* 2 .. 34 */
+    float centre[3];            /* its vertices' mean (ours) */
 };
 
 /* A walk zone: a convex polygon of the floor. */
@@ -92,6 +102,8 @@ struct scenemap {
     int polygon_count;
     int door_count;
     struct scenemap_door door[SCENEMAP_DOORS_MAX];
+    int spot_count;
+    struct scenemap_spot spot[SCENEMAP_SPOTS_MAX];
     int vertex_count;
     const u8 *vertices;         /* x y z floats, in the chunk */
     int zone_count, portal_count, wall_count, link_count;

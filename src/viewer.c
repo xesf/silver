@@ -235,7 +235,7 @@ int viewer_list(void)
 {
     struct background bg;
     struct scenemap map;
-    int i;
+    int i, k, spots = 0, odd = 0;
 
     build_list();
     memset(&bg, 0, sizeof(bg));
@@ -253,9 +253,13 @@ int viewer_list(void)
                                 bg.height)) {
                 printf("%-40s damaged (depth or camera)\n", s_list.name[i]);
             } else {
-                printf("%-40s %5d x %-5d %d doors, %d zones, %d portals, %d steps, %d depth layers\n",
-                       s_list.name[i], bg.width, bg.height, map.door_count, map.zone_count, map.portal_count,
-                       map.link_count, depth.layer_count);
+                printf("%-40s %5d x %-5d %d doors, %d hotspots, %d zones, %d portals, %d steps, %d depth layers\n",
+                       s_list.name[i], bg.width, bg.height, map.door_count, map.spot_count, map.zone_count,
+                       map.portal_count, map.link_count, depth.layer_count);
+                spots += map.spot_count;
+                for (k = 0; k < map.spot_count; k++) {
+                    odd += map.spot[k].id < SPOT_ID_FIRST || map.spot[k].id > SPOT_ID_LAST;
+                }
             }
             scenemap_free(&map);
         } else {
@@ -263,6 +267,7 @@ int viewer_list(void)
         }
         background_free(&bg);
     }
+    printf("%d hotspots, %d with a number outside %d .. %d\n", spots, odd, SPOT_ID_FIRST, SPOT_ID_LAST);
     return s_list.count > 0 ? 0 : 1;
 }
 

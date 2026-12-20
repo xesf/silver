@@ -36,6 +36,7 @@
 #define NATIVE_FACE_NOW 33          /* 0x0043129C (dialog.c) */
 #define NATIVE_GO_THROUGH_DOOR 44   /* 0x0042EAF0 (dialog.c) */
 #define NATIVE_TURN_TO_CHARACTER 28 /* 0x00490F10 (ai.c) */
+#define NATIVE_AIM_AT 30            /* 0x00491338 (ai.c) */
 #define NATIVE_DROP_DOWN 41         /* 0x004E1770 (char.c) */
 #define NATIVE_PATH_MODE 271        /* 0x00488E64 (findpath.c) */
 #define MOVE_PATH 0x40              /* movement +0x40: its path record */
@@ -865,6 +866,20 @@ static s32 native_turn_to_character(s32 object, s32 other, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00491338: f30(character, other), it attacks the other
+ * with what it holds: part +0x70 +0x6C mode 2, +0x68 the other, the
+ * ranged strike routine 0x004CE528. Ours: it turns to the other; the
+ * shot is not done. */
+static s32 native_aim_at(s32 object, s32 other, s32 c, s32 d)
+{
+    static int s_missing;
+
+    if (s_missing++ == 0) {
+        slv_log("f%d: the shot is not done\n", NATIVE_AIM_AT);
+    }
+    return native_turn_to_character(object, other, c, d);
+}
+
 /* silver.exe 0x004E1770: f41(character), 200 ticks on (0x00448658) it
  * drops (0x004E18A0): flags +0x1A |= 0x880 and +0x1F |= 8, its flight
  * stopped, then it falls to the floor under it (0x004BC9F0), state 0x22
@@ -1015,6 +1030,7 @@ void movement_init_natives(void)
     script_set_native(NATIVE_FACE_NOW, native_face_now);
     script_set_native(NATIVE_GO_THROUGH_DOOR, native_go_through_door);
     script_set_native(NATIVE_TURN_TO_CHARACTER, native_turn_to_character);
+    script_set_native(NATIVE_AIM_AT, native_aim_at);
     script_set_native(NATIVE_DROP_DOWN, native_drop_down);
     script_set_native(NATIVE_PATH_MODE, native_path_mode);
     script_set_native(NATIVE_WALK_TO, native_walk_to);

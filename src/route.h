@@ -5,6 +5,7 @@
  *   TICK walk X Y Z     walk to a point of the floor (the pointer's walk)
  *   TICK door LETTER    use a door of the scene (A, B, ...)
  *   TICK use NAME       use the object of a character (TREASURE, ...)
+ *   TICK spot ID        use the scene's hotspot ID (a lever, ...)
  *   TICK pickup         pick up an item on the ground
  *   TICK ring           open the item ring around the hero
  *   TICK choose N       act on octant N of the open ring

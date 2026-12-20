@@ -106,12 +106,14 @@ enum {
     SCRIPT_VAR_ITEMS = 34,          /* 0x00691A08: the item table (weapons.sct) */
     SCRIPT_VAR_ITEM_COUNT = 35,     /* 0x00691A04: its entries, counted by the engine */
     SCRIPT_VAR_OBJECT = 37,         /* 0x00691A28: the running object, the fields' base */
+    SCRIPT_VAR_SPOT_USED = 39,      /* 0x00565BDC: the hotspot the player used last (0x004B3558) */
     SCRIPT_VAR_DOOR_KEYS = 41,      /* 0x0069165C: the locks (chars/door_key.sct, door.c) */
     SCRIPT_VAR_EQUIP_ITEM_1 = 43,
     SCRIPT_VAR_HANDLES = 78,
     SCRIPT_VAR_83 = 83,             /* 0x00592AAC: -1 at a new game (0x0042AB35); engine functions 110 and 269 use it */        /* 0x005D3AE0: engine function 265's four pairs (charstat.sct) */   /* 0x00565E50: of a new character's items, one to equip */
     SCRIPT_VAR_NO_CHARACTER_ITEMS = 48, /* 0x00565E40: the next character gets no items */
     SCRIPT_VAR_START_ITEMS = 49,    /* 0x00565E48: the party's first items, {index, flags} to -1 (weapons.sct) */
+    SCRIPT_VAR_SPOTS_OFF = 53,      /* 0x0068D638: hotspots 19 .. 33 the player cannot use, bit id - 17 */
     SCRIPT_VAR_WATCHED_COUNTERS = 50,   /* 0x00691A00: two item counters, +0xC and +0x2C (weapons.sct) */
     SCRIPT_VAR_STACK_ROWS = 63,     /* 0x005D75E0: a stacking item's icon, statistics and scale by count (weapons.sct) */
     SCRIPT_VAR_FIRST_SELECTED = 68, /* 0x0068D688: the first selected hero (object.c) */

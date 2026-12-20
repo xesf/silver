@@ -33,6 +33,8 @@
 #define POLYGON_TO_DOOR 0x2A
 #define POLYGON_VERTICES 0x2C
 #define POLYGON_TYPE_DOOR 3
+#define POLYGON_TYPE_SPOT 4
+#define POLYGON_SPOT 0x25           /* a hotspot's number (0x004B3533) */
 #define TRIANGLE_WORDS 3
 #define POLYGON_ZONE 0x28
 #define POLYGON_NORMAL 0x2E
@@ -470,6 +472,37 @@ int scenemap_read(struct scenemap *map, const u8 *data, u32 size)
         const u8 *stand;
         int slot;
 
+        if (zone[POLYGON_TYPE] == POLYGON_TYPE_SPOT) {
+            struct scenemap_spot *spot;
+            const u8 *v;
+            int n = rd_u16(zone + POLYGON_VERTICES);
+
+            if (map->spot_count == SCENEMAP_SPOTS_MAX || n == 0) {
+                scenemap_free(map);
+                return 0;
+            }
+            spot = &map->spot[map->spot_count++];
+            spot->id = zone[POLYGON_SPOT];
+            edge = 0;
+            for (k = 0; k < i; k++) {
+                edge += rd_u16(data + p + k * POLYGON_SIZE + POLYGON_VERTICES);
+            }
+            v = data + edge_list + 2 * edge;
+            memset(spot->centre, 0, sizeof(spot->centre));
+            for (k = 0; k < (u32)n; k++) {
+                float at[3];
+
+                if (rd_u16(v + 2 * k) >= (u32)map->vertex_count) {
+                    scenemap_free(map);
+                    return 0;
+                }
+                scenemap_vertex(map, rd_u16(v + 2 * k), at);
+                spot->centre[0] += at[0] / (float)n;
+                spot->centre[1] += at[1] / (float)n;
+                spot->centre[2] += at[2] / (float)n;
+            }
+            continue;
+        }
         if (zone[POLYGON_TYPE] != POLYGON_TYPE_DOOR) {
             continue;
         }

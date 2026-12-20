@@ -52,9 +52,10 @@ The focus rules (what is "in reach", what A uses) follow
 `../sanitarium/src/focus.c`: facing decides, reach by the thing's box,
 and doors and exits count as things.
 
-Done so far (`player.c`): A (Enter, Space) uses the nearest shut chest
-or item on the ground within 500, things ahead of the hero first; a
-click or tap on one uses it. R1 / L1 and doors as things are not done.
+Done so far (`player.c`): A (Enter, Space) uses the nearest shut chest,
+item on the ground or hotspot (a lever: a walk-map polygon of type 4,
+by its middle) within 500, things ahead of the hero first; a click or
+tap on a chest or an item uses it (not yet a hotspot). R1 / L1 and doors as things are not done.
 Y (Tab, a right click) opens the item ring: the left stick, arrows or
 pointer pick an octant, A or a click chooses, B or a right click goes
 back, Y closes. The ring opens around the hero, or the pointer.
