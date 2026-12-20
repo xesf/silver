@@ -99,6 +99,12 @@ void route_tick(int tick)
         if (o->kind == ORDER_WHERE) {
             player_log_where(tick);
         } else if (control_mode() != CONTROL_USER) {
+            static int held = -1;
+
+            if (held != s_next) {
+                held = s_next;
+                slv_log("route: tick %d: order %d (for tick %d) waits for the control\n", tick, s_next, o->tick);
+            }
             return;
         } else if (o->kind == ORDER_WALK) {
             if (!player_walk_to(o->point)) {

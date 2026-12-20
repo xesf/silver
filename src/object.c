@@ -157,6 +157,11 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_STAND 95             /* 0x004C45B0 */
 #define NATIVE_REMOVE_CHARACTER 178 /* 0x00430FE0 */
 #define NATIVE_IN_STATE_55 55       /* 0x00430518, the same test as 56 */
+#define NATIVE_SET_SIDE 15          /* 0x00435254 */
+#define SIDE_FLAGS (OBJECT_FLAG_HERO | OBJECT_FLAG_ENEMY | OBJECT_FLAG_NPC)   /* 0x2000C */
+#define SIDE_KEEP_400000 0x400000u  /* kept only when the new flags have it; not known */
+#define SIDE_KEEP_4000000 0x4000000u /* the same; Davhouse's practice sets it */
+#define FLAG_KEPT 0x1000u           /* a hero's (FLAG_HERO) */
 #define NATIVE_POSITION_WHOLE 103   /* 0x00431640 */
 #define NATIVE_POSITION 106         /* 0x00431510 */
 #define NATIVE_SCALE 194            /* 0x00434F7C */
@@ -1240,6 +1245,60 @@ static s32 native_remove_character(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00435254: f15(character, flags), the character's side:
+ * the flags are added to +0x20, and when the hero, enemy or NPC bits
+ * change it leaves its list (0x004DFCCC, 0x004E04C0, 0x004E0240) for
+ * the new one (hero_add 0x004DFB04, 0x004DF86C, 0x004DF9B8). Not done:
+ * the portraits (0x004555A8, 0x00455454) and the fight's start
+ * (0x0053B488) when it becomes an enemy. */
+static s32 native_set_side(s32 object, s32 flags_in, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_SET_SIDE);
+    u8 *p;
+    u32 flags, now = (u32)flags_in;
+    int changed, list;
+
+    (void)c;
+    (void)d;
+    if (o == NULL || (p = script_memory(o->address, OBJECT_SIZE)) == NULL) {
+        return 0;
+    }
+    flags = rd_u32(p + OBJECT_FLAGS);
+    changed = (flags & SIDE_FLAGS) != (now & SIDE_FLAGS);
+    if (!(now & SIDE_KEEP_400000)) {
+        flags &= ~SIDE_KEEP_400000;
+    }
+    if (!(now & SIDE_KEEP_4000000)) {
+        flags &= ~SIDE_KEEP_4000000;
+    }
+    if (changed) {
+        if (flags & OBJECT_FLAG_HERO) {
+            unselect(o->address);
+            flags &= ~(OBJECT_FLAG_HERO | OBJECT_FLAG_NPC);
+        } else if (flags & OBJECT_FLAG_NPC) {
+            flags &= ~OBJECT_FLAG_NPC;
+        }
+    }
+    flags = (flags & ~OBJECT_FLAG_ENEMY) | now;
+    if (changed) {
+        list = flags & OBJECT_FLAG_HERO ? LIST_HERO : flags & OBJECT_FLAG_ENEMY ? LIST_ENEMY
+             : flags & OBJECT_FLAG_NPC ? LIST_NPC : o->list;
+        s_list_count[o->list]--;
+        s_list_count[list]++;
+        o->list = list;
+        if (list == LIST_HERO) {
+            flags |= FLAG_KEPT;
+        } else {
+            flags &= ~FLAG_KEPT;
+        }
+    }
+    wr_u32(p + OBJECT_FLAGS, flags);
+    if (changed && o->list == LIST_HERO) {
+        hero_add(o);
+    }
+    return 0;
+}
+
 /* silver.exe 0x00406B20: f211(lo, hi), lo .. hi - 1 at random. */
 static s32 native_random(s32 lo, s32 hi, s32 c, s32 d)
 {
@@ -1255,6 +1314,7 @@ static const struct {
     { NATIVE_CHARACTER_HERE, native_character_here },
     { NATIVE_STAND, native_stand },
     { NATIVE_IN_STATE_55, native_in_state },
+    { NATIVE_SET_SIDE, native_set_side },
     { NATIVE_REMOVE_CHARACTER, native_remove_character },
     { NATIVE_HERO_PAST_LINE, native_hero_past_line },
     { NATIVE_HEROES_ARRIVED, native_heroes_arrived },

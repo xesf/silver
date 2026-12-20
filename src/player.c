@@ -174,9 +174,9 @@ static int attack(int index)
 
     if (!input_down(INPUT_STANCE)) {
         flicked = 0;
-        if (input_pressed(INPUT_ATTACK)) {
+        if (input_pressed(INPUT_ATTACK) && !combat_busy(index)) {
             use_cancel(index);
-            combat_move(index, COMBAT_NORMAL_ATTACK, NULL);
+            combat_move(index, COMBAT_NORMAL_ATTACK, combat_nearest_foe(index, at) >= 0 ? at : NULL);
             return 1;
         }
         return 0;
@@ -203,7 +203,7 @@ static int attack(int index)
         kind = COMBAT_NORMAL_ATTACK;
     }
     if (kind != 0) {
-        combat_move(index, kind, NULL);
+        combat_move(index, kind, combat_nearest_foe(index, at) >= 0 ? at : NULL);
     } else if (input_pressed(INPUT_CANCEL)) {
         combat_dodge(index);
     } else if (input_pressed(INPUT_POINTER_PRIMARY)) {
@@ -386,10 +386,16 @@ int player_attack(int kind)
     struct object_view v;
     int index = hero(&v);
 
+    if (index >= 0 && combat_busy(index)) {
+        return 0;
+    }
+
     if (kind == PLAYER_DODGE) {
         return index >= 0 && combat_dodge(index);
     }
-    return index >= 0 && combat_move(index, kind, NULL);
+    float at[3];
+
+    return index >= 0 && combat_move(index, kind, combat_nearest_foe(index, at) >= 0 ? at : NULL);
 }
 
 int player_ring(void)

@@ -58,6 +58,11 @@ int combat_move(int index, int kind, const float point[3]);
 /* A dodge back, as engine function 19 (state 26). 0 when it cannot. */
 int combat_dodge(int index);
 
+/* The nearest foe (a hero's enemy, an enemy's hero) within a move's
+ * reach: its pool index with its position, or -1. Ours: the target the
+ * hero's moves face. */
+int combat_nearest_foe(int index, float position[3]);
+
 /* Whether a move plays on the character. */
 int combat_busy(int index);
 

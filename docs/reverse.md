@@ -899,13 +899,31 @@ release (`0x00562D74` is 0), so his slices find no animation.
 | `0x004D3E18`, `0x004D43CC` | `char_attack_start`, `char_attack_tick` | state 3 |
 | `0x004D5FA4`, `0x004D60D4` | `char_dodge`, `char_dodge_event` | function 19, state 26 |
 | `0x004D6AA0`, `0x004D6BD0` | `char_parry`, `char_parry_event` | function 47, state 37 |
+| `0x00435254` | `native_set_side` | function 15 |
+| `0x004E2A40`, `0x00514DE8`, `0x00514FC0` | `char_fight`, `attack_rounds_join`, `attack_rounds_leave` | functions 199 and 214 |
+| `0x004E09F0` | `char_take_hit` | +0x3C of the one hit, the push back |
 | `0x004B24D0` | `input_dispatch` | the player's input by control mode; mode 2 takes none |
 | `0x0042D2E8`, `0x0042DB24` | `dialog_line_done`, `dialog_control_event` | a line's end; the control after a walk to talk |
 
+Davhouse's practice that follows: function 15 (`0x00435254`) changes
+a character's side, the flags given added to +0x20; when the hero (4),
+enemy (8) or NPC (0x20000) bits change it leaves its list for the new
+one (Grandad becomes an enemy, 0x4000008). Function 199 (`0x004E2A40`)
+sets a character on a target: part +0x70's +4 the target, a normal
+attack ready, and it joins the attack rounds (`0x00514DE8`,
+att_rnds.c); 214 (`0x00514FC0`) takes it out. A hit (`0x004E09F0`,
+from the AI's messages `0x004A1D8C`) adds 1 to the part +0x70's +0x3C
+of the one hit and pushes it back; the script counts five hits in all,
+and whoever took more lost (N_DvdJen when David won, S_DvdJen else).
+
 Ours (`combat.c`): a move plays its animation facing the point, in its
-state, and the character stands when it ends. Not done: the attack
-state's tick, the hits and the damage, the room tests, the turning
-slots.
+state, and the character stands when it ends. A move hits at its
+middle the foes within 300 in front (60 degrees), unless they dodge or
+parry, and they play "HitFace"; a character set on a target walks to
+within 220 and attacks every 1 to 2.5 seconds; the hero's moves face
+the nearest foe. All of this stands in for the attack state's tick
+(`0x004D43CC`) and the attack rounds until they are read. Not done:
+the damage, the knock back, the room tests, the turning slots.
 
 ## Next
 
@@ -914,7 +932,7 @@ slots.
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
 - Combat: the attack state (`0x004D43CC`), the hits (part +0x70's
   +0x3C counts them in Davhouse's practice), the damage, the states a
-  hit leads to; functions 15 and 199; then the AI
+  hit leads to; functions 25, 266 and 287 that follow the practice; then the AI
   that fights (behaviours 0, 1, 7, the sensing of `ai_sense.c` that
   function 136 asks). Davhouse's first act needs it: the player fights
   the template 98 character there.

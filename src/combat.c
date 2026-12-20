@@ -2,17 +2,21 @@
  * combat.c - the characters' moves in a fight (combat.h).
  */
 
+#include <math.h>
 #include <string.h>
 
 #include "charanim.h"
 #include "clock.h"
 #include "combat.h"
+#include "control.h"
 #include "movement.h"
 #include "object.h"
 #include "script.h"
 
 #define NATIVE_MOVE 13                  /* 0x004350B0 */
 #define NATIVE_DODGE 19             /* 0x004D5FA4 */
+#define NATIVE_FIGHT 199                /* 0x004E2A40 */
+#define NATIVE_STOP_FIGHT 214           /* 0x00514FC0 */
 #define NATIVE_PARRY 47            /* 0x004D6AA0 */
 
 #define SLOTS 28                        /* a move set's */
@@ -23,6 +27,8 @@
 #define ENTRY_NAME 4
 
 /* Part +0x70's fields (0x004B656C). */
+#define PART_70_TARGET_NOW 0x04         /* function 199's target (0x004E2C7D) */
+#define PART_70_HITS 0x3C               /* the hits it took (0x004E0A16) */
 #define PART_70_KIND_NOW 0x2C           /* the move being made; the scripts read it */
 #define PART_70_WEAPON 0xF0             /* EQUIPPED_PROF_2_3 (pie.c) */
 #define PART_70_POINT 0xC0
@@ -53,6 +59,15 @@
 #define GEN_DODGE_BACK 13               /* "DodgeB" (0x004D69D5) */
 #define GEN_PARRY_RIGHT 17              /* "RParryR" (0x004D6C4C) */
 #define GEN_PARRY_LEFT 18               /* "LParryL" (0x004D6C3B) */
+#define GEN_HIT_FACE 21                 /* "HitFace": ours, the original's choice of hit animation not read */
+
+/* Ours, until the attack state's tick and the AI's fight are read. */
+#define HIT_REACH 300.0f                /* a move hits within this */
+#define HIT_COS 0.5f                    /* and within 60 degrees of the facing */
+#define FIGHT_REACH 220.0f              /* a fighter walks to within this */
+#define FIGHT_PAUSE_MIN (CLOCK_TICKS_PER_SECOND)
+#define FIGHT_PAUSE_MAX (5 * CLOCK_TICKS_PER_SECOND / 2)
+#define DEGREES_RADIAN 0.017453292f
 
 /* The kinds past the slots: their first slot and how many (0x0046E3D8). */
 static const struct { int kind, first, count; } KIND_SLOTS[] = {
@@ -69,6 +84,9 @@ static struct mover {
     int kind;
     float point[3];
     int playing;                        /* a move plays; the character stands when it ends */
+    int strikes;                        /* the move may hit, once, at its middle (ours) */
+    int target;                         /* function 199's, its pool index + 1, or 0 */
+    u32 next;                           /* ours: the tick a fighter attacks again */
 } s_moves[OBJECT_VIEW_MAX];
 
 static u32 get(u32 address)
@@ -182,6 +200,7 @@ static int play(int index, int kind, int general, u32 state)
     put(address + OBJECT_STATE, state);
     charanim_play(index, handle, 0);
     s_moves[index].playing = 1;
+    s_moves[index].strikes = !general && state == STATE_MOVE;
     return 1;
 }
 
@@ -216,16 +235,136 @@ int combat_busy(int index)
     return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].playing;
 }
 
+/* The sides that fight each other: a hero and an enemy. */
+static int foes(u32 a, u32 b)
+{
+    u32 fa = get(a + OBJECT_FLAGS), fb = get(b + OBJECT_FLAGS);
+
+    return ((fa & OBJECT_FLAG_HERO) && (fb & OBJECT_FLAG_ENEMY))
+        || ((fa & OBJECT_FLAG_ENEMY) && (fb & OBJECT_FLAG_HERO));
+}
+
+/* Ours: a move at its middle hits the foes in front within reach; one
+ * dodging or parrying is not hit. A hit counts at part +0x70's +0x3C
+ * (as 0x004E09F0 does) and plays "HitFace". Not done: the damage, the
+ * knock back. */
+static void strike(int index)
+{
+    struct object_view v, t;
+    u32 address = object_address(index);
+    float fx, fz;
+    int i;
+
+    if (!object_view(index, &v)) {
+        return;
+    }
+    fx = sinf(v.angle * DEGREES_RADIAN);
+    fz = cosf(v.angle * DEGREES_RADIAN);
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 other = object_address(i), state, part;
+        float dx, dz, d;
+
+        if (i == index || other == 0 || !foes(address, other) || !object_view(i, &t)) {
+            continue;
+        }
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        d = sqrtf(dx * dx + dz * dz);
+        if (d > HIT_REACH || (d > 0 && (dx * fx + dz * fz) / d < HIT_COS)) {
+            slv_log("combat: %s misses, %.0f away, cos %.2f\n", (const char *)script_memory(address + OBJECT_NAME, 1),
+                    d, d > 0 ? (dx * fx + dz * fz) / d : 1.0);
+            continue;
+        }
+        state = get(other + OBJECT_STATE);
+        if (state == STATE_DODGE || state == STATE_PARRY || (part = get(other + OBJECT_PART_70)) == 0) {
+            continue;
+        }
+        put(part + PART_70_HITS, get(part + PART_70_HITS) + 1);
+        slv_log("combat: %s hits %s (tick %u, control %d)\n", (const char *)script_memory(address + OBJECT_NAME, 1),
+                (const char *)script_memory(other + OBJECT_NAME, 1), (unsigned)g_tick_count, control_mode());
+        if (!s_moves[i].playing || !s_moves[i].strikes) {
+            play(i, GEN_HIT_FACE, 1, state);
+        }
+    }
+}
+
+int combat_nearest_foe(int index, float position[3])
+{
+    struct object_view v, t;
+    u32 address = object_address(index);
+    float best = (2 * HIT_REACH) * (2 * HIT_REACH);
+    int i, found = -1;
+
+    if (address == 0 || !object_view(index, &v)) {
+        return -1;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 other = object_address(i);
+        float dx, dz;
+
+        if (i == index || other == 0 || !foes(address, other) || !object_view(i, &t)) {
+            continue;
+        }
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        if (dx * dx + dz * dz < best) {
+            best = dx * dx + dz * dz;
+            found = i;
+            memcpy(position, t.position, sizeof(t.position));
+        }
+    }
+    return found;
+}
+
+/* Ours: a fighter (function 199) walks to its target and attacks. */
+static void fight(int index)
+{
+    struct mover *m = &s_moves[index];
+    struct object_view v, t;
+    float dx, dz;
+
+    if (object_address(m->target - 1) == 0 || !object_view(index, &v) || !object_view(m->target - 1, &t)) {
+        m->target = 0;
+        return;
+    }
+    if (m->playing || m->waits) {
+        return;
+    }
+    dx = t.position[0] - v.position[0];
+    dz = t.position[2] - v.position[2];
+    if (dx * dx + dz * dz > FIGHT_REACH * FIGHT_REACH) {
+        if (!movement_walking(index)) {
+            movement_walk_to(index, t.position);
+        }
+        return;
+    }
+    if (movement_walking(index)) {
+        object_stand(index);
+    }
+    if ((s32)(g_tick_count - m->next) >= 0) {
+        combat_move(index, COMBAT_NORMAL_ATTACK, t.position);
+        m->next = g_tick_count + (u32)clock_random_range(FIGHT_PAUSE_MIN, FIGHT_PAUSE_MAX);
+    } else {
+        movement_face(index, t.position);
+    }
+}
+
 void combat_tick(void)
 {
     int i;
 
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         struct mover *m = &s_moves[i];
-
         const struct anim *a;
         float frame;
 
+        if (m->playing && m->strikes && charanim_playing(i, &a, &frame) && frame >= (float)a->frames / 2) {
+            m->strikes = 0;
+            strike(i);
+        }
+        if (m->target != 0) {
+            fight(i);
+        }
         if (m->playing && !charanim_playing(i, &a, &frame)) {
             m->playing = 0;
             object_stand(i);
@@ -320,8 +459,46 @@ static s32 native_parry(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x004E2A40: f199(character, target), the character fights
+ * the target: +4 the target, a normal attack ready (+0x2C 28, +8 its
+ * animation, +0x10 its length), and it joins the attack rounds
+ * (0x00514DE8, att_rnds.c). Ours does the fight (fight()). */
+static s32 native_fight(s32 object, s32 target, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_FIGHT), other = character(target, NATIVE_FIGHT);
+    u32 part;
+
+    (void)c;
+    (void)d;
+    if (index < 0 || other < 0 || (part = get((u32)object + OBJECT_PART_70)) == 0) {
+        return 0;
+    }
+    put(part + PART_70_TARGET_NOW, (u32)target);
+    put(part + PART_70_KIND_NOW, COMBAT_NORMAL_ATTACK);
+    put(part + PART_70_WAITS, 0);
+    s_moves[index].target = other + 1;
+    s_moves[index].next = g_tick_count + FIGHT_PAUSE_MIN;
+    return 0;
+}
+
+/* silver.exe 0x00514FC0: f214(character) leaves the attack rounds. */
+static s32 native_stop_fight(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_STOP_FIGHT);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (index >= 0) {
+        s_moves[index].target = 0;
+    }
+    return 0;
+}
+
 void combat_init_natives(void)
 {
+    script_set_native(NATIVE_FIGHT, native_fight);
+    script_set_native(NATIVE_STOP_FIGHT, native_stop_fight);
     script_set_native(NATIVE_MOVE, native_move);
     script_set_native(NATIVE_DODGE, native_dodge);
     script_set_native(NATIVE_PARRY, native_parry);
