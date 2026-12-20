@@ -20,6 +20,7 @@
 #define NATIVE_DODGE 19             /* 0x004D5FA4 */
 #define NATIVE_FIGHT 199                /* 0x004E2A40 */
 #define NATIVE_STOP_FIGHT 214           /* 0x00514FC0 */
+#define NATIVE_NOT_FIGHTING 135         /* 0x004E2D20 */
 #define NATIVE_PARRY 47            /* 0x004D6AA0 */
 
 #define SLOTS 28                        /* a move set's */
@@ -780,6 +781,18 @@ int combat_fighting(int index)
     return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].target != 0;
 }
 
+/* silver.exe 0x004E2D20: f135(character), whether it is in no fight
+ * (part +0x70's +0xE0, the attack rounds, is 0). */
+static s32 native_not_fighting(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_NOT_FIGHTING);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    return index >= 0 && !combat_fighting(index);
+}
+
 /* silver.exe 0x00514FC0: f214(character) leaves the attack rounds. */
 static s32 native_stop_fight(s32 object, s32 b, s32 c, s32 d)
 {
@@ -798,6 +811,7 @@ void combat_init_natives(void)
 {
     script_set_native(NATIVE_FIGHT, native_fight);
     script_set_native(NATIVE_STOP_FIGHT, native_stop_fight);
+    script_set_native(NATIVE_NOT_FIGHTING, native_not_fighting);
     script_set_native(NATIVE_MOVE, native_move);
     script_set_native(NATIVE_DODGE, native_dodge);
     script_set_native(NATIVE_PARRY, native_parry);

@@ -280,12 +280,30 @@ static struct {
         int placed;
         float position[3];      /* 0x00693644 */
     } exit;
+    int arrival_door;           /* 0x0056B7C4: the door the party came in by */
+    int arrival_kind;           /* ARRIVED_: how (0x00693618 as the scene was entered) */
+    int had_scene;              /* 0x005956A0 is not -1: a scene before this one */
 } play;
 
 static void play_leave_scene(void);
 static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state);
 
 #define NATIVE_EXIT_SCENE 230   /* 0x004BAC00 */
+#define NATIVE_ARRIVAL_DOOR 111 /* 0x00434914 */
+#define NO_DOOR (-1)
+enum { ARRIVED_START, ARRIVED_BY_DOOR, ARRIVED_BY_SCRIPT };  /* 0x00693618's 0, 1, others */
+
+/* Engine function 111 (silver.exe 0x00434914): f111(), the door the
+ * party came in by (0 = A): with no scene before, the arrival door;
+ * after a door, its letter; after a scene change by a script, -1. */
+static s32 native_arrival_door(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a, (void)b, (void)c, (void)d;
+    if (!play.had_scene || play.arrival_kind != ARRIVED_BY_SCRIPT) {
+        return play.arrival_door;
+    }
+    return NO_DOOR;
+}
 
 static void play_close(void)
 {
@@ -325,6 +343,10 @@ static enum game_state game_new(void)
         return GAME_STATE_MAIN_MENU;
     }
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
+    script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
+    play.arrival_door = 0;              /* 0x004BA3D6 */
+    play.arrival_kind = ARRIVED_START;
+    play.had_scene = 0;                 /* 0x00445E08 */
     if (g_start_scene != NULL) {
         /* Ours, for testing: the hero is made in Davhouse, as in a new
          * game, then the game goes on to the scene asked for. */
@@ -456,6 +478,11 @@ static int play_take_exit(void)
     play_leave_scene();
     script_set_variable(SCRIPT_VAR_LEVEL, level);
     script_set_variable(SCRIPT_VAR_SCENE, scene);
+    play.had_scene = 1;                 /* 0x004BBC09 */
+    play.arrival_kind = play.exit.by_door ? ARRIVED_BY_DOOR : ARRIVED_BY_SCRIPT;
+    if (play.exit.by_door) {
+        play.arrival_door = play.exit.door_letter;  /* 0x004BBF6C */
+    }
     if (!play_enter_scene()) {
         return 0;
     }
@@ -703,6 +730,7 @@ int game_check_scenes(void)
         fprintf(stderr, "silver: no sound events, level table or character scripts\n");
         return 1;
     }
+    script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     for (level = 0; level < level_count(); level++) {
         for (scene = 0; scene < level_scene_count(level); scene++) {

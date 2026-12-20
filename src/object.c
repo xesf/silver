@@ -141,6 +141,7 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_PRELOAD_CHARACTER 188    /* 0x004E3494 native_character_script */
 #define NATIVE_CHARACTER_HERE 22    /* 0x0042FE58 */
 #define NATIVE_ENEMY_COUNT 129      /* 0x0042FE34 */
+#define NATIVE_WHOLE_TO_FLOATS 14   /* 0x00434038 */
 #define HANDLE_MAX 0xC70000u        /* MAX_HANDLE: 199 << 16 (0x0042FE69) */
 #define NATIVE_HERO_PAST_LINE 138   /* 0x004301A4 */
 #define NATIVE_HEROES_ARRIVED 139   /* 0x0043012C */
@@ -736,6 +737,26 @@ static s32 native_find_character(s32 id, s32 b, s32 c, s32 d)
 
 /* Engine function 22 (silver.exe 0x0042FE58): find_character, 0 when
  * there is none. */
+/* Engine function 14 (silver.exe 0x00434038): f14(&vector), its three
+ * whole numbers made floats in place ("vec_p != NULL"). */
+static s32 native_whole_to_floats(s32 vector, s32 b, s32 c, s32 d)
+{
+    u8 *p = vector != 0 ? script_memory((u32)vector, 12) : NULL;
+    int i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (p == NULL) {
+        slv_log("Ensure Failed. (vec_p != NULL)\n");
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        put_float(p + 4 * i, (float)(s32)rd_u32(p + 4 * i));
+    }
+    return 0;
+}
+
 /* silver.exe 0x0042FE34, 0x00442B3C char_slots_enemies: f129(), the
  * characters holding a slot of the character memory (0x005B0E90, 15 of
  * them, one character's group counted once) less the heroes, the NPCs
@@ -1552,6 +1573,7 @@ static const struct {
 } CHARACTER_NATIVES[] = {
     { NATIVE_CHARACTER_HERE, native_character_here },
     { NATIVE_ENEMY_COUNT, native_enemy_count },
+    { NATIVE_WHOLE_TO_FLOATS, native_whole_to_floats },
     { NATIVE_STAND, native_stand },
     { NATIVE_IN_STATE_55, native_in_state },
     { NATIVE_SET_SIDE, native_set_side },

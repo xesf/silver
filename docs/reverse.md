@@ -835,6 +835,16 @@ then frees the sounds and sets game state 5 (the main menu). Ours: the
 fall takes the hero out of the selection (`0x0053976C` is not read),
 a fallen hero pants on the ground, and the fades take a step a tick.
 
+Small functions: 14 (`0x00434038`) turns three whole numbers at an
+address into floats in place; 111 (`0x00434914`) answers the door the
+party came in by (`0x0056B7C4`, set by `scene_enter` from the door's
+polygon or the script's exit) when there was no scene before
+(`0x005956A0` -1) or the scene was entered by a door, else -1; 135
+(`0x004E2D20`) whether a character is in no fight (part +0x70's +0xE0
+is 0); 184 (`0x004F5FE4`) loads an item's models ahead (`0x004F6068`).
+`scene_enter` gives the player control (`0x0044DF18`, control 1) just
+before the scene script's entry 0.
+
 Flying: function 197 (`native_fly_clear` `0x00487F08`) drops the
 flight's points (the movement part's +0x40 +0x68) and 198
 (`native_fly_to` `0x00488080`) adds one. `move_fly_tick`

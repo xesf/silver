@@ -121,6 +121,7 @@ static u32 s_item_order[ITEM_OBJECTS_MAX];      /* ITEM_L's order: when each was
 static u32 s_items_made;
 
 #define NATIVE_ADD_ITEM 6               /* 0x004E3A50 script_add_item_to_char_inventory */
+#define NATIVE_ITEM_PRELOAD 184         /* 0x004F5FE4 */
 #define NATIVE_ITEM_IN_GLOBAL 48        /* 0x0050358C item_in_global_inventory */
 #define NATIVE_GIVE_TESTED_ITEM 84      /* 0x00436498 */
 #define NATIVE_ITEM_OBJECT 175          /* 0x0042FBC0 */
@@ -688,6 +689,21 @@ u32 pie_add(u32 owner, int index, u32 state, int equip)
     return char_add_item(owner, index, state, equip);
 }
 
+/* Engine function 184 (silver.exe 0x004F5FE4): f184(item), loads the
+ * item's models ahead (0x004F6068: items\<name>, its second model when
+ * entry +0x48 is set). Ours loads a model when it is first drawn: only
+ * the check is done. */
+static s32 native_item_preload(s32 index, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (index < 0 || index >= ITEM_INDEX_MAX) {
+        slv_log("Ensure Failed. (index < NUM_ITEM_INDEX)\n");
+    }
+    return 0;
+}
+
 /* Engine function 6 (silver.exe 0x004E3A50
  * script_add_item_to_char_inventory): f6(character, item, state,
  * equip), the item object. Not done: when a hero's backpack or keys
@@ -961,6 +977,7 @@ void pie_free_all(void)
     memset(&s_global, 0, sizeof(s_global));
     memset(s_pies, 0, sizeof(s_pies));
     script_set_native(NATIVE_ADD_ITEM, NULL);
+    script_set_native(NATIVE_ITEM_PRELOAD, NULL);
     script_set_native(NATIVE_ITEM_IN_GLOBAL, NULL);
     script_set_native(NATIVE_GIVE_TESTED_ITEM, NULL);
     script_set_native(NATIVE_ITEM_OBJECT, NULL);
@@ -974,6 +991,7 @@ static void new_game(int all)
     pie_free_all();
     pie_init(&s_global, 0);
     script_set_native(NATIVE_ADD_ITEM, native_add_item);
+    script_set_native(NATIVE_ITEM_PRELOAD, native_item_preload);
     script_set_native(NATIVE_ITEM_IN_GLOBAL, native_item_in_global);
     script_set_native(NATIVE_GIVE_TESTED_ITEM, native_give_tested_item);
     script_set_native(NATIVE_ITEM_OBJECT, native_item_object);
