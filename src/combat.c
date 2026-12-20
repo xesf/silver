@@ -23,6 +23,12 @@
 #define NATIVE_STOP_FIGHT 214           /* 0x00514FC0 */
 #define NATIVE_NOT_FIGHTING 135         /* 0x004E2D20 */
 #define NATIVE_PARRY 47            /* 0x004D6AA0 */
+#define NATIVE_END_FIGHTS 60            /* 0x0051512C (att_rnds.c) */
+#define PART_70_0C 0x0C                 /* cleared with the target (0x00515405) */
+#define PART_70_608 0x608               /* cleared as its fights end (0x0051524E); not known */
+#define MOVE_MODE 0x104                 /* movement +0x104 */
+#define STATE_WALKING 1
+#define STATE_RUNNING 2
 
 #define SLOTS 28                        /* a move set's */
 #define SLOT_SIZE 4
@@ -147,6 +153,7 @@ static u32 weapon_class(u32 part)
 #define STATS_STRENGTH 0x08             /* not named in the original; the damage's measure */
 #define STATS_HIT_POINTS 0x1C           /* now (0x0048A0D8) */
 #define STATS_HIT_POINTS_MOST 0x24
+#define FLAGS_18_KILLED 0x00300000u     /* +0x1A bits 0x30, set as it is killed (0x00530C6F); not known */
 #define STATS_ABSORBS 0x70              /* damage kinds that heal it (0x00543CB7) */
 #define STATS_WEAK 0x74                 /* damage kinds it takes at the attacker's strength */
 #define STATS_STRENGTH_BASE 0xAC
@@ -458,6 +465,42 @@ static void fall(int index)
     }
 }
 
+/* No hit points left: a hero falls, any other plays its death and
+ * leaves the game. */
+static void die(int index)
+{
+    u32 address = object_address(index);
+
+    if (get(address + OBJECT_FLAGS) & OBJECT_FLAG_HERO) {
+        fall(index);
+        return;
+    }
+    s_moves[index].target = 0;
+    s_moves[index].waits = 0;
+    if (play(index, GEN_DIE, 1, get(address + OBJECT_STATE))) {
+        s_moves[index].dying = 1;
+    } else {
+        object_remove(index);
+    }
+}
+
+/* silver.exe 0x00530B58 char_kill: flags +0x18 bits 0x00300000 set, no
+ * hit points, and its own routine (part +0x70's +0x154) takes it from
+ * there: ours, the death above. */
+void combat_kill(int index)
+{
+    u32 address = object_address(index), st = get(address + OBJECT_STATS);
+
+    if (address == 0 || s_moves[index].dying || s_moves[index].down) {
+        return;
+    }
+    put(address + OBJECT_FLAGS_18, get(address + OBJECT_FLAGS_18) | FLAGS_18_KILLED);
+    if (st != 0) {
+        put(st + STATS_HIT_POINTS, 0);
+    }
+    die(index);
+}
+
 /* A hit's damage (weapon_damage), taken off the hit points, which do not
  * go below 0. Ours, as the hit routine (0x00543800) is not read: one
  * with none left plays its death and leaves the game (not a hero: the
@@ -473,18 +516,8 @@ static void hurt(int attacker, int target)
     hp = (s32)get(st + STATS_HIT_POINTS) - weapon_damage(a, t);
     put(st + STATS_HIT_POINTS, (u32)(hp < 0 ? 0 : hp));
     slv_log("combat: %s has %d hit points\n", (const char *)script_memory(t + OBJECT_NAME, 1), hp < 0 ? 0 : (int)hp);
-    if (hp <= 0 && (get(t + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
-        fall(target);
-        return;
-    }
     if (hp <= 0) {
-        s_moves[target].target = 0;
-        s_moves[target].waits = 0;
-        if (play(target, GEN_DIE, 1, get(t + OBJECT_STATE))) {
-            s_moves[target].dying = 1;
-        } else {
-            object_remove(target);
-        }
+        die(target);
         return;
     }
     if ((get(a + OBJECT_FLAGS) & OBJECT_FLAG_HERO) && (get(t + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)
@@ -841,8 +874,52 @@ static s32 native_stop_fight(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x0051512C: f60(character), every fight about it ends: it
+ * leaves the attack rounds (0x00514FC0) and drops its target, and each
+ * one fighting it leaves them too; one whose target it was drops it,
+ * and walking or running stands (0x004C73A0). */
+static s32 native_end_fights(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_END_FIGHTS), i;
+    u32 part, move;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (index < 0) {
+        return 0;
+    }
+    s_moves[index].target = 0;
+    if ((part = get((u32)object + OBJECT_PART_70)) != 0) {
+        put(part + PART_70_608, 0);
+        put(part + PART_70_TARGET_NOW, 0);
+    }
+    if ((move = get((u32)object + OBJECT_PART_7C)) != 0) {
+        put(move + MOVE_MODE, 0);
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 other = object_address(i), state;
+
+        if (i == index || other == 0 || s_moves[i].target != index + 1) {
+            continue;
+        }
+        s_moves[i].target = 0;
+        part = get(other + OBJECT_PART_70);
+        if (part != 0 && get(part + PART_70_TARGET_NOW) == (u32)object) {
+            put(part + PART_70_TARGET_NOW, 0);
+            put(part + PART_70_0C, 0);
+            state = get(other + OBJECT_STATE);
+            if (state == STATE_RUNNING || state == STATE_WALKING) {
+                object_stand(i);
+            }
+        }
+    }
+    return 0;
+}
+
 void combat_init_natives(void)
 {
+    script_set_native(NATIVE_END_FIGHTS, native_end_fights);
     script_set_native(NATIVE_FIGHT, native_fight);
     script_set_native(NATIVE_STOP_FIGHT, native_stop_fight);
     script_set_native(NATIVE_NOT_FIGHTING, native_not_fighting);

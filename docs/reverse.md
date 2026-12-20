@@ -1457,3 +1457,13 @@ that walked its AI list to the end goes on (`0x00511710`).
   `char_set_handle` (`0x00446984`, handle.c): one of four pairs of
   charstat.sct's table (variable 78, `0x005D3AE0`) for +0x68 and a panel
   frame (`0x00592A58`) for +0xCC.
+- Engine functions 60 `char_end_fights` (`0x0051512C`, att_rnds.c: every
+  fight about a character ends), 119 `char_x` (`0x00430A54`), 169
+  `char_x_below` (`0x00434138`), 179 `char_strike_down` (`0x00434284`:
+  lightning, sound 0x8B, then `char_kill` `0x00530B58`), 201
+  `ai_pause_enemies` (`0x00491BA8`), 207 `each_enemy` (`0x004340DC`: a
+  test and an act, both engine functions passed by address), 218
+  `ai_resume_enemies` (`0x00491BF4`) and 305 `char_follow`
+  (`0x004C593C`, AI +0x10). The dialog setup `0x0042AA7C` (from
+  `0x00445E58`) sets variable 83 (`0x00592AAC`) to -1; variable 68 is
+  the first selected hero (`0x0068D688`).

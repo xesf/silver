@@ -192,6 +192,10 @@ enum {
 #define NATIVE_STATE 101                /* 0x0048CBF4 */
 #define NATIVE_VARIANT 83               /* 0x0048D0E8 */
 #define NATIVE_UNFOLLOW 304             /* 0x004C57E4 */
+#define NATIVE_FOLLOW 305               /* 0x004C593C */
+#define NATIVE_PAUSE_ENEMIES 201        /* 0x00491BA8 */
+#define NATIVE_RESUME_ENEMIES 218       /* 0x00491BF4 */
+#define PAUSE_ALL 0xFFFFFFFFu
 #define PART_70_FOLLOW_KIND 0x0C        /* 14 while it follows (0x004A76E7) */
 #define MOVE_MODE 0x104                 /* the movement part's way of moving */
 #define NATIVE_FIND_CHARACTER 22        /* 0x0042FE58 */
@@ -1410,6 +1414,52 @@ static s32 native_variant(s32 object, s32 variant, s32 c, s32 d)
     return 0;
 }
 
+static s32 native_pause(s32 object, s32 mask, s32 c, s32 d);
+
+/* silver.exe 0x004C593C char_follow: f305(character, leader), the
+ * leader it follows (AI +0x10). */
+static s32 native_follow(s32 object, s32 leader, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (!valid((u32)object) || !valid((u32)leader)) {
+        return 0;
+    }
+    wr(block_of((u32)object) + AI_LEADER, (u32)leader);
+    return 0;
+}
+
+/* silver.exe 0x00491BA8: f201(), engine function 1 with every
+ * behaviour on each enemy. */
+static s32 native_pause_enemies(s32 a, s32 b, s32 c, s32 d)
+{
+    int n, index;
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    for (n = 0; (index = object_enemy(n)) >= 0; n++) {
+        native_pause((s32)object_address(index), (s32)PAUSE_ALL, 0, 0);
+    }
+    return 0;
+}
+
+/* silver.exe 0x00491BF4: f218(), engine function 2 on each enemy. */
+static s32 native_resume_enemies(s32 a, s32 b, s32 c, s32 d)
+{
+    int n, index;
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    for (n = 0; (index = object_enemy(n)) >= 0; n++) {
+        script_call(NATIVE_RESUME, (s32)object_address(index), 0, 0, 0);
+    }
+    return 0;
+}
+
 /* silver.exe 0x004C57E4 char_unfollow: f304(character), it follows no
  * one: no leader (AI +0x10), no target (part +0x70's +0x04 and +0x0C),
  * movement mode 0. */
@@ -2304,6 +2354,9 @@ static const struct {
     { NATIVE_START, native_start },
     { NATIVE_VARIANT, native_variant },
     { NATIVE_UNFOLLOW, native_unfollow },
+    { NATIVE_FOLLOW, native_follow },
+    { NATIVE_PAUSE_ENEMIES, native_pause_enemies },
+    { NATIVE_RESUME_ENEMIES, native_resume_enemies },
     { NATIVE_START_MASK, native_start_mask },
     { NATIVE_STATE, native_state },
     { NATIVE_LIST_ENDED, native_list_ended },

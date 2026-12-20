@@ -93,6 +93,9 @@ void combat_leave_scene(void);
 /* Gives the scripts engine functions 13, 19 and 47. */
 void combat_init_natives(void);
 
+/* silver.exe 0x00530B58 char_kill: the character dies, as if hit. */
+void combat_kill(int index);
+
 /* Ours, for testing (route.h's heal): the character's hit points back
  * to their most. */
 void combat_heal(int index);

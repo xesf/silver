@@ -160,6 +160,13 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_PROJECTILE_PAST_LINE 209 /* 0x004F22F0 */
 #define NATIVE_IN_STATE 56          /* 0x00430664 */
 #define NATIVE_HEIGHT 120           /* 0x00430B88 */
+#define NATIVE_X 119                /* 0x00430A54 */
+#define NATIVE_EACH_ENEMY 207       /* 0x004340DC */
+#define NATIVE_X_BELOW 169          /* 0x00434138 */
+#define NATIVE_STRIKE_DOWN 179      /* 0x00434284 */
+#define NATIVE_SFX_PLAY 162         /* 0x00410E74 */
+#define SOUND_LIGHTNING 0x8B        /* 0x0043441A */
+#define NATIVE_ID_MASK 0x00FFFFFFu  /* an engine function's address (SCRIPT_NATIVE_ADDR) less its mark */
 #define NATIVE_PRINT_HEX 206        /* 0x00430E28 */
 #define NATIVE_PUT 267              /* 0x00434444 */
 #define LINE_SIZE 24                /* two points, x y z each */
@@ -1522,6 +1529,73 @@ static s32 native_in_state(s32 object, s32 state, s32 c, s32 d)
 
 /* silver.exe 0x00430B88: f120(object), its height (y) in whole units,
  * toward zero. */
+/* silver.exe 0x00434138: f169(character, x), whether its x is below
+ * x. */
+static s32 native_x_below(s32 object, s32 x, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_X_BELOW);
+    float p[3];
+
+    (void)c;
+    (void)d;
+    return o != NULL && position_of(o, p) && (float)x > p[0];
+}
+
+/* silver.exe 0x00434284: f179(character, &x y z), lightning from the
+ * point strikes the character (0x0050C784, engine function 240's
+ * effect: not drawn yet), sound 0x8B plays there, and it dies
+ * (0x00530B58). */
+static s32 native_strike_down(s32 object, s32 point, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_STRIKE_DOWN);
+
+    (void)c;
+    (void)d;
+    if (o == NULL) {
+        return 0;
+    }
+    if (point == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_STRIKE_DOWN);
+        return 0;
+    }
+    script_call(NATIVE_SFX_PLAY, SOUND_LIGHTNING, 0, 0, point);
+    combat_kill((int)(o - s_objects));
+    return 0;
+}
+
+/* silver.exe 0x004340DC: f207(&test, &act, c, d), for each enemy (ENEMY_L
+ * in order): when test(enemy, c) answers nonzero, act(enemy, d). */
+static s32 native_each_enemy(s32 test, s32 act, s32 c, s32 d)
+{
+    int n, index;
+
+    if (((u32)test & ~NATIVE_ID_MASK) != SCRIPT_NATIVE_ADDR || ((u32)act & ~NATIVE_ID_MASK) != SCRIPT_NATIVE_ADDR) {
+        slv_log("f%d: not engine functions\n", NATIVE_EACH_ENEMY);
+        return 0;
+    }
+    for (n = 0; (index = object_enemy(n)) >= 0; n++) {
+        s32 enemy = (s32)object_address(index);
+
+        if (script_call((int)((u32)test & NATIVE_ID_MASK), enemy, c, 0, 0)) {
+            script_call((int)((u32)act & NATIVE_ID_MASK), enemy, d, 0, 0);
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x00430A54: f119(character), its x, cut to a whole
+ * number. */
+static s32 native_x(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_X);
+    float p[3];
+
+    (void)b;
+    (void)c;
+    (void)d;
+    return o != NULL && position_of(o, p) ? (s32)p[0] : 0;
+}
+
 static s32 native_height(s32 object, s32 b, s32 c, s32 d)
 {
     struct object *o = character_checked(object, NATIVE_HEIGHT);
@@ -1812,6 +1886,10 @@ static const struct {
     { NATIVE_NEXT_HERO, native_next_hero },
     { NATIVE_IN_STATE, native_in_state },
     { NATIVE_HEIGHT, native_height },
+    { NATIVE_X, native_x },
+    { NATIVE_EACH_ENEMY, native_each_enemy },
+    { NATIVE_X_BELOW, native_x_below },
+    { NATIVE_STRIKE_DOWN, native_strike_down },
     { NATIVE_PRINT_HEX, native_print_hex },
     { NATIVE_PUT, native_put },
     { NATIVE_PROJECTILES, native_projectiles },
