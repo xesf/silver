@@ -906,6 +906,7 @@ release (`0x00562D74` is 0), so his slices find no animation.
 | `0x0044B1A4`, `0x0044B574` | `scroll_tick`, `scroll_done` | the scripts' hold on the view; function 94 |
 | `0x0044AFD4`, `0x0044B058`, `0x0044B11C`, `0x0044B0B8` | `scroll_to_point`, `scroll_to`, `scroll_to_point_at`, `scroll_to_at` | functions 255, 256, 287, 288 |
 | `0x0042E350`, `0x0047B834` | `native_walk_to_character`, `char_go_to` | function 25 |
+| `0x0048A818`, `0x0048A0D8` | `char_weapon_damage`, `char_heal` | a hit's damage; the hit points back |
 | `0x004B24D0` | `input_dispatch` | the player's input by control mode; mode 2 takes none |
 | `0x0042D2E8`, `0x0042DB24` | `dialog_line_done`, `dialog_control_event` | a line's end; the control after a walk to talk |
 
@@ -941,6 +942,30 @@ answers whether there is none (`scroll.c`). Function 25 (`0x0042E350`)
 sends a character to another (part +0x70's +4, movement mode 3, the
 event `0x0047B8C4` that `0x0047B834` adds; ours walks it once).
 
+The damage of a hit is `char_weapon_damage` (`0x0048A818`, attacker
+and target; "%s Weapon Damage %d   RDamage %d"). With a weapon of kind
+1 or 7 in the hand: the measure is the attacker's +0x8, unless the
+weapon's level (entry +0x54) is below the attacker's (+4), when it is
+the base +0xAC raised by 0.3 a level of the weapon (a target's +0x74
+sharing a bit with the weapon's damage kinds, entry +0x10, takes the
+attacker's +0x8 and level). The weapon's table (entry +0x50) gives
+the move's damage: +0 the normal attacks, +4 the slices (12 .. 15, 30,
+31), +8 the turns (16, 17), +0xC the lunges (10, 11, 29); the specials
+20 .. 27 have their own (10, 20, 30, 40, 50, 60, 70, 100, of levels 1,
+2, 3, 6, 7, 9, 10, 10). It grows by 0.2 a level, then is the measure
+over the level's measure (`0x00563704`: 40, 52, 68, 88 ... 2047) times
+it, halved; 1.7 times with the favourite weapon (+0xD8 its class,
++0xDC its item); an enemy's special above its level is scaled down.
+Without one: the base +0xAC times 0.25 (slices, turns), 0.5 (lunges)
+or 0.3 when the favourite is unarmed (0x10000, -1), else 0.04, grown
+by 0.2 a level, times +0x8 over the level's measure. Then a roll: 0.8
+of it plus 1 .. 0.4 of it; a critical, the target's part +0x70's +0x34
+1 (else 50), 5 in 100 for a hero or NPC (1.85 times), 3 in 100 for
+others (1.72 times). The hit points are +0x1C, at most +0x24
+(`0x0048A0D8` heals: a weapon whose damage kinds the target's +0x70
+holds heals it). The routine that takes a hit (`0x00543800`) is not
+read: IDA does not take it as code past its start.
+
 Ours (`combat.c`): a move plays its animation facing the point, in its
 state, and the character stands when it ends. A move hits at its
 middle the foes within 300 in front (60 degrees), unless they dodge or
@@ -948,7 +973,10 @@ parry, and they play "HitFace"; a character set on a target walks to
 within 220 and attacks every 1 to 2.5 seconds; the hero's moves face
 the nearest foe. All of this stands in for the attack state's tick
 (`0x004D43CC`) and the attack rounds until they are read. Not done:
-the damage, the knock back, the room tests, the turning slots.
+the knock back, the room tests, the turning slots. A hit takes the
+damage off +0x1C; a character with none left that is not a hero plays
+"DieTwist" (its own death animation first) and leaves the game; an
+enemy a hero hits fights back. The heroes' death is not done.
 
 ## Next
 
@@ -957,8 +985,7 @@ the damage, the knock back, the room tests, the turning slots.
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
 - Combat: the attack state (`0x004D43CC`), the hits (part +0x70's
   +0x3C counts them in Davhouse's practice), the damage, the states a
-  hit leads to; the death the script waits for after Fuge leaves
-  (function 22 on the two soldiers); then the AI
+  hit leads to (`0x00543800`), the death, the heroes' death; then the AI
   that fights (behaviours 0, 1, 7, the sensing of `ai_sense.c` that
   function 136 asks). Davhouse's first act needs it: the player fights
   the template 98 character there.

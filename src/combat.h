@@ -63,6 +63,11 @@ int combat_dodge(int index);
  * hero's moves face. */
 int combat_nearest_foe(int index, float position[3]);
 
+/* Sets the character on its nearest foe at any distance, as engine
+ * function 199 does: it walks there and attacks until the foe is gone.
+ * Ours, for the test routes. 0 when there is no foe. */
+int combat_engage(int index);
+
 /* Whether a move plays on the character. */
 int combat_busy(int index);
 

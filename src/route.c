@@ -11,10 +11,10 @@
 #include "route.h"
 #include "silver.h"
 
-#define ROUTE_MAX 256
+#define ROUTE_MAX 4096
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_WHERE };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -64,6 +64,8 @@ int route_load(const char *path)
             o.kind = ORDER_USE;
         } else if (strcmp(word, "attack") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_ATTACK;
+        } else if (strcmp(word, "fight") == 0) {
+            o.kind = ORDER_FIGHT;
         } else if (strcmp(word, "dodge") == 0) {
             o.kind = ORDER_ATTACK;
             o.letter = PLAYER_DODGE;
@@ -114,6 +116,10 @@ void route_tick(int tick)
         } else if (o->kind == ORDER_USE) {
             if (!player_use_named(o->name)) {
                 slv_log("route: tick %d: %s not used\n", tick, o->name);
+            }
+        } else if (o->kind == ORDER_FIGHT) {
+            if (!player_fight()) {
+                slv_log("route: tick %d: no foe\n", tick);
             }
         } else if (o->kind == ORDER_ATTACK) {
             if (!player_attack(o->letter)) {

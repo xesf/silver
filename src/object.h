@@ -94,6 +94,10 @@ const char *object_own_anim(int index, int slot, const char **character);
  * (engine function 95). */
 void object_stand(int index);
 
+/* The character leaves the game as engine function 178 takes it: the
+ * heroes aiming at it stop, and it is freed. */
+void object_remove(int index);
+
 /* The script address of the object at a pool index, or 0. */
 u32 object_address(int index);
 

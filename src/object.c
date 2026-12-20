@@ -1256,7 +1256,6 @@ void object_stand(int index)
 static s32 native_remove_character(s32 object, s32 b, s32 c, s32 d)
 {
     struct object *o = character_checked(object, NATIVE_REMOVE_CHARACTER);
-    int index;
 
     (void)b;
     (void)c;
@@ -1264,11 +1263,20 @@ static s32 native_remove_character(s32 object, s32 b, s32 c, s32 d)
     if (o == NULL) {
         return 0;
     }
-    index = (int)(o - s_objects);
+    object_remove((int)(o - s_objects));
+    return 0;
+}
+
+void object_remove(int index)
+{
+    struct object *o = index >= 0 && index < OBJECTS_MAX ? &s_objects[index] : NULL;
+
+    if (o == NULL || o->address == 0) {
+        return;
+    }
     use_forget_target(index);
     unselect(o->address);
     object_free(o);
-    return 0;
 }
 
 static u32 stat_get(u32 stats, u32 at)

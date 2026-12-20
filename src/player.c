@@ -398,6 +398,14 @@ int player_attack(int kind)
     return index >= 0 && combat_move(index, kind, combat_nearest_foe(index, at) >= 0 ? at : NULL);
 }
 
+int player_fight(void)
+{
+    struct object_view v;
+    int index = hero(&v);
+
+    return index >= 0 && combat_engage(index);
+}
+
 int player_ring(void)
 {
     struct object_view v;

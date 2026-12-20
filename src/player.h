@@ -50,6 +50,9 @@ int player_ring(void);
 /* The hero's move of that kind (combat.h), or PLAYER_DODGE. */
 #define PLAYER_DODGE (-1)
 int player_attack(int kind);
+
+/* The hero fights its nearest foe (combat_engage). */
+int player_fight(void);
 int player_use_door(int letter);
 void player_log_where(int tick);
 

@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "combat.h"
 #include "control.h"
+#include "items.h"
 #include "movement.h"
 #include "object.h"
 #include "script.h"
@@ -38,9 +39,7 @@
 
 /* The item entry's fields the weapon class reads (0x0046E4E0). */
 #define ITEM_OBJECT_ENTRY 0xE4
-#define ITEM_KIND 0x04
 #define ITEM_PROF 0x14
-#define ITEM_SECOND 0x1C
 #define PROF_2 2
 #define KIND_6 6
 #define KIND_16 16
@@ -59,6 +58,7 @@
 #define GEN_DODGE_BACK 13               /* "DodgeB" (0x004D69D5) */
 #define GEN_PARRY_RIGHT 17              /* "RParryR" (0x004D6C4C) */
 #define GEN_PARRY_LEFT 18               /* "LParryL" (0x004D6C3B) */
+#define GEN_DIE 38                      /* "DieTwist": ours, the original's choice of death not read */
 #define GEN_HIT_FACE 21                 /* "HitFace": ours, the original's choice of hit animation not read */
 
 /* Ours, until the attack state's tick and the AI's fight are read. */
@@ -85,6 +85,7 @@ static struct mover {
     float point[3];
     int playing;                        /* a move plays; the character stands when it ends */
     int strikes;                        /* the move may hit, once, at its middle (ours) */
+    int dying;                          /* ours: it leaves the game when its death animation ends */
     int target;                         /* function 199's, its pool index + 1, or 0 */
     u32 next;                           /* ours: the tick a fighter attacks again */
 } s_moves[OBJECT_VIEW_MAX];
@@ -121,6 +122,164 @@ static u32 set_of(u32 part)
         return 2 * SET_SIZE;
     }
     return 0;
+}
+
+/* silver.exe 0x0046E4AC: the weapon class, 0x10000 for set 0 .. 0x50000
+ * for set 4. */
+static u32 weapon_class(u32 part)
+{
+    return (set_of(part) / SET_SIZE + 1) << 16;
+}
+
+/* ---- damage (silver.exe 0x0048A818) ------------------------------------ */
+
+/* The statistics (part +0x6C) it reads. */
+#define STATS_LEVEL 0x04
+#define STATS_STRENGTH 0x08             /* not named in the original; the damage's measure */
+#define STATS_HIT_POINTS 0x1C           /* now (0x0048A0D8) */
+#define STATS_HIT_POINTS_MOST 0x24
+#define STATS_ABSORBS 0x70              /* damage kinds that heal it (0x00543CB7) */
+#define STATS_WEAK 0x74                 /* damage kinds it takes at the attacker's strength */
+#define STATS_STRENGTH_BASE 0xAC
+#define STATS_FAVOURITE_CLASS 0xD8      /* its favourite weapon class, 0x10000 unarmed */
+#define STATS_FAVOURITE_ITEM 0xDC       /* and item, -1 none */
+#define FAVOURITE_NONE 0xFFFFFFFFu
+#define UNARMED_CLASS 0x10000u
+/* The weapon's entry. */
+#define WEAPON_DAMAGE_KINDS 0x10
+#define WEAPON_TABLE ITEM_STATS         /* {normal, slice, turn, lunge} damage */
+#define WEAPON_LEVEL 0x54               /* (0x0048A8C3); a stacking item's count (items.h) */
+#define WEAPON_KIND_SWORD KIND_1
+#define WEAPON_KIND_7 KIND_7
+#define PART_70_CRITICAL 0x34           /* 1 after a critical hit, else 50 (0x0048AD77) */
+#define CRITICAL 1
+#define NOT_CRITICAL 50
+
+/* 0x00563704: a level's measure, levels 1 to 16. */
+static const float LEVEL_MEASURE[] = {
+    0, 40, 52, 68, 88, 114, 149, 193, 251, 326, 424, 551, 717, 932, 1212, 1575, 2047
+};
+#define LEVEL_TOP 16
+
+static float stat(u32 stats, u32 at)
+{
+    return (float)(s32)get(stats + at);
+}
+
+static int level_of(u32 stats)
+{
+    s32 l = (s32)get(stats + STATS_LEVEL);
+
+    return l < 1 ? 1 : l > LEVEL_TOP ? LEVEL_TOP : (int)l;
+}
+
+/* The weapon's damage of a move kind (0x0048A9A0): the table's, or the
+ * specials' own, with the special's level (0 for none). */
+static float move_damage(u32 table, s32 kind, int *special)
+{
+    static const float SPECIAL[] = { 10, 20, 30, 40, 50, 60, 70, 100 };
+    static const int SPECIAL_LEVEL[] = { 1, 2, 3, 6, 7, 9, 10, 10 };
+
+    *special = 0;
+    switch (kind) {
+    case 12: case 13: case 14: case 15: case 30: case 31:
+        return stat(table, 4);
+    case 16: case 17:
+        return stat(table, 8);
+    case 10: case 11: case 29:
+        return stat(table, 12);
+    default:
+        if (kind >= 20 && kind <= 27) {
+            *special = SPECIAL_LEVEL[kind - 20];
+            return SPECIAL[kind - 20];
+        }
+        return stat(table, 0);
+    }
+}
+
+/* Unarmed, by the move kind (0x0048AB6C). */
+static double unarmed_share(s32 kind)
+{
+    switch (kind) {
+    case 12: case 13: case 14: case 15: case 30: case 31:
+        return 0.25;
+    case 16: case 17:
+        return 0.25;
+    case 10: case 11: case 29:
+        return 0.5;
+    default:
+        return 0.3;
+    }
+}
+
+static int roll(int n)
+{
+    return n > 0 ? clock_random_range(0, n) + 1 : 1;
+}
+
+/* silver.exe 0x0048A818: the damage `attacker` does to `target` with the
+ * move it makes (part +0x70's +0x2C). */
+static int weapon_damage(u32 attacker, u32 target)
+{
+    u32 st = get(attacker + OBJECT_STATS), part = get(attacker + OBJECT_PART_70);
+    u32 weapon = get(part + PART_70_WEAPON), entry = weapon != 0 ? get(weapon + ITEM_OBJECT_ENTRY) : 0;
+    s32 kind = (s32)get(part + PART_70_KIND_NOW);
+    u32 flags = get(attacker + OBJECT_FLAGS);
+    float d, measure, most;
+    int level = level_of(st), i, special = 0, r;
+
+    if (entry != 0 && (get(entry + ITEM_KIND) == WEAPON_KIND_SWORD || get(entry + ITEM_KIND) == WEAPON_KIND_7)) {
+        int at = level;
+
+        if (get(get(target + OBJECT_STATS) + STATS_WEAK) & get(entry + WEAPON_DAMAGE_KINDS)) {
+            measure = stat(st, STATS_STRENGTH);
+        } else if ((at = (int)(s32)get(entry + WEAPON_LEVEL)) >= level) {
+            measure = stat(st, STATS_STRENGTH);
+            at = level;
+        } else {
+            measure = stat(st, STATS_STRENGTH_BASE);
+            for (i = 1; i < at; i++) {
+                measure = (float)(measure * 0.3 + measure);
+            }
+        }
+        at = at < 1 ? 1 : at > LEVEL_TOP ? LEVEL_TOP : at;
+        d = move_damage(get(entry + WEAPON_TABLE), kind, &special);
+        for (i = 1; i < at; i++) {
+            d = (float)(d * 0.2 + d);
+        }
+        d = measure / LEVEL_MEASURE[at] * d * 0.5f;
+        if (weapon_class(part) == get(st + STATS_FAVOURITE_CLASS)
+            && (u32)items_index(entry) == get(st + STATS_FAVOURITE_ITEM)) {
+            d = (float)(d * 1.7);
+        }
+        if ((flags & OBJECT_FLAG_ENEMY) && special != 0 && special > level) {
+            d = (float)level / (float)special * d;
+            d = d < 1 ? 1 : d;
+        }
+    } else {
+        if (get(st + STATS_FAVOURITE_CLASS) == UNARMED_CLASS && get(st + STATS_FAVOURITE_ITEM) == FAVOURITE_NONE) {
+            d = (float)(stat(st, STATS_STRENGTH_BASE) * unarmed_share(kind));
+        } else {
+            d = (float)(stat(st, STATS_STRENGTH_BASE) * 0.04);
+        }
+        for (i = 1; i < level; i++) {
+            d = (float)(d * 0.2 + d);
+        }
+        d = stat(st, STATS_STRENGTH) / LEVEL_MEASURE[level] * d;
+    }
+    most = (float)(d * 0.4);
+    r = roll((int)(most < 1 ? 1 : most));
+    slv_log("%s Weapon Damage %d   RDamage %d\n", (const char *)script_memory(attacker + OBJECT_NAME, 1),
+            (int)(d + 0.5f), (int)(d * 0.8 + r + 0.5));
+    d = (float)(d * 0.8 + r);
+    r = roll(100);
+    put(get(target + OBJECT_PART_70) + PART_70_CRITICAL, NOT_CRITICAL);
+    if (flags & (OBJECT_FLAG_HERO | OBJECT_FLAG_NPC) ? r <= 5 : r <= 3) {
+        d = (float)(d * (flags & (OBJECT_FLAG_HERO | OBJECT_FLAG_NPC) ? 1.85 : 1.72));
+        put(get(target + OBJECT_PART_70) + PART_70_CRITICAL, CRITICAL);
+    }
+    (void)STATS_HIT_POINTS_MOST;
+    return (int)(d + 0.5f);
 }
 
 /* silver.exe 0x0046E594: one of `count` slots at random, of those
@@ -244,6 +403,38 @@ static int foes(u32 a, u32 b)
         || ((fa & OBJECT_FLAG_ENEMY) && (fb & OBJECT_FLAG_HERO));
 }
 
+/* A hit's damage (weapon_damage), taken off the hit points, which do not
+ * go below 0. Ours, as the hit routine (0x00543800) is not read: one
+ * with none left plays its death and leaves the game (not a hero: the
+ * heroes' death is not done); an enemy a hero hits fights back. */
+static void hurt(int attacker, int target)
+{
+    u32 a = object_address(attacker), t = object_address(target), st = get(t + OBJECT_STATS);
+    s32 hp;
+
+    if (st == 0 || s_moves[target].dying) {
+        return;
+    }
+    hp = (s32)get(st + STATS_HIT_POINTS) - weapon_damage(a, t);
+    put(st + STATS_HIT_POINTS, (u32)(hp < 0 ? 0 : hp));
+    slv_log("combat: %s has %d hit points\n", (const char *)script_memory(t + OBJECT_NAME, 1), hp < 0 ? 0 : (int)hp);
+    if (hp <= 0 && !(get(t + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
+        s_moves[target].target = 0;
+        s_moves[target].waits = 0;
+        if (play(target, GEN_DIE, 1, get(t + OBJECT_STATE))) {
+            s_moves[target].dying = 1;
+        } else {
+            object_remove(target);
+        }
+        return;
+    }
+    if ((get(a + OBJECT_FLAGS) & OBJECT_FLAG_HERO) && (get(t + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)
+        && s_moves[target].target == 0) {
+        s_moves[target].target = attacker + 1;
+        s_moves[target].next = g_tick_count + FIGHT_PAUSE_MIN;
+    }
+}
+
 /* Ours: a move at its middle hits the foes in front within reach; one
  * dodging or parrying is not hit. A hit counts at part +0x70's +0x3C
  * (as 0x004E09F0 does) and plays "HitFace". Not done: the damage, the
@@ -264,15 +455,13 @@ static void strike(int index)
         u32 other = object_address(i), state, part;
         float dx, dz, d;
 
-        if (i == index || other == 0 || !foes(address, other) || !object_view(i, &t)) {
+        if (i == index || other == 0 || !foes(address, other) || s_moves[i].dying || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
         dz = t.position[2] - v.position[2];
         d = sqrtf(dx * dx + dz * dz);
         if (d > HIT_REACH || (d > 0 && (dx * fx + dz * fz) / d < HIT_COS)) {
-            slv_log("combat: %s misses, %.0f away, cos %.2f\n", (const char *)script_memory(address + OBJECT_NAME, 1),
-                    d, d > 0 ? (dx * fx + dz * fz) / d : 1.0);
             continue;
         }
         state = get(other + OBJECT_STATE);
@@ -280,9 +469,10 @@ static void strike(int index)
             continue;
         }
         put(part + PART_70_HITS, get(part + PART_70_HITS) + 1);
+        hurt(index, i);
         slv_log("combat: %s hits %s (tick %u, control %d)\n", (const char *)script_memory(address + OBJECT_NAME, 1),
                 (const char *)script_memory(other + OBJECT_NAME, 1), (unsigned)g_tick_count, control_mode());
-        if (!s_moves[i].playing || !s_moves[i].strikes) {
+        if (!s_moves[i].dying && (!s_moves[i].playing || !s_moves[i].strikes)) {
             play(i, GEN_HIT_FACE, 1, state);
         }
     }
@@ -314,6 +504,38 @@ int combat_nearest_foe(int index, float position[3])
         }
     }
     return found;
+}
+
+int combat_engage(int index)
+{
+    struct object_view v, t;
+    u32 address = object_address(index);
+    float best = 0;
+    int i, found = -1;
+
+    if (address == 0 || !object_view(index, &v)) {
+        return 0;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 other = object_address(i);
+        float dx, dz;
+
+        if (i == index || other == 0 || !foes(address, other) || s_moves[i].dying || !object_view(i, &t)) {
+            continue;
+        }
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        if (found < 0 || dx * dx + dz * dz < best) {
+            best = dx * dx + dz * dz;
+            found = i;
+        }
+    }
+    if (found < 0) {
+        return 0;
+    }
+    s_moves[index].target = found + 1;
+    s_moves[index].next = g_tick_count;
+    return 1;
 }
 
 /* Ours: a fighter (function 199) walks to its target and attacks. */
@@ -367,6 +589,11 @@ void combat_tick(void)
         }
         if (m->playing && !charanim_playing(i, &a, &frame)) {
             m->playing = 0;
+            if (m->dying) {
+                combat_forget(i);
+                object_remove(i);
+                continue;
+            }
             object_stand(i);
         }
         if (m->waits && !m->playing && !movement_walking(i)) {
