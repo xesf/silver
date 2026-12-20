@@ -24,6 +24,7 @@
 #define NATIVE_NOT_FIGHTING 135         /* 0x004E2D20 */
 #define NATIVE_PARRY 47            /* 0x004D6AA0 */
 #define NATIVE_END_FIGHTS 60            /* 0x0051512C (att_rnds.c) */
+#define NATIVE_DIE 67                   /* 0x00433C44 */
 #define PART_70_0C 0x0C                 /* cleared with the target (0x00515405) */
 #define PART_70_608 0x608               /* cleared as its fights end (0x0051524E); not known */
 #define MOVE_MODE 0x104                 /* movement +0x104 */
@@ -485,8 +486,9 @@ static void die(int index)
 }
 
 /* silver.exe 0x00530B58 char_kill: flags +0x18 bits 0x00300000 set, no
- * hit points, and its own routine (part +0x70's +0x154) takes it from
- * there: ours, the death above. */
+ * hit points, and its death routine (part +0x70's +0x154: 0x004DA110,
+ * which puts it in state 27) takes it from there: ours, the death
+ * above. */
 void combat_kill(int index)
 {
     u32 address = object_address(index), st = get(address + OBJECT_STATS);
@@ -917,8 +919,25 @@ static s32 native_end_fights(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00433C44: f67(character), its death routine (part
+ * +0x70's +0x154) runs: it dies, its hit points as they are. */
+static s32 native_die(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_DIE);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (index >= 0 && !s_moves[index].dying) {
+        s_moves[index].down = 0;
+        die(index);
+    }
+    return 0;
+}
+
 void combat_init_natives(void)
 {
+    script_set_native(NATIVE_DIE, native_die);
     script_set_native(NATIVE_END_FIGHTS, native_end_fights);
     script_set_native(NATIVE_FIGHT, native_fight);
     script_set_native(NATIVE_STOP_FIGHT, native_stop_fight);

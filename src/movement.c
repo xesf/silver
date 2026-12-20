@@ -26,6 +26,10 @@
 #define NATIVE_FACE_EACH_OTHER 227  /* 0x0042F750 */
 #define NATIVE_WALK_OUT 43          /* 0x00432540 */
 #define MOVE_WALKS_OUT 0xF0         /* movement +0xF0: set as it walks out by a door */
+#define NATIVE_GROUP_NEW 98         /* 0x00485C38 (findpath.c) */
+#define NATIVE_GROUP_ADD 4          /* 0x00485DF4 */
+#define NATIVE_GROUP_WALK 99        /* 0x00485F98 */
+#define NATIVE_GROUP_ARRIVED 45     /* 0x00485D28 */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
 #define ID_CHARACTER_SHIFT 16
@@ -76,6 +80,22 @@ struct flier {
     float velocity[3];              /* the movement part's +0x58 */
 };
 
+/* A group walked as one (findpath.c's character lists, 0x00448DA8
+ * nodes; ours a table, the handle its place + 1). */
+#define GROUPS_MAX 16               /* ours */
+#define GROUP_MEMBERS_MAX 16        /* ours */
+#define GROUP_RING_GAP 2.0f         /* 0x0057E700: the ring's radius, both reaches times this */
+#define GROUP_FULL_TURN 92160       /* 0x0057E710, 0x16800: the sine table's full turn */
+#define GROUP_TWO_PI 6.283185307179586
+
+struct group {
+    int count;
+    int member[GROUP_MEMBERS_MAX];
+};
+
+static struct group s_groups[GROUPS_MAX];
+static int s_group_count;
+
 static const struct scenemap *s_map;
 static struct mover s_movers[OBJECT_VIEW_MAX];
 static struct flier s_fliers[OBJECT_VIEW_MAX];
@@ -85,6 +105,8 @@ void movement_set_scene_map(const struct scenemap *map)
     s_map = map;
     memset(s_movers, 0, sizeof(s_movers));
     memset(s_fliers, 0, sizeof(s_fliers));
+    memset(s_groups, 0, sizeof(s_groups));
+    s_group_count = 0;
 }
 
 /* The heading of a direction on the floor, degrees (render3d_place:
@@ -680,8 +702,135 @@ static s32 native_face(s32 object, s32 x, s32 y, s32 z)
     return 0;
 }
 
+static struct group *group_of(s32 handle, int native)
+{
+    if (handle <= 0 || handle > s_group_count) {
+        slv_log("char_list_p != NULL (f%d)\n", native);
+        return NULL;
+    }
+    return &s_groups[handle - 1];
+}
+
+/* silver.exe 0x00485C38: f98(), a new group, empty. */
+static s32 native_group_new(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    if (s_group_count == GROUPS_MAX) {
+        slv_log("f%d: groups full\n", NATIVE_GROUP_NEW);
+        return 0;
+    }
+    memset(&s_groups[s_group_count], 0, sizeof(s_groups[0]));
+    return ++s_group_count;
+}
+
+/* silver.exe 0x00485DF4: f4(group, character) adds the character. */
+static s32 native_group_add(s32 handle, s32 object, s32 c, s32 d)
+{
+    struct group *g = group_of(handle, NATIVE_GROUP_ADD);
+    int index = object_index((u32)object);
+
+    (void)c;
+    (void)d;
+    if (g == NULL || index < 0) {
+        return 0;
+    }
+    if (g->count < GROUP_MEMBERS_MAX) {
+        g->member[g->count++] = index;
+    }
+    return 0;
+}
+
+/* A character's reach (stats +0x34). */
+static float reach_of(int index)
+{
+    return (float)(s32)word_at(word_at(object_address(index) + OBJECT_STATS) + STATS_34);
+}
+
+/* silver.exe 0x00485F98: f99(group, &x y z), the first member walks to
+ * the point and each other one to a free place on a ring round it,
+ * both reaches times two away: from the angle the last one took, on
+ * by the arc of its own width, until the point sees the place clear
+ * (0x00483D48; ours, a way found to it) or the ring is gone round.
+ * 0x00487D2C walks each (AI +0x1C set till it arrives). */
+static s32 native_group_walk(s32 handle, s32 point, s32 c, s32 d)
+{
+    static struct findpath path;    /* ours: not on the stack, it is large */
+    struct group *g = group_of(handle, NATIVE_GROUP_WALK);
+    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
+    float centre[3], first;
+    long angle = 0;
+    int n;
+
+    (void)c;
+    (void)d;
+    if (g == NULL || g->count == 0) {
+        return 0;
+    }
+    if (p == NULL) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_GROUP_WALK);
+        return 0;
+    }
+    centre[0] = (float)(s32)rd_u32(p);
+    centre[1] = (float)(s32)rd_u32(p + 4);
+    centre[2] = (float)(s32)rd_u32(p + 8);
+    movement_walk_to(g->member[0], centre);
+    first = reach_of(g->member[0]);
+    for (n = 1; n < g->count; n++) {
+        float own = reach_of(g->member[n]);
+        float radius = (own + first) * GROUP_RING_GAP;
+        long step = own > 0 ? (long)((float)GROUP_FULL_TURN / ((float)(radius * GROUP_TWO_PI) / (own * 2.0f))) : GROUP_FULL_TURN;
+        int placed = 0;
+
+        if (step <= 0) {
+            step = 1;
+        }
+        while (!placed && angle <= GROUP_FULL_TURN) {
+            double a = (double)angle * GROUP_TWO_PI / GROUP_FULL_TURN;
+            float spot[3];
+
+            spot[0] = centre[0] + radius * (float)sin(a);
+            spot[1] = centre[1];
+            spot[2] = centre[2] + radius * (float)cos(a);
+            if (s_map != NULL && findpath_find(s_map, centre, spot, &path)) {
+                movement_walk_to(g->member[n], spot);
+                placed = 1;
+            }
+            angle += step;
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x00485D28: f45(group), 1 when no member walks (AI +0x1C
+ * clear on each). */
+static s32 native_group_arrived(s32 handle, s32 b, s32 c, s32 d)
+{
+    struct group *g = group_of(handle, NATIVE_GROUP_ARRIVED);
+    int n;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (g == NULL) {
+        return 1;
+    }
+    for (n = 0; n < g->count; n++) {
+        if (movement_walking(g->member[n]) || movement_flying(g->member[n])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 void movement_init_natives(void)
 {
+    script_set_native(NATIVE_GROUP_NEW, native_group_new);
+    script_set_native(NATIVE_GROUP_ADD, native_group_add);
+    script_set_native(NATIVE_GROUP_WALK, native_group_walk);
+    script_set_native(NATIVE_GROUP_ARRIVED, native_group_arrived);
     script_set_native(NATIVE_WALK_TO, native_walk_to);
     script_set_native(NATIVE_WALK_TO_POINT, native_walk_to_point);
     script_set_native(NATIVE_ARRIVED, native_arrived);
