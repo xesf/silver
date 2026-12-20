@@ -5,8 +5,9 @@
  * and where it leads, level +0x28, scene +0x29 and the door it comes in
  * by there +0x2A (signed bytes, silver.exe 0x00445470 and 0x004BBF5A).
  *
- * Each door of the scene has flags in its scene entry (0x00691668,
- * +0x0C + letter * 4), named by the original's debug text (0x0053AAB4):
+ * Each door of the scene, A to H, has flags in its scene entry
+ * (0x00691668, +0x0C + letter * 4; engine function 113 sets them in any
+ * scene), named by the original's debug text (0x0053AAB4):
  * 1 Locked, 2 Cleared, 4 Secret, 8 Hidden; 0x10 keeps a door from being
  * cleared (0x0053B63C).
  *
@@ -35,8 +36,9 @@
 #define DOOR_STAYS 0x10             /* not cleared with the others (0x0053B63C) */
 #define DOOR_CLEAR_TICKS 32         /* 0x0053B4D7: the test runs when the count's low 5 bits are 0 */
 
-/* A new scene, entered by door `letter` (-1: not by a door). */
-void door_enter_scene(int letter);
+/* A new scene, its entry in the level table (level.h), entered by door
+ * `letter` (-1: not by a door). The flags live in that entry. */
+void door_enter_scene(u32 entry, int letter);
 
 /* Once a logic tick. */
 void door_tick(void);

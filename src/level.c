@@ -90,6 +90,8 @@ const char *level_scene_name(int level, int scene)
 
 #define NATIVE_SET_SCENE_ACT 278
 #define NATIVE_SET_SCENE_OVERRIDE_ACT 279 /* 0x004BB360 */
+#define NATIVE_SCENE_ACT 130            /* 0x004BAF60 */
+#define NATIVE_SET_SCENE_DOOR_STATE 113 /* 0x004BB150 */
 
 static int level_name_is(int level, const char *name)
 {
@@ -158,6 +160,34 @@ static s32 native_set_scene_override_act(s32 level_name, s32 scene_name, s32 act
     return 0;
 }
 
+/* silver.exe 0x004BAF60 get_scene_act: f130(level, scene), the
+ * scene's act. */
+static s32 native_scene_act(s32 level_name, s32 scene_name, s32 c, s32 d)
+{
+    u32 entry = named_scene_entry(level_name, scene_name, "get_scene_act");
+
+    (void)c;
+    (void)d;
+    return entry != 0 ? word_at(entry + SCENE_ENTRY_ACT) : 0;
+}
+
+/* silver.exe 0x004BB150 set_scene_door_state: f113(level, scene, door,
+ * flags), a door's flags in that scene's entry (door.h). The original
+ * stops the game for a door past 8. */
+static s32 native_set_scene_door_state(s32 level_name, s32 scene_name, s32 door, s32 flags)
+{
+    u32 entry = named_scene_entry(level_name, scene_name, "set_scene_door_state");
+
+    if (door < 0 || door > SCENE_ENTRY_DOOR_LAST) {
+        slv_log("Illegal Door Passed To 'set_scene_door_state'\n");
+        return 0;
+    }
+    if (entry != 0) {
+        wr_u32(script_memory(entry + SCENE_ENTRY_DOORS + 4 * (u32)door, 4), (u32)flags);
+    }
+    return 0;
+}
+
 /* silver.exe 0x00446668 sprites_sct_load, 0x00446630 levels_sct_load */
 int level_load_tables(void)
 {
@@ -165,6 +195,8 @@ int level_load_tables(void)
     banks_init_natives();
     script_set_native(NATIVE_SET_SCENE_ACT, native_set_scene_act);
     script_set_native(NATIVE_SET_SCENE_OVERRIDE_ACT, native_set_scene_override_act);
+    script_set_native(NATIVE_SCENE_ACT, native_scene_act);
+    script_set_native(NATIVE_SET_SCENE_DOOR_STATE, native_set_scene_door_state);
     if (!script_load(&s_sprites, SPRITES_SCRIPT) || !script_run(&s_sprites, 0)) {
         slv_log("%s did not run\n", SPRITES_SCRIPT);
         return 0;
@@ -193,6 +225,8 @@ void level_free_tables(void)
     s_loaded = 0;
     script_set_native(NATIVE_SET_SCENE_ACT, NULL);
     script_set_native(NATIVE_SET_SCENE_OVERRIDE_ACT, NULL);
+    script_set_native(NATIVE_SCENE_ACT, NULL);
+    script_set_native(NATIVE_SET_SCENE_DOOR_STATE, NULL);
 }
 
 /* The names compare without regard to case: the program asks for

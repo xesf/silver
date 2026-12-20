@@ -25,6 +25,8 @@
 #define SCENE_ENTRY_VERSION 4
 #define SCENE_ENTRY_ACT 8
 #define SCENE_ENTRY_OVERRIDE_ACT 0x2C   /* set_scene_override_act */
+#define SCENE_ENTRY_DOORS 0x0C          /* a word of door flags a door (door.h) */
+#define SCENE_ENTRY_DOOR_LAST 8         /* 0x004BB237: set_scene_door_state takes 0 .. 8 */
 
 /* Where a new game starts (silver.exe 0x004466F4). */
 #define LEVEL_START "VERDANTE"

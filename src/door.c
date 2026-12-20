@@ -3,24 +3,44 @@
  */
 
 #include "door.h"
+#include "level.h"
 #include "object.h"
+#include "script.h"
 
-#define DOOR_LETTERS 16
+#define DOOR_LETTERS 8              /* 0x0053B6D8: A to H */
 
-static int s_flags[DOOR_LETTERS];
+static u32 s_entry;                 /* 0x00691668: the scene's entry */
 static unsigned s_ticks;
 static int s_cleared;
 
+/* A door's flags word in the scene's entry, or NULL. */
+static u8 *flags_word(int letter)
+{
+    return s_entry != 0 && letter >= 0 && letter < DOOR_LETTERS
+               ? script_memory(s_entry + SCENE_ENTRY_DOORS + 4 * (u32)letter, 4)
+               : NULL;
+}
+
+static void set_flags(int letter, int flags)
+{
+    u8 *p = flags_word(letter);
+
+    if (p != NULL) {
+        wr_u32(p, (u32)flags);
+    }
+}
+
 /* silver.exe 0x0053B6D8 doors_unclear, 0x0053C94C (its last part) */
-void door_enter_scene(int letter)
+void door_enter_scene(u32 entry, int letter)
 {
     int i;
 
+    s_entry = entry;
     for (i = 0; i < DOOR_LETTERS; i++) {
-        s_flags[i] &= ~DOOR_CLEARED;
+        set_flags(i, door_flags(i) & ~DOOR_CLEARED);
     }
     if (letter >= 0 && letter < DOOR_LETTERS) {
-        s_flags[letter] |= DOOR_CLEARED;
+        set_flags(letter, door_flags(letter) | DOOR_CLEARED);
     }
     s_ticks = 0;
     s_cleared = 0;
@@ -32,8 +52,8 @@ static void clear_all(void)
     int i;
 
     for (i = 0; i < DOOR_LETTERS; i++) {
-        if (!(s_flags[i] & DOOR_STAYS)) {
-            s_flags[i] |= DOOR_CLEARED;
+        if (!(door_flags(i) & DOOR_STAYS)) {
+            set_flags(i, door_flags(i) | DOOR_CLEARED);
         }
     }
 }
@@ -53,7 +73,9 @@ void door_tick(void)
 
 int door_flags(int letter)
 {
-    return letter >= 0 && letter < DOOR_LETTERS ? s_flags[letter] : 0;
+    const u8 *p = flags_word(letter);
+
+    return p != NULL ? (int)rd_u32(p) : 0;
 }
 
 /* silver.exe 0x0053AAB4 door_use */

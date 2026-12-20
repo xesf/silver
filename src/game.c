@@ -429,7 +429,7 @@ static int play_enter_scene(void)
     sceneanim_begin(level, scene, &play.background);
     scroll_reset();
     dialog_enter_scene(level, scene);   /* 0x004BBEB8, before the script starts */
-    door_enter_scene(-1);
+    door_enter_scene(level_scene_entry(play.level, play.scene), -1);
     for (i = 0; i < play.map.door_count; i++) {
         const struct scenemap_door *d = &play.map.door[i];
 
@@ -521,7 +521,7 @@ static int play_take_exit(void)
         /* 0x004BBF5A, then 0x0053BC98 puts the party at the door. */
         const struct scenemap_door *door = scenemap_door(&play.map, play.exit.door_letter);
 
-        door_enter_scene(play.exit.door_letter);
+        door_enter_scene(level_scene_entry(play.level, play.scene), play.exit.door_letter);
         if (door == NULL) {
             slv_log("Door %c Does Not Exist in Destination Room.\n", 'A' + play.exit.door_letter);
         } else {

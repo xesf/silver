@@ -1412,3 +1412,11 @@ that walked its AI list to the end goes on (`0x00511710`).
   from `0x005D7D90` / `0x005D7DB0`, `0x004E6514`) and the lifts (lift.c:
   157 `0x005138B0` makes one, a model with its own movement part, 148
   `0x00514920` moves it, 225 `0x0051417C` puts a character on it).
+- Engine function 130 (`get_scene_act` `0x004BAF60`): f130(level, scene)
+  by names, the scene entry's act (+0x08). Engine function 113
+  (`set_scene_door_state` `0x004BB150`): f113(level, scene, door, flags),
+  the door's flags word (+0x0C + 4 * door, door 0 .. 8) in that scene's
+  entry. The door code reads and writes the current scene's words
+  (`0x00691668`, A to H, `0x0053B6D8`), so a door keeps its state
+  between visits. Locked at the start in the level table: PathEnd B,
+  WizTower A.
