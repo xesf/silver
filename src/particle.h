@@ -13,6 +13,9 @@ void particle_init_natives(void);
 /* A scene is left: its effects go. */
 void particle_leave_scene(void);
 
+/* Once a logic tick: the composite effects (engine function 232). */
+void particle_tick(void);
+
 /* The number of effects running, for the logs and checks. */
 int particle_count(void);
 

@@ -566,6 +566,7 @@ static void play_tick(void)
 {
     ai_tick();
     generate_tick();
+    particle_tick();                    /* their timed events (0x00447D94) */
     if (play.script_loaded && !play.script_stopped && !gameover_active()) {   /* 0x00534F85 frees its object */
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_OBJECT);
     }

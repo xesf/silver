@@ -23,6 +23,34 @@
 #define NATIVE_STOP 303                 /* 0x0045E154 */
 #define NATIVE_DUST 65                  /* 0x004664D4 */
 #define DUST_NAME "dust"                /* 0x0057D7D4 */
+#define NATIVE_COMPOSITE 232            /* 0x00425A1C */
+#define NATIVE_COMPOSITE_END 286        /* 0x0042689C */
+#define NATIVE_SFX_FADE_IN 127          /* 0x004128E4 */
+#define NATIVE_SFX_FADE_OUT 159         /* 0x0041296C */
+#define NATIVE_SFX_PLAY 162             /* 0x00410E74 */
+
+/* A composite effect (0x00426444, geffects.c): an object of kind
+ * COMPOSITE_KIND named "composite_fx", a light, a sound, and after a
+ * while a glow of particles; ticked by 0x00426608. */
+#define COMPOSITE_NAME "composite_fx"   /* 0x00578840 */
+#define GLOW_NAME "GLOW"                /* 0x0057D448: 0x0045E61C's parent */
+#define COMPOSITE_KIND 0x10000000u      /* +0x20 */
+#define COMPOSITE_PLACE 0x64            /* three floats */
+#define COMPOSITE_LEFT 0x70             /* ticks left, -1 for ever */
+#define COMPOSITE_AGE 0x74              /* ticks, from 1 */
+#define COMPOSITE_FLASH_EVERY 0x78      /* 30 */
+#define COMPOSITE_HUM_TICKS 0x7C
+#define COMPOSITE_GLOW 0x88             /* the glow's parent */
+#define COMPOSITE_SOUND 0xA8            /* the sound's handle */
+#define COMPOSITE_FLASH_TICKS 30        /* 0x00426558 */
+#define COMPOSITE_GLOW_AT 50            /* 0x00426629 */
+#define COMPOSITE_HUM_EVERY 3           /* 0x00426664 */
+#define SOUND_COMPOSITE_LOOP 0xDE       /* 0x00426597 */
+#define SOUND_COMPOSITE_START 0xDD      /* 0x004265C7 */
+#define SOUND_COMPOSITE_HUM 0xDF        /* 0x00426674 */
+#define COMPOSITE_FADE_IN 50            /* 0x004265AA, hundredths */
+#define COMPOSITE_FADE_OUT 0x53         /* 0x0042685A */
+#define COMPOSITES_MAX 8                /* ours */
 
 /* The parent object (0x00456694, 0x00415450). */
 #define PARENT_KIND 0x20                /* the object's flags word */
@@ -59,6 +87,9 @@ static const struct {
 
 static u32 s_parent[EFFECTS_MAX];
 static int s_count;
+static u32 s_composite[COMPOSITES_MAX];
+
+static void particle_tick_one(int slot);
 
 static void put_point(u8 *parent, u32 at, u32 from)
 {
@@ -153,6 +184,63 @@ static s32 native_dust(s32 character, s32 part, s32 c, s32 d)
     return (s32)address;
 }
 
+/* silver.exe 0x00425A1C geffects_composite: f232(&x y z, unused), a
+ * composite effect at the point (0x00426444); its handle. The light
+ * (0x004239BC, flashing every 30 ticks) is not done. */
+static s32 native_composite(s32 point, s32 b, s32 c, s32 d)
+{
+    u32 address;
+    u8 *o;
+    int slot;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    for (slot = 0; slot < COMPOSITES_MAX && s_composite[slot] != 0; slot++) {
+    }
+    if (slot == COMPOSITES_MAX) {
+        slv_log("particle: no room for %s\n", COMPOSITE_NAME);
+        return 0;
+    }
+    address = script_heap_new(OBJECT_SIZE);
+    if ((o = address != 0 ? script_memory(address, OBJECT_SIZE) : NULL) == NULL) {
+        return 0;
+    }
+    memset(o, 0, OBJECT_SIZE);
+    wr_u32(o, OBJECT_MAGIC);
+    wr_u32(o + PARENT_KIND, COMPOSITE_KIND);
+    snprintf((char *)o + OBJECT_NAME, PARENT_NAME_SIZE, "%s", COMPOSITE_NAME);
+    put_point(o, COMPOSITE_PLACE, (u32)point);
+    wr_u32(o + COMPOSITE_LEFT, FOR_EVER);
+    wr_u32(o + COMPOSITE_FLASH_EVERY, COMPOSITE_FLASH_TICKS);
+    wr_u32(o + COMPOSITE_HUM_TICKS, 0);
+    wr_u32(o + COMPOSITE_AGE, 1);
+    wr_u32(o + COMPOSITE_SOUND, (u32)script_call(NATIVE_SFX_PLAY, SOUND_COMPOSITE_LOOP, 0, 0,
+                                                 (s32)(address + COMPOSITE_PLACE)));
+    script_call(NATIVE_SFX_FADE_IN, (s32)rd_u32(o + COMPOSITE_SOUND), COMPOSITE_FADE_IN, 0, 0);
+    script_call(NATIVE_SFX_PLAY, SOUND_COMPOSITE_START, 0, 0, (s32)(address + COMPOSITE_PLACE));
+    s_composite[slot] = address;
+    particle_tick_one(slot);
+    return (s32)address;
+}
+
+/* silver.exe 0x0042689C geffects_composite_end: f286(handle), the
+ * composite effect ends at its next tick. */
+static s32 native_composite_end(s32 a, s32 b, s32 c, s32 d)
+{
+    u8 *o = a != 0 ? script_memory((u32)a, OBJECT_SIZE) : NULL;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (o == NULL || rd_u32(o) != OBJECT_MAGIC || !(rd_u32(o + PARENT_KIND) & COMPOSITE_KIND)) {
+        slv_log("Object Type Mismatch (f%d)\n", NATIVE_COMPOSITE_END);
+        return 0;
+    }
+    wr_u32(o + COMPOSITE_LEFT, 0);
+    return 0;
+}
+
 /* silver.exe 0x0045E154 particle_stop: the parent makes no more. */
 static s32 native_stop(s32 a, s32 b, s32 c, s32 d)
 {
@@ -168,8 +256,64 @@ static s32 native_stop(s32 a, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00426608: a composite effect's tick. */
+static void particle_tick_one(int slot)
+{
+    u32 address = s_composite[slot], glow;
+    u8 *o = script_memory(address, OBJECT_SIZE), *g;
+    s32 age;
+
+    if (o == NULL) {
+        s_composite[slot] = 0;
+        return;
+    }
+    age = (s32)rd_u32(o + COMPOSITE_AGE);
+    glow = rd_u32(o + COMPOSITE_GLOW);
+    if (rd_u32(o + COMPOSITE_LEFT) != 0) {
+        if (age == COMPOSITE_GLOW_AT && (glow = new_parent(GLOW_NAME)) != 0) {
+            wr_u32(o + COMPOSITE_GLOW, glow);
+            if ((g = script_memory(glow, OBJECT_SIZE)) != NULL) {
+                memcpy(g + PARENT_PLACE, o + COMPOSITE_PLACE, 12);
+            }
+        }
+        if (age > COMPOSITE_GLOW_AT && glow != 0 && (g = script_memory(glow, OBJECT_SIZE)) != NULL
+            && g[PARENT_EMITTING] != 0) {
+            wr_u32(o + COMPOSITE_HUM_TICKS, rd_u32(o + COMPOSITE_HUM_TICKS) + 1);
+            if (rd_u32(o + COMPOSITE_HUM_TICKS) == COMPOSITE_HUM_EVERY) {
+                script_call(NATIVE_SFX_PLAY, SOUND_COMPOSITE_HUM, 0, 0, (s32)(address + COMPOSITE_PLACE));
+                wr_u32(o + COMPOSITE_HUM_TICKS, 0);
+            }
+        }
+        if (rd_u32(o + COMPOSITE_LEFT) != FOR_EVER) {
+            wr_u32(o + COMPOSITE_LEFT, rd_u32(o + COMPOSITE_LEFT) - 1);
+        }
+        wr_u32(o + COMPOSITE_AGE, (u32)(age + 1));
+        return;
+    }
+    if (glow != 0 && (g = script_memory(glow, OBJECT_SIZE)) != NULL) {
+        g[PARENT_EMITTING] = 0;
+        wr_u32(g + PARENT_LEFT, 0);
+    }
+    script_call(NATIVE_SFX_FADE_OUT, (s32)rd_u32(o + COMPOSITE_SOUND), COMPOSITE_FADE_OUT, 0, 0);
+    script_heap_free(address);
+    s_composite[slot] = 0;
+}
+
+void particle_tick(void)
+{
+    int i;
+
+    for (i = 0; i < COMPOSITES_MAX; i++) {
+        if (s_composite[i] != 0) {
+            particle_tick_one(i);
+        }
+    }
+}
+
 void particle_init_natives(void)
 {
+    script_set_native(NATIVE_COMPOSITE, native_composite);
+    script_set_native(NATIVE_COMPOSITE_END, native_composite_end);
     script_set_native(NATIVE_NEW_EFFECT, native_new_effect);
     script_set_native(NATIVE_STOP, native_stop);
     script_set_native(NATIVE_DUST, native_dust);
@@ -183,6 +327,12 @@ void particle_leave_scene(void)
         script_heap_free(s_parent[i]);
     }
     s_count = 0;
+    for (i = 0; i < COMPOSITES_MAX; i++) {
+        if (s_composite[i] != 0) {
+            script_heap_free(s_composite[i]);
+            s_composite[i] = 0;
+        }
+    }
 }
 
 int particle_count(void)
@@ -196,4 +346,6 @@ void particle_free(void)
     script_set_native(NATIVE_NEW_EFFECT, NULL);
     script_set_native(NATIVE_STOP, NULL);
     script_set_native(NATIVE_DUST, NULL);
+    script_set_native(NATIVE_COMPOSITE, NULL);
+    script_set_native(NATIVE_COMPOSITE_END, NULL);
 }

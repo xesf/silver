@@ -1359,3 +1359,13 @@ that walked its AI list to the end goes on (`0x00511710`).
   offset. With no block, or n past them, the game stops with "No Extra
   Mask Block Info For This Scene." (`0x0041C8F8`, the fatal error);
   ours logs it.
+- Engine function 232 (`geffects_composite` `0x00425A1C`): f232(&x y z,
+  not read) makes a composite effect there (`0x00426444`): an object
+  of kind `0x10000000` named "composite_fx" (+0x64 the point, +0x70
+  ticks left, -1, +0x74 its age, +0x78 30), a light (`0x004239BC`, +0x98),
+  sound 0xDE looping (+0xA8, faded in over 50) and 0xDD once, and a tick
+  (`0x00426608`, every tick): at age 50 a "GLOW" particle parent
+  (`0x0045E61C`, +0x88), then sound 0xDF every 3 ticks while it glows,
+  a light flash every 30. Engine function 286 (`geffects_composite_end`
+  `0x0042689C`) sets +0x70 to 0: the next tick stops the glow, fades the
+  sound out (0x53) and frees the object. Ours: not the light.
