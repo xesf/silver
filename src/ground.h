@@ -39,6 +39,10 @@ int ground_drop(u32 owner, u32 item, const float from[3], const float velocity[3
 /* Once a logic tick: the items in flight. */
 void ground_tick(void);
 
+/* An item object, in no pie, laid at a point (silver.exe 0x004F3730
+ * init_item_at_pos). 0 when there is no room. */
+int ground_place(u32 item, const float at[3]);
+
 /* An item on the ground by slot, 0 .. GROUND_MAX - 1: 0 when the slot
  * is empty. */
 int ground_view(int slot, struct ground_view *out);

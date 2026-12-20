@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ground.h"
 #include "items.h"
 #include "object.h"
 #include "pie.h"
@@ -126,6 +127,7 @@ static u32 s_items_made;
 #define NATIVE_GIVE_TESTED_ITEM 84      /* 0x00436498 */
 #define NATIVE_ITEM_OBJECT 175          /* 0x0042FBC0 */
 #define NATIVE_ITEM_COUNT 66            /* 0x00451AE8 */
+#define NATIVE_ITEM_AT 154              /* 0x004F3730 init_item_at_pos */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
 #define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
 #define NATIVE_FREE_ITEM 238            /* 0x004F7444 */
@@ -945,6 +947,35 @@ static s32 native_equipped_item(s32 character, s32 index, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x004F3730 init_item_at_pos: f154(&x y z, index, angle,
+ * state), a new item lying at the point; the item object. Not done: its
+ * angle (in 1/256 degree, 0x004BC948), and the items whose entry +0x09
+ * has bit 0 (placed by their +0x84, 0x004F455C, 0x004F49BC). */
+static s32 native_item_at(s32 point, s32 index, s32 angle, s32 state)
+{
+    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
+    float at[3];
+    u32 item;
+    int i;
+
+    (void)angle;
+    if ((u32)index >= ITEM_INDEX_MAX) {
+        slv_log("Illegal Index In 'init_item_at_pos'\n");
+        return 0;
+    }
+    if (p == NULL || (item = item_new(index, (u32)state)) == 0) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        at[i] = (float)rd_s32(p + 4 * i);
+    }
+    if (!ground_place(item, at)) {
+        item_free(item);
+        return 0;
+    }
+    return (s32)item;
+}
+
 /* silver.exe 0x00451AE8: f66(character or 0, index), the items in the
  * octant an item goes to of the character's pie (0: the party's) that
  * are that item or one shown by the same name (+0x28). */
@@ -1026,6 +1057,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_GIVE_TESTED_ITEM, NULL);
     script_set_native(NATIVE_ITEM_OBJECT, NULL);
     script_set_native(NATIVE_ITEM_COUNT, NULL);
+    script_set_native(NATIVE_ITEM_AT, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
     script_set_native(NATIVE_REMOVE_ITEM, NULL);
     script_set_native(NATIVE_FREE_ITEM, NULL);
@@ -1041,6 +1073,7 @@ static void new_game(int all)
     script_set_native(NATIVE_GIVE_TESTED_ITEM, native_give_tested_item);
     script_set_native(NATIVE_ITEM_OBJECT, native_item_object);
     script_set_native(NATIVE_ITEM_COUNT, native_item_count);
+    script_set_native(NATIVE_ITEM_AT, native_item_at);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
     script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);
     script_set_native(NATIVE_FREE_ITEM, native_free_item);

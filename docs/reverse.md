@@ -1250,3 +1250,10 @@ particles are not done.
   parameters (`0x0048C5F0`) and its variant (`0x0048D0E8`), then each
   behaviour's record +0x04 set, its level, its parameters and its start
   (`0x0048CF24`).
+- Engine function 154 (`init_item_at_pos` `0x004F3730`): f154(&x y z,
+  index, angle, state) makes an item object (`item_new` `0x004F3C08`)
+  and lays it at the point, its angle in 1/256 degree (`0x004BC948`),
+  on the item list (`0x005D3C78`) with its resting event
+  (`0x004FFDC8`). An item whose entry +0x09 has bit 0 is placed by its
+  own +0x84 instead (`0x004F455C`, `0x004F49BC`). Ours lays it, without
+  the angle.

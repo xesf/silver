@@ -68,6 +68,23 @@ int ground_drop(u32 owner, u32 item, const float from[3], const float velocity[3
     return 1;
 }
 
+int ground_place(u32 item, const float at[3])
+{
+    int i;
+
+    for (i = 0; i < GROUND_MAX && s_lying[i].item != 0; i++) {
+    }
+    if (i == GROUND_MAX) {
+        slv_log("No Free Item Memory Slots\n");
+        return 0;
+    }
+    s_lying[i].item = item;
+    memcpy(s_lying[i].position, at, sizeof(s_lying[i].position));
+    memset(s_lying[i].velocity, 0, sizeof(s_lying[i].velocity));
+    s_lying[i].resting = 1;
+    return 1;
+}
+
 /* silver.exe 0x004FF4FC item_fly. */
 static void fly(struct lying *l)
 {
