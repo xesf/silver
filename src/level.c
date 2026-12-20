@@ -89,6 +89,7 @@ const char *level_scene_name(int level, int scene)
 }
 
 #define NATIVE_SET_SCENE_ACT 278
+#define NATIVE_SET_SCENE_OVERRIDE_ACT 279 /* 0x004BB360 */
 
 static int level_name_is(int level, const char *name)
 {
@@ -97,23 +98,23 @@ static int level_name_is(int level, const char *name)
     return n != NULL && strcasecmp(n, name) == 0;
 }
 
-/* silver.exe 0x004BB058 set_scene_act: f278(level, scene, act). The
+/* A scene's entry by the level and scene names at script addresses,
+ * with the original's messages for `what`; 0 when there is none. The
  * original writes past the last scene when the scene is not found; here
  * nothing is written. */
-static s32 native_set_scene_act(s32 level_name, s32 scene_name, s32 act, s32 d)
+static u32 named_scene_entry(s32 level_name, s32 scene_name, const char *what)
 {
     const char *l = script_string((u32)level_name), *s = script_string((u32)scene_name);
     int level, scene, i, n = level_count();
     u32 entry;
 
-    (void)d;
     for (level = 0; l != NULL && level < n; level++) {
         if (level_name_is(level, l)) {
             break;
         }
     }
     if (l == NULL || level == n) {
-        slv_log("Illegal Level Name Passed To 'set_scene_act'\n");
+        slv_log("Illegal Level Name Passed To '%s'\n", what);
         return 0;
     }
     for (scene = -1, i = 0; s != NULL && i < level_scene_count(level); i++) {
@@ -125,10 +126,35 @@ static s32 native_set_scene_act(s32 level_name, s32 scene_name, s32 act, s32 d)
         }
     }
     if (scene < 0 || (entry = level_scene_entry(level, scene)) == 0) {
-        slv_log("Illegal Scene Name Passed To 'set_scene_act'\n");
+        slv_log("Illegal Scene Name Passed To '%s'\n", what);
         return 0;
     }
-    wr_u32(script_memory(entry + SCENE_ENTRY_ACT, 4), (u32)act);
+    return entry;
+}
+
+/* silver.exe 0x004BB058 set_scene_act: f278(level, scene, act). */
+static s32 native_set_scene_act(s32 level_name, s32 scene_name, s32 act, s32 d)
+{
+    u32 entry = named_scene_entry(level_name, scene_name, "set_scene_act");
+
+    (void)d;
+    if (entry != 0) {
+        wr_u32(script_memory(entry + SCENE_ENTRY_ACT, 4), (u32)act);
+    }
+    return 0;
+}
+
+/* silver.exe 0x004BB360 set_scene_override_act: f279(level, scene,
+ * act). A loaded game's scene enter (0x004BBDB7) plays the scene's acts
+ * up to it; ours keeps it only. */
+static s32 native_set_scene_override_act(s32 level_name, s32 scene_name, s32 act, s32 d)
+{
+    u32 entry = named_scene_entry(level_name, scene_name, "set_scene_override_act");
+
+    (void)d;
+    if (entry != 0) {
+        wr_u32(script_memory(entry + SCENE_ENTRY_OVERRIDE_ACT, 4), (u32)act);
+    }
     return 0;
 }
 
@@ -138,6 +164,7 @@ int level_load_tables(void)
     level_free_tables();
     banks_init_natives();
     script_set_native(NATIVE_SET_SCENE_ACT, native_set_scene_act);
+    script_set_native(NATIVE_SET_SCENE_OVERRIDE_ACT, native_set_scene_override_act);
     if (!script_load(&s_sprites, SPRITES_SCRIPT) || !script_run(&s_sprites, 0)) {
         slv_log("%s did not run\n", SPRITES_SCRIPT);
         return 0;
@@ -165,6 +192,7 @@ void level_free_tables(void)
     }
     s_loaded = 0;
     script_set_native(NATIVE_SET_SCENE_ACT, NULL);
+    script_set_native(NATIVE_SET_SCENE_OVERRIDE_ACT, NULL);
 }
 
 /* The names compare without regard to case: the program asks for

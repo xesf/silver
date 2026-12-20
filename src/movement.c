@@ -22,6 +22,7 @@
 #define NATIVE_FLY_TO 198           /* 0x00488080 */
 #define NATIVE_WALK_TO_CHARACTER 25 /* 0x0042E350 */
 #define NATIVE_WALK_TO_POINT 26     /* 0x0042E720 */
+#define NATIVE_FACE_CHARACTER 23    /* 0x0042F26C */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
 #define ID_CHARACTER_SHIFT 16
@@ -474,6 +475,24 @@ static s32 native_arrived(s32 object, s32 b, s32 c, s32 d)
     return !movement_walking(i) && !movement_flying(i);
 }
 
+/* silver.exe 0x0042F26C: f23(character, other), the character turns to
+ * face the other (0x004CD0A8 with the other's position, then
+ * 0x004CD400 as its event routine). */
+static s32 native_face_character(s32 object, s32 other, s32 c, s32 d)
+{
+    struct object_view v;
+    int i = object_index((u32)other);
+
+    (void)c;
+    (void)d;
+    if (object == 0 || i < 0 || !object_view(i, &v)) {
+        slv_log("Accessing NULL Object (f23)\n");
+        return 0;
+    }
+    movement_face(object_index((u32)object), v.position);
+    return 0;
+}
+
 /* silver.exe 0x0042F0B8: f53(object, &x y z) turns it to face a point,
  * as engine function 54 does. */
 static s32 native_face_at(s32 object, s32 point, s32 c, s32 d)
@@ -598,6 +617,7 @@ void movement_init_natives(void)
     script_set_native(NATIVE_WALK_TO_POINT, native_walk_to_point);
     script_set_native(NATIVE_ARRIVED, native_arrived);
     script_set_native(NATIVE_FACE, native_face);
+    script_set_native(NATIVE_FACE_CHARACTER, native_face_character);
     script_set_native(NATIVE_FLY_CLEAR, native_fly_clear);
     script_set_native(NATIVE_FACE_AT, native_face_at);
     script_set_native(NATIVE_WALK_STATE_2, native_walk_state_2);

@@ -24,6 +24,7 @@
 #define SCENE_ENTRY_SIZE 64
 #define SCENE_ENTRY_VERSION 4
 #define SCENE_ENTRY_ACT 8
+#define SCENE_ENTRY_OVERRIDE_ACT 0x2C   /* set_scene_override_act */
 
 /* Where a new game starts (silver.exe 0x004466F4). */
 #define LEVEL_START "VERDANTE"

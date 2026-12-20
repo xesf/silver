@@ -216,6 +216,7 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 #define NATIVE_RANDOM 211           /* 0x00406B20 */
 #define NATIVE_TAG 268              /* 0x0042A218 */
 #define NATIVE_CHARACTER_ID 102     /* 0x004366AC */
+#define NATIVE_TAG_ALL 264          /* 0x0042A190 */
 
 /* Engine function 103's answer: one vector for every call (0x00592A48). */
 #define WHOLE_POSITION_SIZE 12
@@ -1142,6 +1143,28 @@ static s32 native_tag(s32 object, s32 name, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x0042A190: f264(tag), engine function 268 for every hero
+ * (0x005D3CFC) and then every NPC (0x005D3C84). */
+static s32 native_tag_all(s32 name, s32 b, s32 c, s32 d)
+{
+    int list, i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    for (list = LIST_HERO; list <= LIST_NPC; list++) {
+        if (list == LIST_ENEMY) {
+            continue;
+        }
+        for (i = 0; i < OBJECTS_MAX; i++) {
+            if (s_objects[i].address != 0 && s_objects[i].list == list) {
+                native_tag((s32)s_objects[i].address, name, 0, 0);
+            }
+        }
+    }
+    return 0;
+}
+
 /* The heroes (HERO_L, 0x005D3CFC) in the order of their list: ours, the
  * order they were made. The next after `after` (NULL: the first). */
 static const struct object *next_hero(const struct object *after)
@@ -1662,7 +1685,8 @@ static const struct {
     { NATIVE_POSITION, native_position },
     { NATIVE_SCALE, native_scale },
     { NATIVE_RANDOM, native_random },
-    { NATIVE_TAG, native_tag }
+    { NATIVE_TAG, native_tag },
+    { NATIVE_TAG_ALL, native_tag_all }
 };
 #define CHARACTER_NATIVE_COUNT ((int)(sizeof(CHARACTER_NATIVES) / sizeof(CHARACTER_NATIVES[0])))
 

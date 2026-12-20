@@ -1212,3 +1212,16 @@ particles are not done.
   index, &point, character) makes an effect object (`fxscript_new`
   `0x00437CE8`) running the table's entry, at the point or on the
   character. Ours checks the arguments only.
+- Engine function 264 (`dialog_tag_all` `0x0042A190`): engine function
+  268 (`0x0042A218`) with the same tag for every hero (`0x005D3CFC`) and
+  then every NPC (`0x005D3C84`, the NPC list; the enemies are
+  `0x005D3C74`).
+- Engine function 279 (`set_scene_override_act` `0x004BB360`): like 278,
+  but the act goes to the scene entry's +0x2C. When a saved game is
+  loaded, scene enter (`0x004BBDB7`) plays the scene's acts from +0x08
+  up to it, then puts it back.
+- Engine function 23 (`dialog_face_character` `0x0042F26C`): the
+  character turns to face the other (`char_face_point` `0x004CD0A8`:
+  state 8 unless 7, 0x19 or 0x26; above 0x2D00 (45 degrees) a turn
+  animation, 0x35 to 0x38 by side and size, played out by
+  `char_turn_tick` `0x004CD400`; else the angle is set at once).
