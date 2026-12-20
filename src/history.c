@@ -25,6 +25,11 @@
 #define NATIVE_MISC_IN 192              /* 0x0051F330 */
 #define NATIVE_TAKE_MISC 216            /* 0x0051E0F8 */
 #define NATIVE_GET_MISC 124             /* 0x0051E200 */
+#define NATIVE_KEEP_HERE 52             /* 0x0051E2D4 */
+#define NATIVE_KEEP_AWAY 51             /* 0x0051E484 */
+#define NATIVE_BRING_BACK 0             /* 0x0051E408 */
+#define ANYWHERE (-1)                   /* a record for no scene (0x0051E59D) */
+#define BRING_BACK_ID_BELOW 0xC70000    /* 0x0051E419 */
 
 #define RECORDS_MAX 0x6E4               /* 0x0051DA11 */
 #define MISC_WORDS 3
@@ -183,22 +188,96 @@ static int kept_at(u32 id, int level, int scene)
     return 0;
 }
 
-/* silver.exe 0x0051DA64: the scene's inanimate objects kept
- * (0x0051E5B4, once for an object). */
-void history_leave_scene(int level, int scene)
+/* silver.exe 0x0051E5B4 history_keep_object: an object's record, once
+ * for a scene (as many as asked for ANYWHERE). Not done: its kind 3
+ * record (0x0051DB80). */
+static void keep(int index, int level, int scene)
 {
     struct object_record r;
+
+    if (!object_record(index, &r) || (kept_at(r.id, level, scene) && (level != ANYWHERE || scene != ANYWHERE))
+        || full()) {
+        return;
+    }
+    s_kept[s_kept_count].level = level;
+    s_kept[s_kept_count].scene = scene;
+    s_kept[s_kept_count].object = r;
+    s_kept_count++;
+}
+
+/* silver.exe 0x0051DA64: the scene's inanimate objects kept. */
+void history_leave_scene(int level, int scene)
+{
     int i;
 
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
-        if (object_kind(i) != 'B' || !object_record(i, &r) || kept_at(r.id, level, scene) || full()) {
-            continue;
+        if (object_kind(i) == 'B') {
+            keep(i, level, scene);
         }
-        s_kept[s_kept_count].level = level;
-        s_kept[s_kept_count].scene = scene;
-        s_kept[s_kept_count].object = r;
-        s_kept_count++;
     }
+}
+
+/* A character from a script, or -1 with the original's message. */
+static int character_index(s32 object, int fn)
+{
+    int index = object != 0 ? object_index((u32)object) : -1;
+
+    if (index < 0 || object_kind(index) == 0) {
+        slv_log("Missing 'OBJECT_IDENTIFIER' (f%d)\n", fn);
+        return -1;
+    }
+    return index;
+}
+
+/* silver.exe 0x0051E2D4: f52(character), kept for the scene it is in. */
+static s32 native_keep_here(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character_index(object, NATIVE_KEEP_HERE);
+
+    (void)b; (void)c; (void)d;
+    if (index >= 0) {
+        keep(index, script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE));
+    }
+    return 0;
+}
+
+/* silver.exe 0x0051E484: f51(character), kept for no scene, to come
+ * back by engine function 0. */
+static s32 native_keep_away(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character_index(object, NATIVE_KEEP_AWAY);
+
+    (void)b; (void)c; (void)d;
+    if (index >= 0) {
+        keep(index, ANYWHERE, ANYWHERE);
+    }
+    return 0;
+}
+
+/* silver.exe 0x0051E408, 0x0051EA5C: f0(id), the character kept for no
+ * scene with that id made again here. As in the original, every record
+ * for no scene goes from the history, not only its own. */
+static s32 native_bring_back(s32 id, s32 b, s32 c, s32 d)
+{
+    int i, j = 0;
+
+    (void)b; (void)c; (void)d;
+    if (id >= BRING_BACK_ID_BELOW) {
+        slv_log("f%d: id 0x%x out of range\n", NATIVE_BRING_BACK, (unsigned)id);
+        return 0;
+    }
+    for (i = s_kept_count - 1; i >= 0; i--) {
+        if (s_kept[i].level == ANYWHERE && s_kept[i].scene == ANYWHERE && s_kept[i].object.id == (u32)id) {
+            object_restore(&s_kept[i].object);
+        }
+    }
+    for (i = 0; i < s_kept_count; i++) {
+        if (s_kept[i].level != ANYWHERE || s_kept[i].scene != ANYWHERE) {
+            s_kept[j++] = s_kept[i];
+        }
+    }
+    s_kept_count = j;
+    return 0;
 }
 
 /* silver.exe 0x0051DC20: the objects kept for the scene made again, the
@@ -229,6 +308,9 @@ void history_new_game(void)
     script_set_native(NATIVE_MISC_IN, native_misc_in);
     script_set_native(NATIVE_TAKE_MISC, native_take_misc);
     script_set_native(NATIVE_GET_MISC, native_get_misc);
+    script_set_native(NATIVE_KEEP_HERE, native_keep_here);
+    script_set_native(NATIVE_KEEP_AWAY, native_keep_away);
+    script_set_native(NATIVE_BRING_BACK, native_bring_back);
 }
 
 void history_free(void)
@@ -240,4 +322,7 @@ void history_free(void)
     script_set_native(NATIVE_MISC_IN, NULL);
     script_set_native(NATIVE_TAKE_MISC, NULL);
     script_set_native(NATIVE_GET_MISC, NULL);
+    script_set_native(NATIVE_KEEP_HERE, NULL);
+    script_set_native(NATIVE_KEEP_AWAY, NULL);
+    script_set_native(NATIVE_BRING_BACK, NULL);
 }

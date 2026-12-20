@@ -1132,8 +1132,18 @@ a '.' for flag `0x200000`), made at the place with the character
 script's item list cleared (`0x00565E44`), then its fields and items;
 kind 2 puts the item on the ground (`init_item_at_pos`, `0x004F3730`),
 kind 3 sets the character's string back. Ours does kind 1 for the
-inanimate objects. The other functions of the module (36, 51, 52, 68,
-221, 258) are not read yet.
+inanimate objects.
+
+Engine function 52 (`0x0051E2D4`) keeps a character for the scene it is
+in (`history_keep_object` with `0x005C9B14`, `0x005C9B10`); engine
+function 51 (`0x0051E484`) keeps it for no scene (-1, -1: then
+`history_kept_at` does not stop a second record). Engine function 0
+(`history_bring_back` `0x0051E408`, ids below `0xC70000`) goes through
+the records for no scene (`0x0051EA5C`): a kind 1 record with the id is
+made again here (`history_restore_object`), a kind 3 one sets its
+character's string; every one of them leaves the history, the ones of
+another id too. The other functions of the module (36, 68, 221, 258)
+are not read yet.
 
 Engine function 170 (`0x004E97C4`, charfx.c) sets an object's flags
 +0x1C bit `0x400000` and starts an effect on its model (`0x004E84AC`,
