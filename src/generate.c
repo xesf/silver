@@ -1606,6 +1606,18 @@ static s32 native_wander(s32 table, s32 delay, s32 c, s32 d)
     return WANDER_HANDLE_BASE + w->id;
 }
 
+int generate_group_done(s32 group)
+{
+    int i;
+
+    for (i = 0; i < GENERATORS_MAX; i++) {
+        if (s_gen[i].used && s_gen[i].behaviour == group && s_gen[i].state != GEN_GONE) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 void generate_tick(void)
 {
     int i;

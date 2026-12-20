@@ -1441,3 +1441,14 @@ that walked its AI list to the end goes on (`0x00511710`).
   its tick `lift_ride_tick` (`0x00514480`); 252 `lift_off`
   (`0x005147E0`) takes the rider off. The rafts of rain/WIZARD and
   rain/CLD_RD_3 use them.
+- AI behaviour 1, the group (`ai_group` `0x0049C1C4`): parameter 0 is
+  the group's number (generators give theirs). `ai_group_leader`
+  (`0x0049BEDC`) finds a member's leader, `ai_group_gather`
+  (`0x0049B91C`) makes the members follow it, `ai_group_pool`
+  (`0x0049BAAC`) lists their foes, `ai_group_share_foes` (`0x0049BD20`,
+  with `ai_group_fighting_before` `0x0049BCA4`) gives each the foe the
+  fewest members before it fight, `ai_group_share_level` (`0x0049C018`)
+  and `ai_group_restore_levels` (`0x0049C160`) lend behaviour 1's level
+  to the fight behaviours, `ai_group_done` (`0x0049C564`) ends the group,
+  and `generate_group_done` (`0x0051003C`) answers whether a generator
+  still sends members. `0x0048C984` sets a behaviour's level.

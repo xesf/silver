@@ -18,6 +18,10 @@ void generate_set_scene(const struct scenemap *map, int arrival_door);
  * original (0x00447D94). */
 void generate_tick(void);
 
+/* silver.exe 0x0051003C: 1 when no generator still at work (not done)
+ * gives its characters behaviour 1's group `group`. */
+int generate_group_done(s32 group);
+
 /* The scene is left: the generators go with its objects. */
 void generate_leave_scene(void);
 

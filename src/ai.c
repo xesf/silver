@@ -11,6 +11,7 @@
 #include "clock.h"
 #include "combat.h"
 #include "control.h"
+#include "generate.h"
 #include "movement.h"
 #include "object.h"
 #include "script.h"
@@ -1553,6 +1554,240 @@ static void behaviour_missing(u32 object)
     }
 }
 
+/* ---- behaviour 1: the group ---- */
+
+/* Behaviour 1's record (0x0049C1C4): its parameters. The original also
+ * keeps three lists there (+0x18 the members, +0x1C the foes they
+ * sense, +0x28 the levels it changed); ours finds the members when it
+ * needs them and keeps the levels in s_group. */
+#define BEHAVIOUR_GROUP 1
+#define BEHAVIOUR_3 3                   /* AI +0x258: running, it keeps a lone group going */
+#define BEHAVIOUR_8 8
+#define BEHAVIOUR_9 9
+#define REC1_GROUP REC_PARAMS           /* parameter 0: the group's number */
+#define REC1_LEADER (REC_PARAMS + 0x04) /* the member that shares out the foes */
+#define REC1_ALONE (REC_PARAMS + 0x10)  /* the last one, and no generator to send more */
+#define REC1_NEW (REC_PARAMS + 0x14)    /* set as a new group starts; a lone one stays */
+#define REC1_SHARE_LEVEL (REC_PARAMS + 0x1C) /* its level goes to behaviour 7, 9 or 8 */
+#define REC1_DONE (REC_PARAMS + 0x20)   /* the whole group stopped */
+#define GROUP_MEMBERS_MAX OBJECT_VIEW_MAX
+
+static struct {
+    int saved;                          /* a level was saved (0x0049BFBC) */
+    int fn;
+    u32 level;
+} s_group[OBJECT_VIEW_MAX];
+
+static int in_group(u32 object, u32 group)
+{
+    u32 record = record_of(object, BEHAVIOUR_GROUP);
+
+    return valid(object) && rd(record + REC_RUNNING) != 0 && rd(record + REC1_GROUP) == group;
+}
+
+/* The enemies (ENEMY_L, in order) running behaviour 1 in `group`. */
+static int group_members(u32 group, u32 *out)
+{
+    int n, count = 0, index;
+
+    for (n = 0; (index = object_enemy(n)) >= 0 && count < GROUP_MEMBERS_MAX; n++) {
+        u32 object = object_address(index);
+
+        if (in_group(object, group)) {
+            out[count++] = object;
+        }
+    }
+    return count;
+}
+
+/* silver.exe 0x0049BEDC: the leader another member of the group has. */
+static u32 group_leader(u32 self, u32 group)
+{
+    int n, index;
+
+    for (n = 0; (index = object_enemy(n)) >= 0; n++) {
+        u32 object = object_address(index);
+
+        if (object != self && in_group(object, group)) {
+            return rd(record_of(object, BEHAVIOUR_GROUP) + REC1_LEADER);
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x0049B91C: the members follow `leader`. A lone member that
+ * was not new, with no generator sending more, is the last. */
+static void group_gather(u32 leader, u32 group)
+{
+    u32 members[GROUP_MEMBERS_MAX], record = record_of(leader, BEHAVIOUR_GROUP);
+    int count = group_members(group, members), i;
+
+    for (i = 0; i < count; i++) {
+        u32 r = record_of(members[i], BEHAVIOUR_GROUP);
+
+        wr(r + REC1_LEADER, leader);
+        wr(r + REC1_ALONE, 0);
+    }
+    if (count != 1) {
+        wr(record + REC1_NEW, 0);
+    } else if (rd(record + REC1_NEW) == 0 && generate_group_done((s32)group)) {
+        wr(record + REC1_ALONE, 1);
+    }
+}
+
+/* How many members before `member` (in order) fight `foe` (0x0049BCA4). */
+static int fighting_before(const u32 *members, int count, u32 member, u32 foe)
+{
+    int i, n = 0;
+
+    for (i = 0; i < count && members[i] != member; i++) {
+        if (rd(block_of(members[i]) + AI_TARGET) == foe) {
+            n++;
+        }
+    }
+    return n;
+}
+
+/* silver.exe 0x0049BD20: each member, in order, takes the foe it senses
+ * (nearest first) that the fewest members before it fight. The pool of
+ * every member's foes (0x0049BAAC) is not kept: nothing ours reads it. */
+static void group_share_foes(u32 leader)
+{
+    u32 members[GROUP_MEMBERS_MAX], group = rd(record_of(leader, BEHAVIOUR_GROUP) + REC1_GROUP);
+    int count = group_members(group, members), i, j;
+
+    for (i = 0; i < count; i++) {
+        int self = object_index(members[i]), least = 0x7FFFFFFF;
+        u32 best = 0;
+
+        if (self < 0 || self >= OBJECT_VIEW_MAX || s_sense[self].object != members[i]) {
+            continue;
+        }
+        for (j = 0; j < s_sense[self].count && least != 0; j++) {
+            int n = fighting_before(members, count, members[i], s_sense[self].seen[j]);
+
+            if (n < least) {
+                least = n;
+                best = s_sense[self].seen[j];
+            }
+        }
+        if (best != 0) {
+            wr(block_of(members[i]) + AI_TARGET, best);
+        }
+    }
+}
+
+/* silver.exe 0x0049C018: behaviour 1's level goes to the first of
+ * behaviours 7, 9 and 8 running, its own saved once. The original's
+ * check (0x0049BFBC) answers whether any level is saved, so only one
+ * ever is. */
+static void group_share_level(u32 object)
+{
+    static const int fns[] = { BEHAVIOUR_COMBAT, BEHAVIOUR_9, BEHAVIOUR_8 };
+    int self = object_index(object), i;
+    u32 level = rd(record_of(object, BEHAVIOUR_GROUP) + REC_LEVEL);
+
+    if (self < 0 || self >= OBJECT_VIEW_MAX) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        u32 record = record_of(object, fns[i]);
+
+        if (rd(record + REC_RUNNING) != 0 && !s_group[self].saved) {
+            s_group[self].saved = 1;
+            s_group[self].fn = fns[i];
+            s_group[self].level = rd(record + REC_LEVEL);
+            wr(record + REC_LEVEL, level);
+        }
+    }
+}
+
+/* silver.exe 0x0049C564: every member of the group is done. */
+static void group_done(u32 group)
+{
+    int i;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 object = object_address(i);
+
+        if (object != 0 && (rd(object + OBJECT_FLAGS) & OBJECT_FLAG_CHARACTER) && in_group(object, group)) {
+            wr(record_of(object, BEHAVIOUR_GROUP) + REC1_DONE, 1);
+        }
+    }
+}
+
+/* silver.exe 0x0049C1C4: behaviour 1, a group of enemies (parameter 0
+ * its number; generators give theirs, ai_generated). The leader shares
+ * out the foes each tick; a leader gone, the member that sees it takes
+ * over. The last one alone, with no generator sending more and
+ * behaviour 3 not running, stops it ("Disable group"). */
+static void behaviour_group(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_GROUP), group = rd(record + REC1_GROUP);
+    u32 state = rd(record + REC_STATE), leader;
+    int self = object_index(object);
+
+    if (state == 0) {
+        take_pending(record);
+        group = rd(record + REC1_GROUP);
+        leader = group_leader(object, group);
+        if (leader == 0) {
+            wr(record + REC1_LEADER, object);
+            wr(record + REC1_NEW, 1);
+            group_gather(object, group);
+        } else {
+            wr(record + REC1_LEADER, leader);
+            group_gather(leader, group);
+        }
+        wr(record + REC1_DONE, 0);
+        wr(record + REC1_SHARE_LEVEL, 0);
+        if (self >= 0 && self < OBJECT_VIEW_MAX) {
+            s_group[self].saved = 0;
+        }
+        wr(record + REC_STATE, 1);
+    } else if (state == STATE_STOPPING) {
+        slv_log("Disable group\n");
+        wr(record + REC_STATE, 0);
+        wr(record + REC_RUNNING, 0);
+        if (rd(record + REC1_DONE) == 0) {
+            u32 members[GROUP_MEMBERS_MAX];
+            int count = group_members(group, members);
+
+            if (rd(record + REC1_ALONE) != 0 || count == 0) {
+                wr(record + REC1_DONE, 1);
+                group_done(group);
+            } else if (rd(record + REC1_LEADER) == object) {
+                wr(record + REC1_LEADER, members[0]);
+                group_gather(members[0], group);
+            }
+        }
+        if (self >= 0 && self < OBJECT_VIEW_MAX && s_group[self].saved) {    /* 0x0049C160 */
+            wr(record_of(object, s_group[self].fn) + REC_LEVEL, s_group[self].level);
+            s_group[self].saved = 0;
+        }
+    } else if (state == 1) {
+        if (rd(record + REC1_SHARE_LEVEL) != 0) {
+            group_share_level(object);
+        }
+        leader = rd(record + REC1_LEADER);
+        if (leader == 0 || object_index(leader) < 0 || !(rd(leader + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)) {
+            if (leader != 0) {
+                wr(record + REC1_NEW, 0);
+            }
+            wr(record + REC1_LEADER, object);
+            group_gather(object, group);
+            group_share_foes(object);
+        } else if (leader == object) {
+            group_gather(object, group);
+            group_share_foes(object);
+            if (rd(record + REC1_ALONE) != 0
+                && rd(record_of(object, BEHAVIOUR_3) + REC_RUNNING) == 0) {
+                wr(record + REC_STATE, STATE_STOPPING);
+            }
+        }
+    }
+}
+
 /* The routines (0x005637A4): 0 0x0049A1E4, 1 0x0049C1C4, 2 0x0048DB54,
  * 3 0x004B1210, 4 0x0040DCB0, 5 0x004A85A0, 6 0x00495A60,
  * 7 0x00495D40, 8 0x0049F86C, 9 0x004AFD50, 10 0x0049B3F0,
@@ -1566,6 +1801,8 @@ static void run_behaviour(u32 object, int fn)
         behaviour_fight(object);
     } else if (fn == BEHAVIOUR_COMBAT) {
         behaviour_combat(object);
+    } else if (fn == BEHAVIOUR_GROUP) {
+        behaviour_group(object);
     } else if (fn == BEHAVIOUR_LIST) {
         behaviour_list(object);
     } else if (fn == BEHAVIOUR_WAYPOINTS) {
@@ -1614,7 +1851,6 @@ void ai_forget(u32 object)
  * character that fell. Behaviour 0's list (when it runs) and its
  * picks, the target, and behaviours 7 and 9's third parameter. */
 #define REC9_3 (REC_PARAMS + 0xC)       /* 0x004DA7E8: AI +0x690 */
-#define BEHAVIOUR_9 9
 void ai_forget_character(u32 object, u32 gone)
 {
     u32 block;
