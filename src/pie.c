@@ -34,7 +34,7 @@
 #define ITEM_OBJECT_OWNER 0x118         /* its character; 0 for the party's */
 #define ITEM_OBJECT_ENTRY 0xE4          /* its entry in the item table */
 #define ITEM_OBJECT_EQUIPPED_BY 0x11C   /* the character it is equipped by (0x00501A6F) */
-#define ITEM_OBJECT_154 0x154           /* 1 when made; not known */
+#define ITEM_OBJECT_154 0x154           /* 1 when made; engine function 247 sets it; not known */
 #define ITEM_OBJECT_158 0x158           /* 1 when made; not known */
 #define ITEM_OBJECT_STATS 0x15C         /* a ranged weapon's statistics, three times */
 #define ITEM_OBJECT_STATS_2 0x160
@@ -136,7 +136,6 @@ static u32 s_items_made;
 #define NATIVE_ITEM_FLAGS 274           /* 0x004F61E4 (items.c) */
 #define NATIVE_ITEM_154 247             /* 0x0052267C (magic.c) */
 #define NATIVE_USE_ITEM 253             /* 0x00502EA4 (weapon.c) */
-#define ITEM_OBJECT_154 0x154           /* engine function 247's word: not known */
 #define PART_70_ITEM 0x114              /* the item it uses (0x00503135) */
 #define OBJECT_FLAG_ITEM 0x80u          /* +0x20: an item object (0x0052275B) */
 #define DROP_UP 20.0f                   /* 0x00500579: the dropped item's velocity, straight up */
@@ -1248,7 +1247,9 @@ static s32 native_ready(s32 character, s32 item, s32 c, s32 d)
 }
 
 /* silver.exe 0x0042FBC0: f175(index), the first item object (ITEM_L,
- * 0x005D3C78, in the order they were made) of an item, else 0. */
+ * 0x005D3C78, in the order they were made) of an item, else 0. An item
+ * leaves ITEM_L when it is picked up (0x004F5A85, its node at +0x104);
+ * ours: one in a pie is not counted. */
 static s32 native_item_object(s32 index, s32 b, s32 c, s32 d)
 {
     u32 entry, best = 0, order = 0;
@@ -1264,7 +1265,8 @@ static s32 native_item_object(s32 index, s32 b, s32 c, s32 d)
     for (i = 0; i < ITEM_OBJECTS_MAX && entry != 0; i++) {
         u32 item = s_item_objects[i];
 
-        if (item != 0 && get(item + ITEM_OBJECT_ENTRY) == entry && (best == 0 || s_item_order[i] < order)) {
+        if (item != 0 && get(item + ITEM_OBJECT_ENTRY) == entry && !(get(item + OBJECT_FLAGS) & ITEM_OBJECT_IN_PIE)
+            && (best == 0 || s_item_order[i] < order)) {
             best = item;
             order = s_item_order[i];
         }

@@ -1554,3 +1554,7 @@ that walked its AI list to the end goes on (`0x00511710`).
   it, except numbers 19 to 33 whose bit (1 << (number - 17), the table
   `0x00565AF8`) is set in variable 53 (`0x0068D638`, cleared at a scene's
   start `0x004BB521`). TELEROOM's lever is hotspot 18.
+- GNOLAST: engine function 175 counts only the items in ITEM_L, the
+  world's list: an item joins it when made or put down (`0x004FF224`,
+  its node at +0x104) and leaves when picked up (`0x004F5A85`); ours
+  skips those in a pie. A falling item finds its floor by height too.

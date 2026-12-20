@@ -41,7 +41,7 @@ static int floor_under(const float p[3], float *y)
     int zone;
     float f;
 
-    if (s_map == NULL || (zone = scenemap_zone_at(s_map, p[0], p[2])) < 0) {
+    if (s_map == NULL || (zone = scenemap_zone_near(s_map, p[0], p[1], p[2])) < 0) {
         return 0;
     }
     f = scenemap_floor(s_map, zone, p[0], p[2]);

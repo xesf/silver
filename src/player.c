@@ -597,6 +597,14 @@ void player_log_where(int tick)
                     (unsigned)rd_u32(script_memory(object_address(index) + OBJECT_FLAGS, 4)));
         }
     }
+    for (index = 0; index < GROUND_MAX; index++) {
+        struct ground_view g;
+
+        if (ground_view(index, &g)) {
+            slv_log("where: item %s at %.0f %.0f %.0f%s\n", g.model, g.position[0], g.position[1], g.position[2],
+                    g.resting ? ", resting" : "");
+        }
+    }
     for (index = 0; s_map != NULL && index < s_map->door_count; index++) {
         const struct scenemap_door *d = &s_map->door[index];
 
