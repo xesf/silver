@@ -83,7 +83,8 @@ David's house, where the next conversation starts. The items
 (`src/items.c`: `weapons.SCT`'s table, named from the global text)
 and the inventory, the original's pie (`src/pie.c`): engine functions
 6 (an item to a character, the party's three of a kind, stacking) and
-48; not yet equipping an item, items on the ground, nor the pie on the
+48, and equipping (what the scripts see of it); not yet the model in
+the hand, taking an item off, items on the ground, nor the pie on the
 screen. Next: that scene's
 functions (106, 288, 13, 19, 47, 103, 53, 194, 95), the text box and
 the choices, the player's control, the interface.

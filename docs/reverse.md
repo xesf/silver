@@ -581,10 +581,19 @@ stacking icons (`pie_find_same` `0x00451984`, `item_stack_update`
 `counter_add` (`0x004E407C`); `item_free` (`0x004F4F98`). Engine
 function 48 is `item_in_global_inventory` (`0x0050358C`).
 
+Equipping (the fourth argument of function 6): `char_equipped_in`
+(`0x005024A8`) and `char_equip_item` (`0x00501788`) keep the item
+object in the character's part +0x70 by the entry's +0x14 (1: +0xE4;
+2, 3: +0xF0; 4, 6: +0xFC; 5: +0x108), and `char_last_of_kind`
+(`0x00501AA4`) the item's index by its kind (1: +0x11C; 2, 11: +0x124;
+3: +0x128; 6, 7: +0x120). Taking off the item there (`0x005058C8`)
+calls a routine for each kind, and the model in the hand comes after
+(`0x004FE4A0`).
+
 ## Next
 
-- Equipping an item (`0x005024A8`, `0x005058C8`, `0x00501788`,
-  `0x004FE4A0`, from `char_add_item`), items on the ground (function
+- Taking off an item (`0x005058C8`) and the model in the hand
+  (`0x004FE4A0`), items on the ground (function
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
 - The functions most called at a scene's start: 188, 183, 84, 262,
   273, 80, 263. 188 loads a character's script

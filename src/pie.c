@@ -17,6 +17,20 @@
 #define OBJECT_NAME_SIZE 40             /* with its NUL: "Object Name '%s' Too Long" */
 #define OBJECT_FLAG_HERO 0x4u
 #define OBJECT_RANGED_COUNT 0xD0        /* a character's: its items that shoot (0x0044E62D) */
+#define OBJECT_PART_70 0x70             /* a character's part the scripts reach as field kind 4 */
+
+/* In part +0x70: the item objects equipped, by the item's "prof"
+ * (entry +0x14, "Illegal Item Prof"), 0x00501788 and 0x005024A8. */
+#define EQUIPPED_PROF_1 0xE4
+#define EQUIPPED_PROF_2_3 0xF0
+#define EQUIPPED_PROF_4_6 0xFC
+#define EQUIPPED_PROF_5 0x108
+/* And the last item equipped of each kind (entry +4), as an index
+ * (0x00501AA4). */
+#define LAST_KIND_1 0x11C
+#define LAST_KIND_6_7 0x120
+#define LAST_KIND_2_11 0x124
+#define LAST_KIND_3 0x128
 
 /* An item object's fields (silver.exe 0x004F3C70 item_new). */
 #define ITEM_OBJECT_FLAGS_NEW 0x80u
@@ -24,6 +38,7 @@
 #define ITEM_OBJECT_SECOND 0x10C        /* the item object it comes with */
 #define ITEM_OBJECT_OWNER 0x118         /* its character; 0 for the party's */
 #define ITEM_OBJECT_ENTRY 0xE4          /* its entry in the item table */
+#define ITEM_OBJECT_EQUIPPED_BY 0x11C   /* the character it is equipped by (0x00501A6F) */
 #define ITEM_OBJECT_154 0x154           /* 1 when made; not known */
 #define ITEM_OBJECT_158 0x158           /* 1 when made; not known */
 #define ITEM_OBJECT_STATS 0x15C         /* a ranged weapon's statistics, three times */
@@ -486,6 +501,92 @@ static int item_count(u32 owner, int index)
     return n;
 }
 
+/* The octant an item object is in (the original keeps it at +0x108). */
+static struct octant *octant_of(u32 item)
+{
+    int p, n, o, k;
+
+    for (p = -1; p < PIES_MAX; p++) {
+        struct pie *pie = p < 0 ? &s_global : &s_pies[p];
+
+        for (n = 0; pie->in_use && n < PIE_NODES; n++) {
+            for (o = 0; o < PIE_OCTANTS; o++) {
+                for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                    if (pie->nodes[n].octants[o].items[k] == item) {
+                        return &pie->nodes[n].octants[o];
+                    }
+                }
+            }
+        }
+    }
+    return NULL;
+}
+
+/* Where in part +0x70 an item of this prof is equipped; 0 for none. */
+static u32 equipped_slot(u32 prof, int equipping)
+{
+    switch (prof) {
+    case 1: return EQUIPPED_PROF_1;
+    case 2: case 3: return EQUIPPED_PROF_2_3;
+    case 4: return EQUIPPED_PROF_4_6;
+    case 6: return equipping ? EQUIPPED_PROF_4_6 : 0;   /* 0x005024A8 stops on 6 */
+    case 5: return EQUIPPED_PROF_5;
+    default: return 0;
+    }
+}
+
+#define ITEM_PROF 0x14                  /* the entry's: how it is held */
+
+/* silver.exe 0x005024A8 char_equipped_in: the item object equipped
+ * where `item` would go, or 0. */
+static u32 equipped_in(u32 owner, u32 item)
+{
+    u32 slot = equipped_slot(get(entry_of(item) + ITEM_PROF), 0);
+
+    if (slot == 0) {
+        slv_log("Illegal Item Prof In 'char_equipped_in'\n");
+        return 0;
+    }
+    return get(get(owner + OBJECT_PART_70) + slot);
+}
+
+/* silver.exe 0x00501AA4 char_last_of_kind. */
+static void last_of_kind(u32 owner, u32 entry)
+{
+    u32 part = get(owner + OBJECT_PART_70), at;
+
+    switch (get(entry + ITEM_KIND)) {
+    case 1: at = LAST_KIND_1; break;
+    case 2: case 11: at = LAST_KIND_2_11; break;
+    case 3: at = LAST_KIND_3; break;
+    case 6: case 7: at = LAST_KIND_6_7; break;
+    default: return;
+    }
+    put(part + at, (u32)items_index(entry));
+}
+
+/* silver.exe 0x00501788 char_equip_item, what it keeps. Not done: the
+ * model in the hand and its animations (0x004FE4A0, after it). */
+static void char_equip(u32 owner, u32 item)
+{
+    u32 entry = entry_of(item), slot = equipped_slot(get(entry + ITEM_PROF), 1);
+    struct octant *o = octant_of(item);
+
+    last_of_kind(owner, entry);
+    if (slot == 0) {
+        slv_log("Illegal Item Prof In 'char_equip_item'\n");
+    } else {
+        put(get(owner + OBJECT_PART_70) + slot, item);
+    }
+    put(item + ITEM_OBJECT_EQUIPPED_BY, owner);
+    if (o != NULL) {
+        o->total--;
+    }
+    if (get(item + ITEM_OBJECT_OWNER) != 0) {
+        put(item + ITEM_OBJECT_OWNER, owner);
+    }
+}
+
 /* silver.exe 0x004E407C counter_add: up to its most. */
 static void counter_add(u32 counter, s32 n)
 {
@@ -496,8 +597,9 @@ static void counter_add(u32 counter, s32 n)
 
 /* silver.exe 0x004E3CA8 char_add_item: a new item object of item
  * `index` in the owner's pie (0: the party's); the party gets three of
- * an ITEM_FLAG_THREE item and never more. Not done: equipping it
- * (0x005024A8, 0x005058C8, 0x00501788, 0x004FE4A0). */
+ * an ITEM_FLAG_THREE item and never more. Equipped when asked: not done,
+ * taking off what was there (0x005058C8, which calls each kind's own
+ * routine). */
 static u32 char_add_item(u32 owner, int index, u32 state, int equip)
 {
     u32 entry = items_entry(index), counter, item, flags;
@@ -528,7 +630,17 @@ static u32 char_add_item(u32 owner, int index, u32 state, int equip)
         pie_add_item(item_new(index, 0), owner);
     }
     if (equip && owner != 0) {
-        slv_log("pie: equipping %s is not done\n", items_name(index));
+        u32 was = equipped_in(owner, item);
+
+        if (was != 0 && entry_of(was) == entry_of(item)) {
+            slv_log("%s Already Had %s Equipped.\n", (const char *)script_memory(owner + OBJECT_NAME, 1),
+                    items_shown(index));
+        } else {
+            if (was != 0) {
+                slv_log("pie: taking off %s is not done\n", items_name(items_index(entry_of(was))));
+            }
+            char_equip(owner, item);
+        }
     }
     return item;
 }
