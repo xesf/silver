@@ -125,10 +125,13 @@ struct pie {
 static struct pie s_global;
 static struct pie s_pies[PIES_MAX];
 static u32 s_item_objects[ITEM_OBJECTS_MAX];
+static u32 s_item_order[ITEM_OBJECTS_MAX];      /* ITEM_L's order: when each was made */
+static u32 s_items_made;
 
 #define NATIVE_ADD_ITEM 6               /* 0x004E3A50 script_add_item_to_char_inventory */
 #define NATIVE_ITEM_IN_GLOBAL 48        /* 0x0050358C item_in_global_inventory */
 #define NATIVE_GIVE_TESTED_ITEM 84      /* 0x00436498 */
+#define NATIVE_ITEM_OBJECT 175          /* 0x0042FBC0 */
 
 /* The engine's flag at 0x00562D74: with it, the party starts with the
  * START_ITEM_SKIPPED items, characters get theirs, and engine function
@@ -317,6 +320,7 @@ static u32 item_new_one(int index)
         return 0;
     }
     s_item_objects[i] = item;
+    s_item_order[i] = ++s_items_made;
     o = script_memory(item, OBJECT_SIZE);
     wr_u32(o, OBJECT_MAGIC);
     wr_u32(o + OBJECT_FLAGS, ITEM_OBJECT_FLAGS_NEW);
@@ -713,7 +717,7 @@ static s32 native_give_tested_item(s32 owner, s32 index, s32 c, s32 d)
     (void)c;
     (void)d;
     if (((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
-        slv_log("Ensure Failed. (index < NUM_ITEM_INDEX)\n");
+        slv_log("Ensure Failed. ((index & 0x7FFFFFFF) < NUM_ITEM_INDEX)\n");
     }
     return 0;
 }
@@ -785,6 +789,31 @@ static void start_items(int all)
     }
 }
 
+/* silver.exe 0x0042FBC0: f175(index), the first item object (ITEM_L,
+ * 0x005D3C78, in the order they were made) of an item, else 0. */
+static s32 native_item_object(s32 index, s32 b, s32 c, s32 d)
+{
+    u32 entry, best = 0, order = 0;
+    int i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
+        slv_log("Ensure Failed. ((index & 0x7FFFFFFF) < NUM_ITEM_INDEX)\n");
+    }
+    entry = items_entry(index);
+    for (i = 0; i < ITEM_OBJECTS_MAX && entry != 0; i++) {
+        u32 item = s_item_objects[i];
+
+        if (item != 0 && get(item + ITEM_OBJECT_ENTRY) == entry && (best == 0 || s_item_order[i] < order)) {
+            best = item;
+            order = s_item_order[i];
+        }
+    }
+    return (s32)best;
+}
+
 void pie_free_all(void)
 {
     int i;
@@ -800,6 +829,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_ADD_ITEM, NULL);
     script_set_native(NATIVE_ITEM_IN_GLOBAL, NULL);
     script_set_native(NATIVE_GIVE_TESTED_ITEM, NULL);
+    script_set_native(NATIVE_ITEM_OBJECT, NULL);
 }
 
 static void new_game(int all)
@@ -809,6 +839,7 @@ static void new_game(int all)
     script_set_native(NATIVE_ADD_ITEM, native_add_item);
     script_set_native(NATIVE_ITEM_IN_GLOBAL, native_item_in_global);
     script_set_native(NATIVE_GIVE_TESTED_ITEM, native_give_tested_item);
+    script_set_native(NATIVE_ITEM_OBJECT, native_item_object);
     start_items(all);
 }
 

@@ -741,6 +741,17 @@ answers whether an object is within a reach of a point (in three
 dimensions), 171 (`0x00435724`) the first hero within it. 139
 (`0x0043012C`) whether every hero has arrived (37 for each).
 `0x005637A0` set draws the lines and circles these test.
+56 (`0x00430664`) answers whether a character is in a state (+0x14),
+120 (`0x00430B88`) its height in whole units, 267 (`0x00434444`) puts
+it at a point facing an angle (degrees, `0x004BC948` takes them << 8),
+206 (`0x00430E28`) prints a number ("%8x (Hex)") to the debug console.
+175 (`0x0042FBC0`) answers the first item object of an item in
+`ITEM_L` (`0x005D3C78`). The lists (`0x00446FF0`) add at the tail:
++0x8 the first node, +0xC the last, +0x14 the count, a node's +0x4
+the next and +0x64 the object. 295 (`0x00432B84`) answers whether
+the player is in a conversation they started with a character
+(variable 32, `0x0068D650`; `0x00592A84` is 1 when the player
+started it, `0x0042DAC4`, and 0 when a script did, function 75).
 
 ## Next
 

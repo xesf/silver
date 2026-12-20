@@ -26,6 +26,13 @@
 #define NATIVE_TIMER_MARK 213           /* 0x00434C58 */
 #define NATIVE_TIMER_PAST 297           /* 0x00434C88 */
 #define NATIVE_TIMER_BETWEEN 298        /* 0x00434CCC */
+#define NATIVE_TALKING_WITH 295         /* 0x00432B84 */
+#define VAR_TALKED_TO 32                /* 0x0068D650: read by 295 and the action lists */
+
+/* 0x00592A84: 1 when the player started the conversation by talking to
+ * a character (0x0042DAC4, which also keeps it at 0x00592A80), 0 when
+ * a script did (engine function 75). Ours: the player cannot yet. */
+static int s_by_player;
 #define SCRIPT_VAR_TIME 54              /* 0x00691658 */
 #define SCRIPT_VAR_TIME_2 91            /* the same address */
 #define COUNTER_HZ 1193182.0            /* the performance counter on Windows 9x */
@@ -508,6 +515,20 @@ static int find_conversation(const char *name, const char *second)
     return -1;
 }
 
+/* silver.exe 0x00432B84: f295(object), whether the player is in a
+ * conversation they started with that character (variable 32). */
+static s32 native_talking_with(s32 object, s32 b, s32 c, s32 e)
+{
+    (void)b;
+    (void)c;
+    (void)e;
+    if (object == 0) {
+        slv_log("Accessing NULL Object (f295)\n");
+        return 0;
+    }
+    return object == script_variable(VAR_TALKED_TO) && control_mode() == CONTROL_DIALOG && s_by_player;
+}
+
 /* Engine function 75 (silver.exe 0x0042DDE8, 0x0042DFA8
  * dialog_start_conversation): f75(name, second name). 0 when it cannot
  * start (0x0042D98C). */
@@ -538,6 +559,7 @@ static s32 native_conversation_start(s32 name_at, s32 second_at, s32 c, s32 e)
         return 0;
     }
     conv = &d.conversations[index];
+    s_by_player = 0;
     if (conv->slots[conv->position].kind == SLOT_END) {
         slv_log("**** All Dialog Event Variations Played ****\n");
         return 0;
@@ -637,6 +659,7 @@ static s32 native_conversation_stop(s32 a, s32 b, s32 c, s32 e)
 void dialog_init_natives(void)
 {
     script_set_native(NATIVE_CONVERSATION_START, native_conversation_start);
+    script_set_native(NATIVE_TALKING_WITH, native_talking_with);
     script_set_native(NATIVE_CONVERSATION_BREAK, native_conversation_break);
     script_set_native(NATIVE_CONVERSATION_STOP, native_conversation_stop);
     script_set_native(NATIVE_CONVERSATION_RESUME, native_conversation_resume);

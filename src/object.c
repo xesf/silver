@@ -170,6 +170,10 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_PAST_LINE 299        /* 0x0043036C */
 #define NATIVE_PROJECTILES 208      /* 0x004E31A0 */
 #define NATIVE_PROJECTILE_PAST_LINE 209 /* 0x004F22F0 */
+#define NATIVE_IN_STATE 56          /* 0x00430664 */
+#define NATIVE_HEIGHT 120           /* 0x00430B88 */
+#define NATIVE_PRINT_HEX 206        /* 0x00430E28 */
+#define NATIVE_PUT 267              /* 0x00434444 */
 #define LINE_SIZE 24                /* two points, x y z each */
 #define NATIVE_ARRIVED 37           /* 0x0042FFCC, movement.c */
 #define NATIVE_STAND 95             /* 0x004C45B0 */
@@ -1125,6 +1129,60 @@ static s32 native_projectile_past_line(s32 line, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00430664: f56(object, state), whether it is in that state
+ * (+0x14). */
+static s32 native_in_state(s32 object, s32 state, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_IN_STATE);
+
+    (void)c;
+    (void)d;
+    return o != NULL && (s32)rd_u32(script_memory(o->address + OBJECT_STATE, 4)) == state;
+}
+
+/* silver.exe 0x00430B88: f120(object), its height (y) in whole units,
+ * toward zero. */
+static s32 native_height(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_HEIGHT);
+    float p[3];
+
+    (void)b;
+    (void)c;
+    (void)d;
+    return o != NULL && position_of(o, p) ? (s32)p[1] : 0;
+}
+
+/* silver.exe 0x00430E28: f206(value) prints it to the debug console. */
+static s32 native_print_hex(s32 value, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    slv_log("%8x (Hex)\n", (unsigned)value);
+    return 0;
+}
+
+/* silver.exe 0x00434444: f267(object, &point, angle) puts it at a point
+ * (whole units), facing an angle in degrees (0x004BC948, << 8). */
+static s32 native_put(s32 object, s32 point, s32 angle, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_PUT);
+    const u8 *p = script_memory((u32)point, 12);
+    float at[3];
+    int i;
+
+    (void)d;
+    if (o == NULL || p == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        at[i] = (float)(s32)rd_u32(p + 4 * (u32)i);
+    }
+    object_place((int)(o - s_objects), at, (float)angle);
+    return 0;
+}
+
 /* silver.exe 0x004C45B0: f95(object), the character stops what it does
  * and stands (char_stand 0x004C73A0, a flier char_hover 0x004C7DC4:
  * state 13). Not done: the five words it clears, 0x0053A750, and
@@ -1165,6 +1223,10 @@ static const struct {
     { NATIVE_HEROES_ARRIVED, native_heroes_arrived },
     { NATIVE_FIRST_HERO, native_first_hero },
     { NATIVE_NEXT_HERO, native_next_hero },
+    { NATIVE_IN_STATE, native_in_state },
+    { NATIVE_HEIGHT, native_height },
+    { NATIVE_PRINT_HEX, native_print_hex },
+    { NATIVE_PUT, native_put },
     { NATIVE_PROJECTILES, native_projectiles },
     { NATIVE_PROJECTILE_PAST_LINE, native_projectile_past_line },
     { NATIVE_PAST_LINE, native_past_line },
