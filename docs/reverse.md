@@ -1353,3 +1353,9 @@ that walked its AI list to the end goes on (`0x00511710`).
   enemies and standing, 3. State 2 fights (f199) until part +0x70's
   +0xE0 or +0x04 is 0, then 1. In a conversation or a cutscene (control
   4 or 2) it leaves its fight (`0x00514FC0`).
+- Engine function 78 (`scene_depth_use_extra` `0x00478080`): f78(n),
+  the scene's extra depth block n (chunk 3's +0x1C records) goes in:
+  its tiles take the layer lists that follow each other from its first
+  offset. With no block, or n past them, the game stops with "No Extra
+  Mask Block Info For This Scene." (`0x0041C8F8`, the fatal error);
+  ours logs it.

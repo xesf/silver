@@ -1379,7 +1379,7 @@ static void behaviour_fight(u32 object)
     }
 }
 
-/* silver.exe 0x0048D0E8 dialog_set_variant: f83(character, variant),
+/* silver.exe 0x0048D0E8 ai_set_variant: f83(character, variant),
  * behaviour 2's routine (record 2 running), run once now. */
 static s32 native_variant(s32 object, s32 variant, s32 c, s32 d)
 {

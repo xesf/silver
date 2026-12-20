@@ -294,8 +294,23 @@ static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state);
 
 #define NATIVE_EXIT_SCENE 230   /* 0x004BAC00 */
 #define NATIVE_ARRIVAL_DOOR 111 /* 0x00434914 */
+#define NATIVE_USE_EXTRA_DEPTH 78 /* 0x00478080 */
 #define NO_DOOR (-1)
 enum { ARRIVED_START, ARRIVED_BY_DOOR, ARRIVED_BY_SCRIPT };  /* 0x00693618's 0, 1, others */
+
+/* Engine function 78 (silver.exe 0x00478080 scene_depth_use_extra):
+ * f78(n), the scene's extra depth block n goes in. The original stops
+ * the game on an error; ours logs it. */
+static s32 native_use_extra_depth(s32 n, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (play.depth_ok) {
+        scenedepth_use_extra(&play.depth, (int)n);
+    }
+    return 0;
+}
 
 /* Engine function 111 (silver.exe 0x00434914): f111(), the door the
  * party came in by (0 = A): with no scene before, the arrival door;
@@ -351,6 +366,7 @@ static enum game_state game_new(void)
     }
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
+    script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
     history_new_game();
     particle_init_natives();
     fxscript_init_natives();
@@ -759,6 +775,7 @@ int game_check_scenes(void)
     fxscript_init_natives();
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
+    script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
     for (level = 0; level < level_count(); level++) {
         for (scene = 0; scene < level_scene_count(level); scene++) {
             scenes++;

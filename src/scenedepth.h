@@ -17,7 +17,10 @@
  *   +0x08 u32  a tile's size (32)
  *   +0x0C u32  256 (not used here)
  *   +0x10      the loader's three pointers
- *   +0x1C u32  records of 0x14 bytes that follow (none in the data)
+ *   +0x1C u32  extra blocks that follow, 0x14 bytes each (9 scenes have
+ *              some): u32 the offset of their first tile's layers in
+ *              layers, then x, y, width and height in tiles; the
+ *              tiles' layer lists follow each other there
  *   then three counted lists (a u32 byte count, the bytes):
  *     tiles   a u32 a tile, row by row: its layers' offset in layers
  *     layers  for each tile: u32 n, then n x (u32 depth, u32 mask offset)
@@ -31,15 +34,26 @@
 
 #include "silver.h"
 
+/* The tiles at most (ours). */
+#define SCENEDEPTH_TILES_MAX 4096
+
 struct scenedepth {
     int tiles_x, tiles_y, tile;
     const u8 *tiles, *layers, *masks;
     u32 tiles_size, layers_size, masks_size;
     int layer_count, mask_count;    /* all the tiles' (the check's) */
+    u32 grid[SCENEDEPTH_TILES_MAX]; /* each tile's layers in layers, as now */
+    const u8 *extra;                /* the extra blocks */
+    u32 extra_count;
 };
 
 /* Reads chunk 3 and checks every list and mask in it. */
 int scenedepth_read(struct scenedepth *d, const u8 *data, u32 size);
+
+/* silver.exe 0x00478080 scene_depth_use_extra (engine function 78):
+ * the tiles of extra block n take its layer lists. 0 when the scene has
+ * no such block. */
+int scenedepth_use_extra(struct scenedepth *d, int n);
 
 /* Copies the picture's pixels nearer than `depth` (camera z) over the
  * frame, inside the frame's box x0 y0 x1 y1 (x1 y1 excluded). The

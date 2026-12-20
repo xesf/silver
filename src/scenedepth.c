@@ -16,7 +16,12 @@
 #define MASK_X 0
 #define MASK_Y 2
 #define MASK_RUNS 4
-#define TILES_MAX 4096
+#define TILES_MAX SCENEDEPTH_TILES_MAX
+#define EXTRA_LAYERS 0x00
+#define EXTRA_X 0x04
+#define EXTRA_Y 0x08
+#define EXTRA_WIDTH 0x0C
+#define EXTRA_HEIGHT 0x10
 #define DEPTH_ONE 65536.0f          /* 0x0057DF44 */
 
 /* A counted list: its bytes and size. 0 when it runs past the end. */
@@ -79,6 +84,8 @@ int scenedepth_read(struct scenedepth *d, const u8 *data, u32 size)
         || d->tile > 0x7F || records > (size - DEPTH_HEADER) / DEPTH_RECORD_SIZE) {
         return 0;
     }
+    d->extra = data + DEPTH_HEADER;
+    d->extra_count = records;
     p = DEPTH_HEADER + records * DEPTH_RECORD_SIZE;
     if (!list(data, size, &p, &d->tiles, &d->tiles_size) || !list(data, size, &p, &d->layers, &d->layers_size)
         || !list(data, size, &p, &d->masks, &d->masks_size) || p != size
@@ -109,6 +116,54 @@ int scenedepth_read(struct scenedepth *d, const u8 *data, u32 size)
                 return 0;
             }
             d->layer_count++;
+        }
+        if (in_grid) {
+            d->grid[i] = at;
+        }
+    }
+    /* Each extra block inside the grid, its layer lists inside layers. */
+    for (i = 0; i < records; i++) {
+        const u8 *e = d->extra + DEPTH_RECORD_SIZE * i;
+        u32 x = rd_u32(e + EXTRA_X), y = rd_u32(e + EXTRA_Y), w = rd_u32(e + EXTRA_WIDTH), h = rd_u32(e + EXTRA_HEIGHT);
+        u32 at = rd_u32(e + EXTRA_LAYERS), k;
+
+        if (x > (u32)d->tiles_x || w > (u32)d->tiles_x - x || y > (u32)d->tiles_y || h > (u32)d->tiles_y - y) {
+            return 0;
+        }
+        for (k = 0; k < w * h; k++) {
+            if (d->layers_size < 4 || at > d->layers_size - 4
+                || rd_u32(d->layers + at) > (d->layers_size - at - 4) / LAYER_SIZE) {
+                return 0;
+            }
+            at += 4 + LAYER_SIZE * rd_u32(d->layers + at);
+        }
+    }
+    return 1;
+}
+
+int scenedepth_use_extra(struct scenedepth *d, int n)
+{
+    const u8 *e;
+    u32 x, y, w, h, at, row, col;
+
+    if (d->extra_count == 0) {
+        slv_log("No Extra Mask Block Info For This Scene.\n");
+        return 0;
+    }
+    if (n < 0 || (u32)n >= d->extra_count) {
+        slv_log("Exceeded Max Number Of Extra Mask Block Info For This Scene.\n");
+        return 0;
+    }
+    e = d->extra + DEPTH_RECORD_SIZE * (u32)n;
+    at = rd_u32(e + EXTRA_LAYERS);
+    x = rd_u32(e + EXTRA_X);
+    y = rd_u32(e + EXTRA_Y);
+    w = rd_u32(e + EXTRA_WIDTH);
+    h = rd_u32(e + EXTRA_HEIGHT);
+    for (row = 0; row < h; row++) {
+        for (col = 0; col < w; col++) {
+            d->grid[(y + row) * (u32)d->tiles_x + x + col] = at;
+            at += 4 + LAYER_SIZE * rd_u32(d->layers + at);
         }
     }
     return 1;
@@ -166,7 +221,7 @@ void scenedepth_cover(const struct scenedepth *d, float depth, const u8 *picture
     ty1 = SLV_MIN(d->tiles_y - 1, (y1 - 1 - origin_y) / d->tile);
     for (ty = ty0; ty <= ty1; ty++) {
         for (tx = tx0; tx <= tx1; tx++) {
-            u32 at = rd_u32(d->tiles + 4 * (u32)(ty * d->tiles_x + tx)), n = rd_u32(d->layers + at), k;
+            u32 at = d->grid[ty * d->tiles_x + tx], n = rd_u32(d->layers + at), k;
 
             for (k = 0; k < n; k++) {
                 const u8 *layer = d->layers + at + 4 + LAYER_SIZE * k;

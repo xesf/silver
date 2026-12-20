@@ -67,8 +67,12 @@ from the picture (`0x004786E8`, `0x00409880`). The layout is in
 (32 pixels a row), and that a tile's masks start at its corner. Four
 scenes have a few layers behind the eye (negative z) out of order; the
 original compares unsigned, so those are never picked, and nor are
-ours. Eleven scenes have records (`+0x1C`, 0x14 bytes each) whose tile
-entries follow the grid's; what they are for is not known yet.
+ours. Eleven scenes have extra blocks (`+0x1C`, 0x14 bytes each: the
+offset of their first tile's layers, then x, y, width and height in
+tiles); engine function 78 (`0x00478080`) puts block n's layer lists,
+which follow each other, in those tiles, as the scene changes (a door
+opened, a wall fallen). Checked in all 308: every block inside the grid
+and its lists inside the layers.
 
 ## A scene's walk zones (.PAK chunk 4)
 
