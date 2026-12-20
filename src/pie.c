@@ -130,6 +130,7 @@ static u32 s_items_made;
 #define NATIVE_ITEM_AT 154              /* 0x004F3730 init_item_at_pos */
 #define NATIVE_ITEM_SLIDE 155           /* 0x004F6F1C */
 #define NATIVE_READY_INDEX 85           /* 0x004336E4 */
+#define NATIVE_READY 229                /* 0x00502C40 */
 #define NATIVE_UNEQUIP_ALL 97           /* 0x00504F54 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
 #define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
@@ -1084,6 +1085,22 @@ static s32 native_ready_index(s32 character, s32 index, s32 c, s32 d)
     return 1;
 }
 
+/* silver.exe 0x00502C40 (weapon.c): f229(character, item), the
+ * character readies the item (char_ready_item): state 0x27 while its
+ * event 0x004F90FC changes it in the hand. Ours equips it at once
+ * (pie_ready) and keeps the state. */
+static s32 native_ready(s32 character, s32 item, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (character == 0 || item == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_READY);
+        return 0;
+    }
+    pie_ready((u32)character, (u32)item);
+    return 0;
+}
+
 /* silver.exe 0x0042FBC0: f175(index), the first item object (ITEM_L,
  * 0x005D3C78, in the order they were made) of an item, else 0. */
 static s32 native_item_object(s32 index, s32 b, s32 c, s32 d)
@@ -1130,6 +1147,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_AT, NULL);
     script_set_native(NATIVE_ITEM_SLIDE, NULL);
     script_set_native(NATIVE_READY_INDEX, NULL);
+    script_set_native(NATIVE_READY, NULL);
     script_set_native(NATIVE_UNEQUIP_ALL, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
     script_set_native(NATIVE_REMOVE_ITEM, NULL);
@@ -1149,6 +1167,7 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_AT, native_item_at);
     script_set_native(NATIVE_ITEM_SLIDE, native_item_slide);
     script_set_native(NATIVE_READY_INDEX, native_ready_index);
+    script_set_native(NATIVE_READY, native_ready);
     script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
     script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);

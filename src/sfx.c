@@ -104,6 +104,7 @@ enum {
     NATIVE_FADE_OUT = 159,                  /* 0x0041296C */
     NATIVE_PLAY = 162,                      /* 0x00410E74 */
     NATIVE_PLAY_AT = 236,                   /* 0x00436B18 */
+    NATIVE_PLAY_OVERRIDE = 149,             /* 0x00411AEC sfx_play_override */
     NATIVE_LOAD_LIST = 189,                 /* 0x00412D10 script_load_sound_event_list */
     NATIVE_SET_RATE = 251,                  /* 0x00412A64 */
     NATIVE_SET_PAN = 281,                   /* 0x004119F8 SetSfxPan */
@@ -777,6 +778,26 @@ static s32 native_play(s32 number, s32 object, s32 race, s32 place)
     return event_start(number, object, race, entry, (u32)place);
 }
 
+/* silver.exe 0x00411AEC sfx_play_override: f149(character, number,
+ * not read), event `number` at the character's place
+ * (0x00411C30): from the character's own table (+0xDC, an entry a
+ * number, its race part +0x80's +0x0C's +0x04) when it has one there,
+ * else the engine's list. Ours has no such tables yet. The original
+ * stops the game for a number past 251. */
+static s32 native_play_override(s32 character, s32 number, s32 c, s32 d)
+{
+    u32 model;
+
+    (void)c;
+    (void)d;
+    if (character == 0 || word_at((u32)character) != OBJECT_MAGIC) {
+        slv_log("Missing 'OBJECT_IDENTIFIER' (f%d)\n", (int)NATIVE_PLAY_OVERRIDE);
+        return 0;
+    }
+    model = (u32)word_at((u32)character + OBJECT_MODEL);
+    return native_play(number, character, 0, model != 0 ? (s32)(model + MODEL_POSITION) : 0);
+}
+
 /* silver.exe 0x00436B18: f236(number, object, race, &x y z or 0),
  * engine function 162 with the place in whole numbers. The original
  * passes floats on its stack; ours keeps them in one vector of the
@@ -964,6 +985,7 @@ int sfx_load_defs(void)
     script_set_native(NATIVE_FADE_OUT, native_fade_out);
     script_set_native(NATIVE_PLAY, native_play);
     script_set_native(NATIVE_PLAY_AT, native_play_at);
+    script_set_native(NATIVE_PLAY_OVERRIDE, native_play_override);
     script_set_native(NATIVE_LOAD_LIST, native_load_list);
     script_set_native(NATIVE_SET_RATE, native_set_rate);
     script_set_native(NATIVE_SET_PAN, native_set_pan);

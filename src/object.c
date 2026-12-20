@@ -217,6 +217,8 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 #define NATIVE_RANDOM 211           /* 0x00406B20 */
 #define NATIVE_TAG 268              /* 0x0042A218 */
 #define NATIVE_CHARACTER_ID 102     /* 0x004366AC */
+#define NATIVE_ON_PANEL 259         /* 0x00455454 */
+#define FLAGS_1C_ON_PANEL 0x04000000u /* set by engine function 259; read by the panel (not found yet) */
 #define NATIVE_TAG_ALL 264          /* 0x0042A190 */
 #define NATIVE_TEMPLATE_AI 81       /* 0x0048DFC0 */
 #define NATIVE_SET_ANIM 187         /* 0x0046DF18 */
@@ -1152,6 +1154,23 @@ static s32 native_character_id(s32 object, s32 b, s32 c, s32 d)
     return p != NULL ? (s32)rd_u32(p + OBJECT_ID) : 0;
 }
 
+/* silver.exe 0x00455454 (panel.c): f259(character), an enemy gets
+ * flags +0x1C bit 0x04000000; others nothing. The flag goes when the
+ * character's kind changes (0x004353B1). */
+static s32 native_on_panel(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_ON_PANEL);
+    u8 *p = o != NULL ? script_memory(o->address, OBJECT_SIZE) : NULL;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (p != NULL && (rd_u32(p + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)) {
+        wr_u32(p + OBJECT_FLAGS_1C, rd_u32(p + OBJECT_FLAGS_1C) | FLAGS_1C_ON_PANEL);
+    }
+    return 0;
+}
+
 /* silver.exe 0x00431640: f103(object), the address of its position
  * in whole units (toward zero), in one vector every call shares. */
 static s32 native_position_whole(s32 object, s32 b, s32 c, s32 d)
@@ -1758,6 +1777,7 @@ static const struct {
     { NATIVE_HERO_NEAR, native_hero_near },
     { NATIVE_POSITION_WHOLE, native_position_whole },
     { NATIVE_CHARACTER_ID, native_character_id },
+    { NATIVE_ON_PANEL, native_on_panel },
     { NATIVE_POSITION, native_position },
     { NATIVE_SCALE, native_scale },
     { NATIVE_RANDOM, native_random },

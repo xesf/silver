@@ -190,6 +190,9 @@ enum {
 #define NATIVE_START_MASK 80            /* 0x0048D2A4 */
 #define NATIVE_STATE 101                /* 0x0048CBF4 */
 #define NATIVE_VARIANT 83               /* 0x0048D0E8 */
+#define NATIVE_UNFOLLOW 304             /* 0x004C57E4 */
+#define PART_70_FOLLOW_KIND 0x0C        /* 14 while it follows (0x004A76E7) */
+#define MOVE_MODE 0x104                 /* the movement part's way of moving */
 #define NATIVE_FIND_CHARACTER 22        /* 0x0042FE58 */
 #define NATIVE_FIGHT 199                /* 0x004E2A40 */
 #define NATIVE_SET_STATS_LEVEL 266      /* 0x004C38CC */
@@ -1398,6 +1401,30 @@ static s32 native_variant(s32 object, s32 variant, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x004C57E4 char_unfollow: f304(character), it follows no
+ * one: no leader (AI +0x10), no target (part +0x70's +0x04 and +0x0C),
+ * movement mode 0. */
+static s32 native_unfollow(s32 object, s32 b, s32 c, s32 d)
+{
+    u32 part, move;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    wr(block_of((u32)object) + AI_LEADER, 0);
+    if ((part = rd((u32)object + OBJECT_PART_70)) != 0) {
+        wr(part + PART_70_TARGET, 0);
+        wr(part + PART_70_FOLLOW_KIND, 0);
+    }
+    if ((move = rd((u32)object + OBJECT_PART_7C)) != 0) {
+        wr(move + MOVE_MODE, 0);
+    }
+    return 0;
+}
+
 /* silver.exe 0x0048DB70 (its AI part): behaviour 2's variant, {variant,
  * level, {parameter, value} to -1} or -1, then the behaviours, {behaviour,
  * level, {parameter, value} to -1} to -1. Each starts, or, when `held`,
@@ -2032,6 +2059,7 @@ static const struct {
     { NATIVE_CLEAR, native_clear },
     { NATIVE_START, native_start },
     { NATIVE_VARIANT, native_variant },
+    { NATIVE_UNFOLLOW, native_unfollow },
     { NATIVE_START_MASK, native_start_mask },
     { NATIVE_STATE, native_state },
     { NATIVE_LIST_ENDED, native_list_ended },

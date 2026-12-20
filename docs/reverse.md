@@ -1388,3 +1388,27 @@ that walked its AI list to the end goes on (`0x00511710`).
   event (`0x004F718C`) moves it a step a tick, its shadow on the floor
   under it; at the end it is at the point, state 0, and rests
   (`0x004FFDC8`).
+- Engine function 149 (`sfx_play_override` `0x00411AEC`): f149(character,
+  number, not read): event `number` at the character's place
+  (`0x00411C30`), from its own table (+0xDC, built by the object maker
+  at `0x004C63BD`; an entry's race part +0x80's +0x0C's +0x04) when it
+  has an entry there, else from the engine's list.
+- Engine function 304 (`char_unfollow` `0x004C57E4`): f304(character),
+  AI +0x10 (the companion's leader), part +0x70's +0x04 and +0x0C and the
+  movement's +0x104 back to 0.
+- Engine function 77 (`0x00520524`): f77(id, &data, level, scene) by
+  names: the misc history record of the id at that scene (words
+  data[1..3], `0x0051E078`), the one there before removed
+  (`0x0051F2B0`, `0x0051E12C`).
+- Engine function 259 (`0x00455454`, panel.c): f259(character), an
+  enemy's flags +0x1C get `0x04000000`; `0x004353B1` clears it when the
+  kind changes.
+- Engine function 229 (`0x00502C40`, weapon.c): f229(character, item),
+  state 0x27 and `char_ready_item` (`0x0050278C`), its event
+  `0x004F90FC`.
+- Not done: engine function 265 (`0x00446984`, handle.c: f265(object,
+  -1 .. 3) sets +0x68 from the table at `0x005D3AE0` and +0xCC from
+  `0x00592A58`), 241 (`0x004E7BFC`, charfx.c: the model's colour tables
+  from `0x005D7D90` / `0x005D7DB0`, `0x004E6514`) and the lifts (lift.c:
+  157 `0x005138B0` makes one, a model with its own movement part, 148
+  `0x00514920` moves it, 225 `0x0051417C` puts a character on it).

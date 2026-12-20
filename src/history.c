@@ -25,6 +25,7 @@
 #define NATIVE_MISC_IN 192              /* 0x0051F330 */
 #define NATIVE_TAKE_MISC 216            /* 0x0051E0F8 */
 #define NATIVE_GET_MISC 124             /* 0x0051E200 */
+#define NATIVE_PUT_MISC_IN 77           /* 0x00520524 */
 #define NATIVE_KEEP_HERE 52             /* 0x0051E2D4 */
 #define NATIVE_KEEP_AWAY 51             /* 0x0051E484 */
 #define NATIVE_BRING_BACK 0             /* 0x0051E408 */
@@ -107,6 +108,52 @@ static s32 native_add_misc(s32 id, s32 a, s32 b, s32 c)
     m->words[1] = b;
     m->words[2] = c;
     return 1;
+}
+
+/* silver.exe 0x0051E078: a misc record of an id at a scene, its words
+ * from the second to the fourth of `data`. */
+static void add_misc_at(s32 id, const u8 *data, int level, int scene)
+{
+    struct misc *m;
+    int k;
+
+    if (full()) {
+        return;
+    }
+    m = &s_misc[s_count++];
+    m->level = level;
+    m->scene = scene;
+    m->id = id;
+    for (k = 0; k < MISC_WORDS; k++) {
+        m->words[k] = (s32)rd_u32(data + 4 + 4 * (u32)k);
+    }
+}
+
+/* Engine function 77 (silver.exe 0x00520524): f77(id, &data, level,
+ * scene), by names: the misc record of the id at that scene, the one
+ * there before taken out (0x0051E12C). The original stops the game for
+ * a level or scene it does not know (0x004BAAB0, 0x004BAB4C). */
+static s32 native_put_misc_in(s32 id, s32 data, s32 level_name, s32 scene_name)
+{
+    const char *l = level_name != 0 ? script_string((u32)level_name) : NULL;
+    const char *sc = scene_name != 0 ? script_string((u32)scene_name) : NULL;
+    const u8 *p = data != 0 ? script_memory((u32)data, MISC_SIZE) : NULL;
+    int level, scene, i;
+
+    if (l == NULL || sc == NULL || p == NULL) {
+        slv_log("Ensure Failed. (%s)\n", p == NULL ? "misc_data_p != NULL" : "level_p != NULL");
+        return 0;
+    }
+    if (!level_find(l, sc, &level, &scene)) {
+        slv_log("history: no scene %s %s (f%d)\n", l, sc, NATIVE_PUT_MISC_IN);
+        return 0;
+    }
+    if ((i = find(id, level, scene)) >= 0) {
+        memmove(&s_misc[i], &s_misc[i + 1], sizeof(s_misc[0]) * (size_t)(s_count - i - 1));
+        s_count--;
+    }
+    add_misc_at(id, p, level, scene);
+    return 0;
 }
 
 /* Engine function 191 (silver.exe 0x0051F2B0): f191(id, level, scene),
@@ -306,6 +353,7 @@ void history_new_game(void)
     script_set_native(NATIVE_ADD_MISC, native_add_misc);
     script_set_native(NATIVE_MISC_HERE, native_misc_here);
     script_set_native(NATIVE_MISC_IN, native_misc_in);
+    script_set_native(NATIVE_PUT_MISC_IN, native_put_misc_in);
     script_set_native(NATIVE_TAKE_MISC, native_take_misc);
     script_set_native(NATIVE_GET_MISC, native_get_misc);
     script_set_native(NATIVE_KEEP_HERE, native_keep_here);
@@ -320,6 +368,7 @@ void history_free(void)
     script_set_native(NATIVE_ADD_MISC, NULL);
     script_set_native(NATIVE_MISC_HERE, NULL);
     script_set_native(NATIVE_MISC_IN, NULL);
+    script_set_native(NATIVE_PUT_MISC_IN, NULL);
     script_set_native(NATIVE_TAKE_MISC, NULL);
     script_set_native(NATIVE_GET_MISC, NULL);
     script_set_native(NATIVE_KEEP_HERE, NULL);
