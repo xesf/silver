@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "findpath.h"
 #include "movement.h"
+#include "player.h"
 #include "object.h"
 #include "script.h"
 
@@ -32,6 +33,9 @@
 #define NATIVE_GROUP_ARRIVED 45     /* 0x00485D28 */
 #define NATIVE_GROUP_FREE 69        /* 0x00485C84 */
 #define NATIVE_TURN_TO_POINT 29     /* 0x0049117C (ai.c) */
+#define NATIVE_FACE_NOW 33          /* 0x0043129C (dialog.c) */
+#define NATIVE_GO_THROUGH_DOOR 44   /* 0x0042EAF0 (dialog.c) */
+#define DOOR_LETTERS 8              /* 0x0042EC0C: a door is 0 .. 7 */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
 #define ID_CHARACTER_SHIFT 16
@@ -834,6 +838,52 @@ static s32 native_turn_to_point(s32 object, s32 point, s32 c, s32 d)
     return native_face_at(object, point, c, d);
 }
 
+/* silver.exe 0x0042EAF0: f44(character, door 0 .. 7), the character
+ * goes through the door (0x004B7C28 scene_door_find, then 0x0053AD70,
+ * the door walk: from the door slot's +0x40 point through its +0x10
+ * one, movement +0x98 .. +0xB0). Ours: the first selected hero takes
+ * the party through at once; another character walks to the door's
+ * point. */
+static s32 native_go_through_door(s32 object, s32 letter, s32 c, s32 d)
+{
+    int i;
+
+    (void)c;
+    (void)d;
+    if (object_index((u32)object) < 0 || s_map == NULL) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_GO_THROUGH_DOOR);
+        return 0;
+    }
+    if (letter < 0 || letter >= DOOR_LETTERS) {
+        slv_log("f%d: door %d out of range\n", NATIVE_GO_THROUGH_DOOR, (int)letter);
+        return 0;
+    }
+    for (i = 0; i < s_map->door_count; i++) {
+        const struct scenemap_door *door = &s_map->door[i];
+
+        if (door->letter == letter) {
+            if (player_door_walk(object_index((u32)object), (int)letter)) {
+                return 0;
+            }
+            return native_walk_to(object, (s32)door->point[0], (s32)door->point[1], (s32)door->point[2]);
+        }
+    }
+    slv_log("f%d: no door %c\n", NATIVE_GO_THROUGH_DOOR, 'A' + letter);
+    return 0;
+}
+
+/* silver.exe 0x0043129C: f33(character, &x y z), it faces the point
+ * at once: the model's angle (+0x2C, 92160 a turn) moved by the turn
+ * 0x004DBA2C finds. */
+static s32 native_face_now(s32 object, s32 point, s32 c, s32 d)
+{
+    if (object == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_FACE_NOW);
+        return 0;
+    }
+    return native_face_at(object, point, c, d);
+}
+
 /* silver.exe 0x00485D28: f45(group), 1 when no member walks (AI +0x1C
  * clear on each). */
 static s32 native_group_arrived(s32 handle, s32 b, s32 c, s32 d)
@@ -863,6 +913,8 @@ void movement_init_natives(void)
     script_set_native(NATIVE_GROUP_ARRIVED, native_group_arrived);
     script_set_native(NATIVE_GROUP_FREE, native_group_free);
     script_set_native(NATIVE_TURN_TO_POINT, native_turn_to_point);
+    script_set_native(NATIVE_FACE_NOW, native_face_now);
+    script_set_native(NATIVE_GO_THROUGH_DOOR, native_go_through_door);
     script_set_native(NATIVE_WALK_TO, native_walk_to);
     script_set_native(NATIVE_WALK_TO_POINT, native_walk_to_point);
     script_set_native(NATIVE_ARRIVED, native_arrived);

@@ -22,6 +22,7 @@
 #include "scenemap.h"
 #include "script.h"
 #include "treasure.h"
+#include "player.h"
 #include "use.h"
 
 /* The global character scripts, in the order they run
@@ -369,7 +370,7 @@ static void object_free(struct object *o)
     }
     script_heap_free(o->address);
     s_list_count[o->list]--;
-    charanim_forget((int)(o - s_objects));
+    charanim_free((int)(o - s_objects));
     combat_forget((int)(o - s_objects));
     movement_forget((int)(o - s_objects));
     pie_forget(o->address);
@@ -1969,6 +1970,7 @@ int object_load_globals(void)
     generate_init_natives();
     lift_init_natives();
     use_init_natives();
+    player_init_natives();
     dialog_init_natives();
     control_init_natives();
     scroll_init_natives();

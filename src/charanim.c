@@ -175,8 +175,14 @@ void charanim_forget(int object)
 {
     if (object >= 0 && object < OBJECT_VIEW_MAX) {
         s_playing[object].handle = 0;
-        s_playing[object].asked = 0;
         s_playing[object].held = 0;
+    }
+}
+
+void charanim_free(int object)
+{
+    if (object >= 0 && object < OBJECT_VIEW_MAX) {
+        memset(&s_playing[object], 0, sizeof(s_playing[object]));
     }
 }
 
@@ -215,13 +221,18 @@ static s32 native_anim_play(s32 object, s32 handle, s32 frame, s32 d)
         return 0;
     }
     charanim_play(object_index((u32)object), (int)handle, (int)frame);
+    if (object_index((u32)object) >= 0 && object_index((u32)object) < OBJECT_VIEW_MAX) {
+        /* 0x00437B3B: the model's +0x80 takes the one now playing. */
+        s_playing[object_index((u32)object)].asked = s_playing[object_index((u32)object)].handle;
+    }
     return 0;
 }
 
 /* Engine function 92 (silver.exe 0x0043112C, in dialog.c): f92(object)
  * remembers the animation playing the first time it is asked (the
  * model's +0x80 from +0x40), and answers whether the one playing now
- * is another: an animation that does not loop has ended. Nothing in the
+ * is another: an animation that does not loop has ended. Engine
+ * function 300 remembers the one it starts (0x00437B3B). Nothing in the
  * original forgets what it remembered but a new object. */
 static s32 native_anim_changed(s32 object, s32 b, s32 c, s32 d)
 {

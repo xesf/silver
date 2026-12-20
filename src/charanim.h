@@ -48,8 +48,12 @@ int charanim_held(int object, const struct anim **anim, float *frame);
 /* The handle an object plays, 0 for none. */
 int charanim_handle(int object);
 
-/* The object at a pool index was freed. */
+/* The object at a pool index plays nothing now (engine function 92
+ * still remembers what it asked about). */
 void charanim_forget(int object);
+
+/* The object at a pool index was freed: all of it forgotten. */
+void charanim_free(int object);
 
 /* The scene is left: frees its animations and what the objects play. */
 void charanim_leave_scene(void);

@@ -10,6 +10,8 @@
 #include "scenemap.h"
 
 #define MAP_HEADER 0x468
+#define MAP_HEADER_0 0x00
+#define MAP_HEADER_0_STRIDE 8
 #define MAP_SPANS 0x18              /* count of 8-byte spans */
 #define MAP_POLYGONS 0x20
 #define MAP_ZONE_COUNT 0x28
@@ -373,6 +375,9 @@ int scenemap_read(struct scenemap *map, const u8 *data, u32 size)
     memset(map, 0, sizeof(*map));
     if (size < MAP_HEADER || !skip_list(data, size, &p, 2, &vertex_words)) {
         return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        map->header_0[i] = rd_f32(data + MAP_HEADER_0 + MAP_HEADER_0_STRIDE * i);
     }
     p = align4(p);
     spans = rd_u32(data + MAP_SPANS);

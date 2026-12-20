@@ -99,6 +99,8 @@ struct scenemap {
     struct scenemap_portal *portals;
     int (*walls)[2];            /* a wall's vertex numbers */
     struct scenemap_link *links;
+    float header_0[3];          /* the header's floats +0x00, +0x08, +0x10:
+                                 * not known; engine function 220 halves them */
 };
 
 /* Reads a map chunk; 0 when its lists do not add up. The chunk must

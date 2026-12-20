@@ -132,6 +132,9 @@ static u32 s_items_made;
 #define NATIVE_ITEM_SLIDE 155           /* 0x004F6F1C */
 #define NATIVE_READY_INDEX 85           /* 0x004336E4 */
 #define NATIVE_EQUIP_INDEX 86           /* 0x004338A8 */
+#define NATIVE_DROP_INDEX 20            /* 0x005003B4 (weapon.c) */
+#define NATIVE_ITEM_FLAGS 274           /* 0x004F61E4 (items.c) */
+#define DROP_UP 20.0f                   /* 0x00500579: the dropped item's velocity, straight up */
 #define NATIVE_READY 229                /* 0x00502C40 */
 #define NATIVE_UNEQUIP_ALL 97           /* 0x00504F54 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
@@ -1143,6 +1146,48 @@ static s32 native_equip_index(s32 character, s32 index, s32 c, s32 d)
     return 1;
 }
 
+/* silver.exe 0x005003B4: f20(character, item index), the character
+ * drops one it has not equipped (0x00503294), up at 20 a tick
+ * (0x004FE970 item_drop); the item, or 0. */
+static s32 native_drop_index(s32 character, s32 index, s32 c, s32 d)
+{
+    static const float up[3] = { 0.0f, DROP_UP, 0.0f };
+    struct object_view v;
+    u32 item;
+    int i = object_index((u32)character);
+
+    (void)c;
+    (void)d;
+    if (character == 0 || ((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_DROP_INDEX);
+        return 0;
+    }
+    if ((item = free_item_of((u32)character, (int)index)) == 0) {
+        slv_log("Character Does Not Have Item %s To Drop\n", items_name((int)index));
+        return 0;
+    }
+    if (i < 0 || !object_view(i, &v) || !ground_drop((u32)character, item, v.position, up)) {
+        return 0;
+    }
+    return (s32)item;
+}
+
+/* silver.exe 0x004F61E4: f274(item, flags), the flags set in its
+ * ITEM_OBJECT_STATE. */
+static s32 native_item_flags(s32 item, s32 flags, s32 c, s32 d)
+{
+    const u8 *o = item != 0 ? script_memory((u32)item, OBJECT_SIZE) : NULL;
+
+    (void)c;
+    (void)d;
+    if (o == NULL || rd_u32(o) != OBJECT_MAGIC) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_ITEM_FLAGS);
+        return 0;
+    }
+    put((u32)item + ITEM_OBJECT_STATE, get((u32)item + ITEM_OBJECT_STATE) | (u32)flags);
+    return 0;
+}
+
 /* silver.exe 0x00502C40 (weapon.c): f229(character, item), the
  * character readies the item (char_ready_item): state 0x27 while its
  * event 0x004F90FC changes it in the hand. Ours equips it at once
@@ -1206,6 +1251,8 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_SLIDE, NULL);
     script_set_native(NATIVE_READY_INDEX, NULL);
     script_set_native(NATIVE_EQUIP_INDEX, NULL);
+    script_set_native(NATIVE_DROP_INDEX, NULL);
+    script_set_native(NATIVE_ITEM_FLAGS, NULL);
     script_set_native(NATIVE_READY, NULL);
     script_set_native(NATIVE_UNEQUIP_ALL, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
@@ -1227,6 +1274,8 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_SLIDE, native_item_slide);
     script_set_native(NATIVE_READY_INDEX, native_ready_index);
     script_set_native(NATIVE_EQUIP_INDEX, native_equip_index);
+    script_set_native(NATIVE_DROP_INDEX, native_drop_index);
+    script_set_native(NATIVE_ITEM_FLAGS, native_item_flags);
     script_set_native(NATIVE_READY, native_ready);
     script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);

@@ -31,6 +31,10 @@
 
 static const struct camera *s_camera;
 static const struct scenemap *s_map;
+static float s_walk_point[3];      /* 0x0068D628: where the player last sent the hero */
+#define NATIVE_WALK_POINT_Y 116     /* 0x004B6A94 */
+#define NATIVE_WALK_POINT_RESET 220 /* 0x004B6A14 */
+#define WALK_POINT_RESET 0.5f       /* 0x005822D8 */
 static int s_origin_x, s_origin_y;
 static const struct scenemap_door *s_door;
 
@@ -267,8 +271,41 @@ void player_frame(void)
     }
     if (scenemap_hit(s_map, s_camera->eye, dir, at) >= 0) {
         use_cancel(index);
+        memcpy(s_walk_point, at, sizeof(s_walk_point));
         movement_walk_to(index, at);
     }
+}
+
+/* silver.exe 0x004B6A94: f116(), the walk point's y, whole. */
+static s32 native_walk_point_y(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    return (s32)s_walk_point[1];
+}
+
+/* silver.exe 0x004B6A14: f220(), the walk point put back: the scene
+ * map's header floats +0x00, +0x08, +0x10 halved (0x005822D8). */
+static s32 native_walk_point_reset(s32 a, s32 b, s32 c, s32 d)
+{
+    int i;
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    for (i = 0; s_map != NULL && i < 3; i++) {
+        s_walk_point[i] = s_map->header_0[i] * WALK_POINT_RESET;
+    }
+    return 0;
+}
+
+void player_init_natives(void)
+{
+    script_set_native(NATIVE_WALK_POINT_Y, native_walk_point_y);
+    script_set_native(NATIVE_WALK_POINT_RESET, native_walk_point_reset);
 }
 
 /* The floor direction that looks like screen direction sx sy at p: the
@@ -424,8 +461,25 @@ int player_walk_to(const float point[3])
 
     if (index >= 0) {
         use_cancel(index);
+        memcpy(s_walk_point, point, sizeof(s_walk_point));
     }
     return index >= 0 && movement_walk_to(index, point);
+}
+
+int player_door_walk(int object, int letter)
+{
+    int i;
+
+    if (s_map == NULL || object != object_first_selected() || s_door != NULL) {
+        return 0;
+    }
+    for (i = 0; i < s_map->door_count; i++) {
+        if (s_map->door[i].letter == letter) {
+            s_door = &s_map->door[i];
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int player_use_door(int letter)

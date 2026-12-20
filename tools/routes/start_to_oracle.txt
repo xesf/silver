@@ -233,6 +233,9 @@
 54000 where
 54100 door A
 57000 where
+57050 heal
+57600 fight
+58000 heal
 57100 walk -500 0 100
 58500 fight
 58800 heal

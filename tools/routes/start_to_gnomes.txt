@@ -1,0 +1,333 @@
+# A new game from the start to the gnomes' entrance: the training, the
+# grunts in Davhouse, Barabott, SubArch, Dockside, Barabott again,
+# ExBarrac, Barrlink, Havenadd's gate, H_ToRain, the rebel camp (both
+# acts with Duke), the caves and the tomb, the gnomes' outer gate (the
+# talk with the Wizard's door, Grandad's barge). The heal orders stand
+# in for the potions a player drinks. Run (src/route.h):
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=155500
+10000 door C
+11000 use TREASURE
+12500 pickup
+12600 pickup
+13000 door A
+15700 ring
+15710 choose 6
+15720 choose 0
+19800 attack 28
+21200 attack 29
+22400 attack 31
+23600 attack 30
+24800 attack 16
+27500 dodge
+28000 dodge
+28500 attack 28
+28530 attack 28
+28560 attack 28
+28590 attack 28
+28620 attack 28
+28650 attack 28
+28680 attack 28
+28710 attack 28
+28740 attack 28
+28770 attack 28
+28800 attack 28
+28830 attack 28
+28860 attack 28
+28890 attack 28
+28920 attack 28
+28950 attack 28
+28980 attack 28
+29010 attack 28
+29040 attack 28
+29070 attack 28
+29100 attack 28
+29130 attack 28
+29160 attack 28
+29190 attack 28
+29220 attack 28
+29250 attack 28
+29280 attack 28
+29310 attack 28
+29340 attack 28
+29370 attack 28
+29400 attack 28
+29430 attack 28
+29460 attack 28
+29490 attack 28
+29520 attack 28
+29550 attack 28
+29580 attack 28
+29610 attack 28
+29640 attack 28
+29670 attack 28
+29700 attack 28
+29730 attack 28
+29760 attack 28
+29790 attack 28
+29820 attack 28
+29850 attack 28
+29880 attack 28
+29910 attack 28
+29940 attack 28
+29970 attack 28
+30000 attack 28
+30030 attack 28
+30060 attack 28
+30090 attack 28
+30120 attack 28
+30150 attack 28
+30180 attack 28
+30210 attack 28
+30240 attack 28
+30270 attack 28
+30300 attack 28
+30330 attack 28
+30360 attack 28
+30390 attack 28
+30420 attack 28
+30450 attack 28
+30480 attack 28
+30510 attack 28
+30540 attack 28
+30570 attack 28
+30600 attack 28
+30630 attack 28
+30660 attack 28
+30690 attack 28
+30720 attack 28
+30750 attack 28
+30780 attack 28
+30810 attack 28
+30840 attack 28
+30870 attack 28
+30900 attack 28
+30930 attack 28
+30960 attack 28
+30990 attack 28
+31020 attack 28
+31050 attack 28
+31080 attack 28
+31110 attack 28
+31140 attack 28
+31170 attack 28
+31200 attack 28
+31230 attack 28
+31260 attack 28
+31290 attack 28
+31320 attack 28
+31350 attack 28
+31380 attack 28
+31410 attack 28
+31440 attack 28
+31470 attack 28
+31500 attack 28
+31530 attack 28
+31560 attack 28
+31590 attack 28
+31620 attack 28
+31650 attack 28
+31680 attack 28
+31710 attack 28
+31740 attack 28
+31770 attack 28
+31800 attack 28
+31830 attack 28
+31860 attack 28
+31890 attack 28
+31920 attack 28
+31950 attack 28
+31980 attack 28
+32010 attack 28
+32040 attack 28
+32070 attack 28
+32100 attack 28
+32130 attack 28
+32160 attack 28
+32190 attack 28
+32220 attack 28
+32250 attack 28
+32280 attack 28
+32310 attack 28
+32340 attack 28
+32370 attack 28
+32400 attack 28
+32430 attack 28
+32460 attack 28
+32490 attack 28
+32520 attack 28
+32550 attack 28
+32580 attack 28
+32610 attack 28
+32640 attack 28
+32670 attack 28
+32700 attack 28
+32730 attack 28
+32760 attack 28
+32790 attack 28
+32820 attack 28
+32850 attack 28
+32880 attack 28
+32910 attack 28
+32940 attack 28
+32970 attack 28
+33000 attack 28
+33030 attack 28
+33060 attack 28
+33090 attack 28
+33120 attack 28
+33150 attack 28
+33180 attack 28
+33210 attack 28
+33240 attack 28
+33270 attack 28
+33300 attack 28
+33330 attack 28
+33360 attack 28
+33390 attack 28
+33420 attack 28
+33450 attack 28
+33480 attack 28
+33510 attack 28
+33540 attack 28
+33570 attack 28
+33600 attack 28
+33630 attack 28
+33660 attack 28
+33690 attack 28
+33720 attack 28
+33750 attack 28
+33780 attack 28
+33810 attack 28
+33840 attack 28
+33870 attack 28
+33900 attack 28
+33930 attack 28
+33960 attack 28
+33990 attack 28
+35000 fight
+35500 fight
+36000 fight
+36500 fight
+37000 fight
+37500 fight
+38000 fight
+38500 fight
+39000 fight
+39500 fight
+40000 fight
+40500 fight
+41000 fight
+41500 fight
+42000 fight
+42500 fight
+43000 fight
+43500 fight
+44000 fight
+44500 fight
+45000 fight
+46000 where
+46100 door A
+49500 fight
+50500 fight
+51500 fight
+52500 fight
+54000 where
+54100 door A
+57000 where
+57050 heal
+57600 fight
+58000 heal
+57100 walk -500 0 100
+58500 fight
+58800 heal
+59500 fight
+59800 heal
+60500 walk 2500 0 -200
+61500 fight
+61800 heal
+62500 fight
+62800 heal
+63500 fight
+63800 heal
+64500 fight
+64800 heal
+65500 fight
+65800 heal
+66500 where
+66600 door A
+69000 where
+75000 where
+75100 door A
+78000 where
+78100 door B
+81000 where
+81100 fight
+81400 heal
+82100 fight
+82400 heal
+83100 fight
+83400 heal
+84100 fight
+84400 heal
+85100 where
+85200 door C
+88100 where
+88200 walk 12000 -40 -2000
+89000 fight
+89300 heal
+90000 fight
+90300 heal
+91000 fight
+91300 heal
+92000 walk 9000 -40 -2000
+92800 fight
+93100 heal
+93800 fight
+94100 heal
+94800 fight
+95100 heal
+95800 walk 7000 -40 -2000
+96600 fight
+96900 heal
+97600 fight
+97900 heal
+98600 fight
+98900 heal
+99600 walk 5500 -40 -2000
+100400 fight
+100700 heal
+101400 fight
+101700 heal
+102400 fight
+102700 heal
+103400 where
+103500 door B
+106400 where
+106500 door A
+107000 door A
+110000 where
+113000 where
+116000 where
+116100 door B
+119000 where
+119100 door C
+122000 where
+125000 where
+128000 where
+131000 where
+131050 use SEKUNE
+134000 where
+134100 door B
+137000 where
+137100 door C
+140000 where
+140100 door B
+143000 where
+143100 door A
+146000 where
+146100 door B
+149000 where
+149100 where
+150000 where
+152000 where
+155000 where

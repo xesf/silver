@@ -44,6 +44,9 @@ int player_usable(int object);
  * item ring around it (piemenu_choose acts in it), and the
  * scene, control mode and hero are logged. 0 when it cannot. */
 int player_walk_to(const float point[3]);
+
+/* Gives the scripts engine functions 116 and 220. */
+void player_init_natives(void);
 int player_use_named(const char *name);
 int player_pick_up(void);
 int player_ring(void);
@@ -54,6 +57,11 @@ int player_attack(int kind);
 /* The hero fights its nearest foe (combat_engage). */
 int player_fight(void);
 int player_use_door(int letter);
+
+/* A script sends a character out by a door (engine function 44): the
+ * first selected hero takes the party through it, whatever its flags.
+ * Ours: at once, without the walk out (0x0053AD70). 1 when it did. */
+int player_door_walk(int object, int letter);
 void player_log_where(int tick);
 
 /* The hero's place in the picture, to follow: 0 when there is none. */

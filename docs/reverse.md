@@ -1507,3 +1507,16 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`0x005837D4`), both face each other, and the NPC's event
   `dialog_control_event` (`0x0042DB24`) starts it by `0x0042DAC4` with
   `0x00592A84` set (engine function 295's "by the player").
+- To the gnomes: engine functions 116 `player_walk_point_y`
+  (`0x004B6A94`: the height of the point the player last walked to,
+  `0x0068D628`) and 220 `player_walk_point_reset` (`0x004B6A14`: that
+  point set to half the walk map header's +0x00, +0x08 and +0x10,
+  `0x005822D8` the half); 33 (`0x0043129C`: the character faces a point
+  at once, `char_face_now`, `0x004DBA2C` the turn); 20 `char_drop_index` (`0x005003B4`: drops the item of
+  that index it has not equipped, `0x00503294`, at 20 straight up by
+  `0x004FE970` `item_drop`); 274 (`0x004F61E4`: flags set in an item's
+  +0x16C, `item_set_flags`); 44 `char_go_through_door` (`0x0042EAF0`: the character goes out by door 0 to 7,
+  `scene_door_find` then the door walk `char_door_walk` `0x0053AD70`, movement +0x98 to
+  +0xBC, state +0xA8). Engine function 300 sets the model's +0x80 to
+  the animation it starts (`0x00437B3B`), so engine function 92 waits
+  for that one to end; a character that stops walking keeps it.
