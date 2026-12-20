@@ -46,7 +46,11 @@
  *  - text shows for 2 seconds and 1/20 s a character, a page at a time,
  *    or until the action skips it; the original's text box (0x00429700)
  *    is not read yet;
- *  - the choices play as lines, without asking the player;
+ *  - a question ('?' key) waits on its last page for the answer: left
+ *    and right take the other answer, the action gives it (the
+ *    original's two buttons, 0x0042A063, under the pointer); the
+ *    answers show as GLOBAL.eng's NO and YES; the other choices ('$',
+ *    '+') play as lines, without asking the player;
  *  - not done: the speaker's talking animation (0x0053D570), turning to
  *    the speaker, halting walking characters when a conversation starts
  *    (0x0042DE20), and a conversation with flag 1 (TEXT_CONVERSATION_
@@ -97,5 +101,13 @@ int dialog_can_talk(u32 npc, u32 hero);
 /* Starts their talk, as the player's (engine function 295 answers 1
  * for the NPC). 0 when it cannot. */
 int dialog_talk(u32 npc, u32 hero);
+
+/* Whether a question's box waits for its answer now; *yes: the answer
+ * the action gives. */
+int dialog_question(int *yes);
+
+/* Answers the question shown (1 yes, 0 no), as its button does; 0
+ * when none is asked. */
+int dialog_answer(int yes);
 
 #endif

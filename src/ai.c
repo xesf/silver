@@ -1160,6 +1160,7 @@ static void behaviour_combat(u32 object)
  * 8 0x00409F3C, 9 0x0040DC80, ... */
 #define VARIANTS 20                     /* 0x0048D204: 0 .. 19 */
 #define VARIANT_COMPANION 4
+#define VARIANT_HOUND 5                 /* 0x00495310, the hounds' (AFTSROAD's "hound2 attacks") */
 #define VARIANT_HERO 17                 /* 0x0040E4F0 (ai_hero.c), every hero's (0x004C4D55) */
 
 /* Variant 4's fields (0x004A7020). */
@@ -1424,6 +1425,36 @@ void ai_hero_start(u32 object)
 {
     if (valid(object) && (rd(object + OBJECT_FLAGS) & OBJECT_FLAG_HERO) && !(rd(object + OBJECT_FLAGS) & OBJECT_FLAG_NPC)) {
         native_variant((s32)object, VARIANT_HERO, 0, 0);
+    }
+}
+
+/* silver.exe 0x00495310: variant 5, a hound's. Its states (record 2
+ * +0x08): 0 reads its bite (move 28) and leap (move 29) reaches; 2
+ * waits for a target (AI +0x9E4; with none it clears AI +0x40); 14
+ * turns to the target when not facing it (0x0048F0B0: the facing
+ * within cos 0.707; states 5 and 4), else walks to it (13, 12) or
+ * stands (3); 3 bites when the target is within the bite's reach (8),
+ * leaps (11: animation 0x80, then move 29 in 9) when the way is clear
+ * (0x0048F2FC) and it is within the leap's; 7 waits for the move to
+ * end. Ours: while it has a target it fights it as behaviour 7 does
+ * (combat_fight walks within our reach and uses the character's
+ * moves), as the move reaches (0x0048B920) and the hit points
+ * (0x004959C8) are not read. */
+static void variant_hound(u32 object)
+{
+    u32 block = block_of(object), target = rd(block + AI_TARGET);
+    int self = object_index(object), other;
+
+    if (combat_dying(self)) {
+        return;
+    }
+    if (target == 0 || (other = object_index(target)) < 0 || combat_dying(other)) {
+        wr(block + AI_BREAK, 0);
+        return;
+    }
+    wr(block + AI_BREAK, 1);
+    if (!combat_fighting(self)) {
+        combat_fight(self, other);
     }
 }
 
@@ -1814,6 +1845,8 @@ static void behaviour_fight(u32 object)
         variant_hero(object);
     } else if (variant == VARIANT_DEMON) {
         variant_demon(object);
+    } else if (variant == VARIANT_HOUND) {
+        variant_hound(object);
     } else if (variant < VARIANTS && s_variant_missing[variant]++ == 0) {
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);
     }

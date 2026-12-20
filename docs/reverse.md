@@ -1623,3 +1623,19 @@ that walked its AI list to the end goes on (`0x00511710`).
   states 4, 7 and 8 and its helpers `0x004108A8`, `0x0040EAB4`,
   `0x0040EFE0` and `0x0040FA28` are not read yet. The variant table
   is at `0x00564144`, 0xB0 bytes an entry.
+- A question line (its key starts with `?`, `0x0042BE18`) opens the
+  text box with two buttons (`0x0042A063`): the first answers 0, the
+  second 1 into `0x005929AC` (-1 when a box opens, `0x00435D34`), with
+  sound 0x62 when the pointer goes to a button (`0x0053437C`) and 0x61
+  for the click. Engine function 74 (`0x00435CFC`) gives the answer,
+  -1 while a conversation plays. Ours asks with left/right and the
+  action, the answers drawn as GLOBAL.eng's NO and YES.
+- The counters at `0x00691A00` are {most, now} pairs behind 8 byte
+  entries: engine function 21 (`0x004E40C0`) adds to one, 134
+  (`0x00436440`) gives the first one's value, and 108 (`0x004373EC`)
+  counts a character's items whose entry +0x0C is within it.
+- Behaviour 2's variant 5 (`0x00495310`) is the hounds': a bite (move
+  28) within its reach, a leap (animation 0x80, then move 29) when the
+  way is clear (`0x0048F2FC`), turning to the target first when it
+  does not face it within cos 0.707 (`0x0048F0B0`). Ours fights as
+  behaviour 7 does.

@@ -13,6 +13,8 @@
  *   TICK dodge          the hero dodges back
  *   TICK fight          the hero fights its nearest foe until it is gone
  *   TICK give INDEX     item INDEX into the selected hero's pie
+ *   TICK answer 0|1     answers the question its box asks (it waits
+ *                       for one): 0 no, 1 yes
  *   TICK heal           the heroes' hit points back to their most
  *   TICK where          log the scene, the control mode and the hero
  *

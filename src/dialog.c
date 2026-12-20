@@ -14,6 +14,7 @@
 #include "mixer.h"
 #include "object.h"
 #include "script.h"
+#include "sfx.h"
 #include "stream.h"
 #include "text.h"
 #include "textbox.h"
@@ -59,6 +60,15 @@ enum {
 
 #define IGNORE_NAME "IGNORE"    /* 0x00579044 */
 #define CHOICE_MARKS "$+?"      /* a key's first character: a choice */
+#define QUESTION_MARK '?'       /* a yes/no question (0x0042BE18's 0x3F) */
+
+/* The question box's answers (0x005929AC), engine function 74's. */
+#define ANSWER_NONE (-1)        /* 0x00435D34, when a box opens */
+#define ANSWER_NO 0             /* its first button (0x005929B0, bit 0x40 of 0x00592923) */
+#define ANSWER_YES 1            /* its second (0x005929BC, bit 0x80) */
+#define NATIVE_ANSWER 74        /* 0x00435CFC */
+#define SOUND_FOCUS 0x62        /* 0x0053437C: the pointer goes to another button */
+#define SOUND_ANSWER 0x61       /* 0x0042A136: a button is clicked */
 
 /* How a line ends (0x0055FB94), and the game's option (0x00569DDC). */
 enum { LINE_TEXT = 1, LINE_SPEECH = 2, LINE_BOTH = 3 };
@@ -114,7 +124,11 @@ static struct {
     int page_ticks;
     u32 line_tick;              /* when the line started */
     u32 speech_ticks;           /* ours: its speech's length, without sound output */
+    int asking;                 /* a question's box waits for its answer */
+    int focus;                  /* the answer the action gives: ANSWER_NO or ANSWER_YES */
 } d = { .playing = -1 };
+
+static int s_answer = ANSWER_NONE;          /* 0x005929AC */
 
 static int s_option = LINE_OPTION_DEFAULT;  /* 0x00569DDC */
 static s32 s_mark;                          /* 0x00592A8C */
@@ -305,6 +319,7 @@ int dialog_enter_scene(const char *level, const char *scene)
 
 static void close_box(void)
 {
+    d.asking = 0;
     d.page = NULL;
     d.speaker = NULL;
     d.colour = NULL;
@@ -346,6 +361,18 @@ static void box_tick(void)
     if (d.goes_on && d.line && d.playing >= 0 && textbox_page_end(d.page)[0] == 0) {
         return;                 /* its last page stays (0x0042D0D6) */
     }
+    if (d.asking && textbox_page_end(d.page)[0] == 0) {
+        /* 0x0042A063: the last page stays until a button answers. Ours:
+         * left and right take the other button, the action answers. */
+        if (input_pressed(INPUT_LEFT) || input_pressed(INPUT_RIGHT)) {
+            d.focus = d.focus == ANSWER_YES ? ANSWER_NO : ANSWER_YES;
+            sfx_play(SOUND_FOCUS);
+        }
+        if (input_pressed(INPUT_CONFIRM)) {
+            dialog_answer(d.focus);
+        }
+        return;
+    }
     if (--d.page_ticks > 0 && !input_pressed(INPUT_CONFIRM)) {
         return;
     }
@@ -378,6 +405,11 @@ static void start_line(int index)
     if (d.goes_on) {
         d.line_mode = LINE_TEXT;
     } else if (key[0] != 0 && strchr(CHOICE_MARKS, key[0]) != NULL) {
+        if (key[0] == QUESTION_MARK) {
+            d.asking = 1;
+            d.focus = ANSWER_YES;       /* ours */
+            s_answer = ANSWER_NONE;
+        }
         key++;
         d.line_mode = LINE_BOTH;
     }
@@ -798,8 +830,45 @@ static s32 native_conversation_stop(s32 a, s32 b, s32 c, s32 e)
     return 0;
 }
 
+int dialog_question(int *yes)
+{
+    if (!d.asking || d.page == NULL || textbox_page_end(d.page)[0] != 0) {
+        return 0;
+    }
+    if (yes != NULL) {
+        *yes = d.focus == ANSWER_YES;
+    }
+    return 1;
+}
+
+/* silver.exe 0x0042A118: a button answers and the box closes
+ * (0x0042C3F0), with its sound. */
+int dialog_answer(int yes)
+{
+    if (!d.asking) {
+        return 0;
+    }
+    s_answer = yes ? ANSWER_YES : ANSWER_NO;
+    sfx_play(SOUND_ANSWER);
+    slv_log("question answered %s\n", yes ? "yes" : "no");
+    close_box();
+    return 1;
+}
+
+/* silver.exe 0x00435CFC: f74(), the last question's answer; -1 while a
+ * conversation plays (0x00592A78). */
+static s32 native_answer(s32 a, s32 b, s32 c, s32 e)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)e;
+    return d.playing >= 0 ? ANSWER_NONE : s_answer;
+}
+
 void dialog_init_natives(void)
 {
+    script_set_native(NATIVE_ANSWER, native_answer);
     script_set_native(NATIVE_CONVERSATION_START, native_conversation_start);
     script_set_native(NATIVE_TALKING_WITH, native_talking_with);
     script_set_native(NATIVE_SET_VARIATION, native_set_variation);

@@ -7,6 +7,7 @@
 
 #include "combat.h"
 #include "control.h"
+#include "dialog.h"
 #include "object.h"
 #include "pie.h"
 #include "piemenu.h"
@@ -17,7 +18,7 @@
 #define ROUTE_MAX 4096
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -78,6 +79,8 @@ int route_load(const char *path)
             o.kind = ORDER_RING;
         } else if (strcmp(word, "choose") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_CHOOSE;
+        } else if (strcmp(word, "answer") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
+            o.kind = ORDER_ANSWER;
         } else if (strcmp(word, "pickup") == 0) {
             o.kind = ORDER_PICK_UP;
         } else if (strcmp(word, "give") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
@@ -109,6 +112,11 @@ void route_tick(int tick)
 
         if (o->kind == ORDER_WHERE) {
             player_log_where(tick);
+        } else if (o->kind == ORDER_ANSWER) {
+            if (!dialog_question(NULL)) {
+                return;                 /* it waits for the question */
+            }
+            dialog_answer(o->letter != 0);
         } else if (control_mode() != CONTROL_USER) {
             static int held = -1;
 

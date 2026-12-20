@@ -69,6 +69,15 @@ static const u32 STACKING_ICONS[] = { 0x3C, 0x192, 0x194, 0x196 };
 #define COUNTER_MOST 0
 #define COUNTER_NOW 4
 #define COUNTER_GIVES 8
+/* SCRIPT_VAR_WATCHED_COUNTERS is a table of 8 byte entries, the
+ * counter at +4 (0x004E40C0). */
+#define COUNTER_ENTRY_SIZE 8
+#define COUNTER_ENTRY_POINTER 4
+#define COUNTER_FIRST 0                 /* engine functions 134 and 108's (0x00436440) */
+#define ITEM_ENTRY_0C 0x0C              /* an entry's, set against the first counter by engine function 108 */
+#define NATIVE_COUNTER_ADD 21           /* 0x004E40C0 */
+#define NATIVE_COUNTER_FIRST 134        /* 0x00436440 */
+#define NATIVE_ITEMS_WITHIN 108         /* 0x004373EC (dialog.c) */
 
 /* The nodes' names (0x004504C0), and the octants that lead to a node
  * with their icons (0x0044DFE4). */
@@ -653,6 +662,75 @@ static void counter_add(u32 counter, s32 n)
     s32 now = (s32)get(counter + COUNTER_NOW) + n, most = (s32)get(counter + COUNTER_MOST);
 
     put(counter + COUNTER_NOW, (u32)(now > most ? most : now));
+}
+
+/* The counter of a SCRIPT_VAR_WATCHED_COUNTERS entry, or 0. */
+static u32 counter_of(s32 index)
+{
+    u32 table = (u32)script_variable(SCRIPT_VAR_WATCHED_COUNTERS);
+
+    if (table == 0 || index < 0) {
+        return 0;
+    }
+    return get(table + (u32)index * COUNTER_ENTRY_SIZE + COUNTER_ENTRY_POINTER);
+}
+
+/* silver.exe 0x004E40C0: f21(counter, n) adds n to a counter. */
+static s32 native_counter_add(s32 index, s32 n, s32 c, s32 d)
+{
+    u32 counter = counter_of(index);
+
+    (void)c;
+    (void)d;
+    if (counter != 0) {
+        counter_add(counter, n);
+    }
+    return 0;
+}
+
+/* silver.exe 0x00436440: f134(), the first counter's value. */
+static s32 native_counter_first(s32 a, s32 b, s32 c, s32 d)
+{
+    u32 counter = counter_of(COUNTER_FIRST);
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    return counter != 0 ? (s32)get(counter + COUNTER_NOW) : 0;
+}
+
+/* silver.exe 0x004373EC: f108(character), how many items of its pie
+ * have their entry's +0x0C within the first counter's value (Buzuki's
+ * potions the party can take). */
+static s32 native_items_within(s32 owner, s32 b, s32 c, s32 d)
+{
+    struct pie *p;
+    s32 value = native_counter_first(0, 0, 0, 0), count = 0;
+    int n, o, k;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (owner == 0) {
+        slv_log("Accessing NULL Object (f108)\n");
+        return 0;
+    }
+    if ((p = pie_of((u32)owner, 0)) == NULL) {
+        return 0;                       /* no items yet */
+    }
+    for (n = PIE_NODES - 1; n >= 0; n--) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            const struct octant *t = &p->nodes[n].octants[o];
+
+            for (k = 0; t->count != 0 && k < PIE_OCTANT_ITEMS; k++) {
+                if (t->items[k] != 0 && value >= (s32)get(get(t->items[k] + ITEM_OBJECT_ENTRY) + ITEM_ENTRY_0C)) {
+                    count++;
+                }
+            }
+        }
+    }
+    return count;
 }
 
 /* silver.exe 0x004E3CA8 char_add_item: a new item object of item
@@ -1305,6 +1383,9 @@ void pie_free_all(void)
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
     script_set_native(NATIVE_REMOVE_ITEM, NULL);
     script_set_native(NATIVE_FREE_ITEM, NULL);
+    script_set_native(NATIVE_COUNTER_ADD, NULL);
+    script_set_native(NATIVE_COUNTER_FIRST, NULL);
+    script_set_native(NATIVE_ITEMS_WITHIN, NULL);
 }
 
 static void new_game(int all)
@@ -1330,6 +1411,9 @@ static void new_game(int all)
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
     script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);
     script_set_native(NATIVE_FREE_ITEM, native_free_item);
+    script_set_native(NATIVE_COUNTER_ADD, native_counter_add);
+    script_set_native(NATIVE_COUNTER_FIRST, native_counter_first);
+    script_set_native(NATIVE_ITEMS_WITHIN, native_items_within);
     start_items(all);
 }
 

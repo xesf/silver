@@ -40,6 +40,7 @@ Direct control instead of click to move:
 | Dodge / shield (in stance) | B / hold R1 |
 | Ranged weapon, spell (in stance) | aims at the nearest enemy in front; R1 / L1 change target |
 | Next hero; all heroes | d-pad left / right; d-pad up |
+| Answer a question in a conversation (Nee / Ja) | d-pad or stick left / right, then A |
 | Wide / 4:3 view | Select |
 | Menu | Start |
 

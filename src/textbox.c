@@ -9,6 +9,7 @@
 #include "font.h"
 #include "object.h"
 #include "screen.h"
+#include "text.h"
 #include "textbox.h"
 
 #define BOX_WIDTH 515               /* 0x00592940 */
@@ -45,6 +46,15 @@ static const int CORNER[] = { 6, 4, 3, 2, 1 };
 #define CORNER_ROWS ((int)(sizeof(CORNER) / sizeof(CORNER[0])))
 
 static struct font s_font;
+static struct text_file s_global;   /* GLOBAL.eng: the answers' words */
+static int s_global_loaded;
+
+/* Ours: a question's answers, on the line after its text. */
+#define ANSWER_NO_KEY "NO"
+#define ANSWER_YES_KEY "YES"
+#define ANSWER_GAP 32               /* between the two */
+#define SHADE_ANSWER (-7)           /* the other answer: as the menu's lines (MENU_LINE_SHADE) */
+#define SHADE_FOCUS 0               /* the one the action gives: under the pointer */
 static int s_loaded;
 
 int textbox_init(void)
@@ -52,6 +62,9 @@ int textbox_init(void)
     if (!s_loaded) {
         s_loaded = font_load(&s_font, TEXT_FONT);
         s_font.kerning = 1;
+    }
+    if (!s_global_loaded) {
+        s_global_loaded = text_load(&s_global, TEXT_GLOBAL);
     }
     return s_loaded;
 }
@@ -61,6 +74,10 @@ void textbox_free(void)
     if (s_loaded) {
         font_free(&s_font);
         s_loaded = 0;
+    }
+    if (s_global_loaded) {
+        text_free(&s_global);
+        s_global_loaded = 0;
     }
 }
 
@@ -275,7 +292,7 @@ void textbox_draw(const struct camera *camera, int origin_x, int origin_y, int p
 {
     const char *speaker, *colour, *text = dialog_subtitle(&speaker, &colour);
     u8 table[256];
-    int bx, by, i, line, have_table = 0;
+    int bx, by, i, line, yes = 0, have_table = 0;
 
     if (text == NULL || !textbox_init()) {
         return;
@@ -298,5 +315,21 @@ void textbox_draw(const struct camera *camera, int origin_x, int origin_y, int p
         font_draw(&s_font, buffer, bx + TEXT_X, by + TEXT_Y + line * s_font.line_height - s_font.top, 0,
                   g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
         text = next;
+    }
+    if (dialog_question(&yes) && s_global_loaded) {
+        const char *no_word = text_get(&s_global, ANSWER_NO_KEY), *yes_word = text_get(&s_global, ANSWER_YES_KEY);
+        int x = bx + TEXT_X, y;
+
+        if (line >= lines_fit()) {
+            line = lines_fit() - 1;
+        }
+        y = by + TEXT_Y + line * s_font.line_height - s_font.top;
+        if (no_word != NULL && yes_word != NULL) {
+            font_draw(&s_font, no_word, x, y, yes ? SHADE_ANSWER : SHADE_FOCUS, g_screen.pixels, g_screen.width,
+                      0, 0, g_screen.width, g_screen.height);
+            x += font_width(&s_font, no_word) + ANSWER_GAP;
+            font_draw(&s_font, yes_word, x, y, yes ? SHADE_FOCUS : SHADE_ANSWER, g_screen.pixels, g_screen.width,
+                      0, 0, g_screen.width, g_screen.height);
+        }
     }
 }
