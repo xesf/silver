@@ -693,19 +693,45 @@ static s32 native_parry(s32 object, s32 b, s32 c, s32 d)
 static s32 native_fight(s32 object, s32 target, s32 c, s32 d)
 {
     int index = character(object, NATIVE_FIGHT), other = character(target, NATIVE_FIGHT);
-    u32 part;
 
     (void)c;
     (void)d;
-    if (index < 0 || other < 0 || (part = get((u32)object + OBJECT_PART_70)) == 0) {
-        return 0;
+    if (index >= 0 && other >= 0) {
+        combat_fight(index, other);
     }
-    put(part + PART_70_TARGET_NOW, (u32)target);
+    return 0;
+}
+
+/* silver.exe 0x0048E9DC char_engage ("%s engaged combat with %s"). */
+void combat_fight(int index, int other)
+{
+    u32 part = get(object_address(index) + OBJECT_PART_70);
+
+    if (part == 0 || object_address(other) == 0) {
+        return;
+    }
+    put(part + PART_70_TARGET_NOW, object_address(other));
     put(part + PART_70_KIND_NOW, COMBAT_NORMAL_ATTACK);
     put(part + PART_70_WAITS, 0);
     s_moves[index].target = other + 1;
     s_moves[index].next = g_tick_count + FIGHT_PAUSE_MIN;
-    return 0;
+}
+
+void combat_stop(int index)
+{
+    if (index >= 0 && index < OBJECT_VIEW_MAX) {
+        s_moves[index].target = 0;
+    }
+}
+
+int combat_dying(int index)
+{
+    return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].dying;
+}
+
+int combat_fighting(int index)
+{
+    return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].target != 0;
 }
 
 /* silver.exe 0x00514FC0: f214(character) leaves the attack rounds. */

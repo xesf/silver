@@ -40,6 +40,11 @@ void pie_new_game(void);
  * script has run. */
 void pie_character_items(u32 owner);
 
+/* silver.exe 0x004E3CA8 char_add_item: a new item object of item `index`
+ * in the owner's pie (0: the party's), equipped when asked; 0 when it
+ * fails. */
+u32 pie_add(u32 owner, int index, u32 state, int equip);
+
 /* Frees every pie and item object. */
 void pie_free_all(void);
 

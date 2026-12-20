@@ -68,6 +68,19 @@ int combat_nearest_foe(int index, float position[3]);
  * Ours, for the test routes. 0 when there is no foe. */
 int combat_engage(int index);
 
+/* The character fights the other until it is gone (engine function 199,
+ * behaviour 7). */
+void combat_fight(int index, int other);
+
+/* It leaves its fight. */
+void combat_stop(int index);
+
+/* Whether it plays its death (ours: it leaves the game after). */
+int combat_dying(int index);
+
+/* Whether it is in a fight. */
+int combat_fighting(int index);
+
 /* Whether a move plays on the character. */
 int combat_busy(int index);
 

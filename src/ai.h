@@ -45,4 +45,13 @@ void ai_init_natives(void);
 /* Takes them back. */
 void ai_free_natives(void);
 
+/* The foe the character's behaviour 0 chose (its AI's +0x9E4), 0 for
+ * none. */
+u32 ai_target(u32 object);
+
+/* A character template's AI (silver.exe 0x0048DB70), from the word at
+ * `at` (script memory): behaviour 2's variant, then the behaviours to
+ * start, or to hold paused when `held`. The address after them. */
+u32 ai_template(u32 object, u32 at, int held);
+
 #endif

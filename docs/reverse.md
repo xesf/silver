@@ -773,6 +773,48 @@ the character's list as the room's index), 2 waits to arrive
 (`char_arrived` `0x0047B400`, as function 37). Only mode 3 is in the
 scripts (Courtyrd's imps, Dockside's gulls).
 
+Sensing (`ai_sense.c`): behaviour 0 (`ai_sense` `0x0049A1E4`) keeps a
+list of the foes the character senses (its parameter 0), nearest
+first, made again every 10 ticks (`ai_sense_all` `0x00499DF0`): an
+enemy (+0x20 bit 8) looks at the heroes and at the NPCs with +0x20
+bit 0x2000000, the others at the enemies, none in state 6 or with
++0x18 & 0x20200340. `ai_senses` (`0x00499920`) hears all round within
+the stats' +0x40, and sees within +0x3C (`ai_sees` `0x00499690`):
+within +0x90 degrees of the head's facing, when a ray through the
+room (`0x004C082C`) hits nothing before the other. It notes the
+nearest (+0x9F0), the lowest stats +0x30 (+0x9E8) and the highest
+(+0x9EC), and takes the target (+0x9E4) by behaviour 2's routine and
+level: level 0 the nearest, else when it has none, 1 the strongest, 3
+the weakest, others the nearest. Function 136 (`0x00499C9C`) answers
+whether the list holds anyone. Ours: the list in C, no ray, and the
+nearest when there is no target.
+
+Combat (`ai_combat` `0x00495D40`, behaviour 7): the character a fighter
+attacks (part +0x70's +4) becomes its target, and with a target it
+hears all round (0x3FFFFFFF). Its level picks the tactics: 0
+`0x00495F70`, 1 and 2 `0x00497C90`, 3 `0x00497344`, 4 `0x004963A8`.
+Level 0's: with a target it engages it (`char_engage` `0x0048E9DC`,
+"%s engaged combat with %s": function 199's work) and waits in state
+7 while part +0x70's +0xE0 holds; a new target while it fights, it
+turns to. Ours plays level 0's for every level.
+
+A new character's statistics start from `char_defaults` (`0x004C2E18`,
+before `ai_init` and its script): sight 2000, hearing 500, field of
+view 50, +0x38 0x10000, +0x58 350, +0x60 1400, +0x94 300, +0x98 400,
+the favourite weapon class and item -1, +0xE0 .. +0xFC 1.0; the parts'
+other words, mostly 0. A character from a template (functions 150 and
+151) then takes the template's rest (`char_template` `0x0048DB70`):
+the place word (0x12 sets +0x18 bit 0x800000), a sleeping and a
+waking animation (-1 for none), the items {item, equip, state, and for
+items below 8 a word for the item's +0x154} to -1, behaviour 2's
+variant {routine, level, {parameter, value} to -1} or -1, and the
+behaviours {behaviour, level, {parameter, value} to -1} to -1, each
+started, or held paused for function 2 when the character sleeps.
+Fuge's soldiers (`fsgrunt`) carry item 16 equipped and start
+behaviours 0, 7 and 11. Function 129 (`char_slots_enemies`
+`0x00442B3C`) counts the characters in the 15 character memory slots
+(`0x005B0E90`) that are not heroes, NPCs or inanimate: the enemies.
+
 Flying: function 197 (`native_fly_clear` `0x00487F08`) drops the
 flight's points (the movement part's +0x40 +0x68) and 198
 (`native_fly_to` `0x00488080`) adds one. `move_fly_tick`

@@ -2,12 +2,14 @@
  * ai.c - what the characters do on their own (ai.h).
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "ai.h"
 #include "charanim.h"
 #include "clock.h"
+#include "combat.h"
 #include "movement.h"
 #include "object.h"
 #include "script.h"
@@ -37,7 +39,11 @@
 #define AI_PAUSED 0x3C                  /* the behaviours engine function 1 paused */
 #define AI_BREAK 0x40                   /* set by a behaviour: no more this tick */
 #define AI_RECORDS 0x44
-#define AI_WAYPOINTS_TARGET 0x9E4      /* an object; behaviour 10's mode 5 */
+#define AI_TARGET 0x9E4                 /* the foe it fights; behaviour 10's mode 5 */
+#define AI_WAYPOINTS_TARGET AI_TARGET
+#define AI_WEAKEST 0x9E8                /* the sensed foe of the lowest stats +0x30 */
+#define AI_STRONGEST 0x9EC              /* and of the highest */
+#define AI_NEAREST 0x9F0
 #define AI_WAYPOINTS 0x9F4              /* how many of the room's waypoints it uses */
 #define AI_WAYPOINT_GOING 0x9F8         /* the room waypoint it walks to */
 #define AI_WAYPOINT_LIST 0x9FC          /* their indices in the room's */
@@ -68,6 +74,9 @@
 #define REC13_POINT 0x24                /* action 17's last point; -1 at the start */
 #define REC13_ANIM 0x2C                 /* action 3's animation; 0 at the start */
 
+#define BEHAVIOUR_SENSE 0               /* finds the foes it sees or hears (ai_sense.c) */
+#define BEHAVIOUR_FIGHT 2               /* its routine is engine function 83's variant */
+#define BEHAVIOUR_COMBAT 7              /* fights the target behaviour 0 chose */
 #define BEHAVIOUR_WAYPOINTS 10          /* walks or flies between waypoints */
 #define BEHAVIOUR_LIST 13               /* plays the script's action list */
 
@@ -113,6 +122,33 @@ static const u8 ACTION_ARGS[ACTION_KINDS] = {
     0, 1, 1, 0, 1, 1, 2, 0, 3, 1, 1, 3, 2, 4, 2, 0, 0, 1, 1
 };
 
+/* Behaviour 0's record (0x0049A1E4). */
+#define REC0_LIST REC_PARAMS            /* the original's list of the foes sensed, nearest first */
+#define REC0_PERIOD (REC_PARAMS + 4)    /* ticks between looks: 10 */
+#define REC0_WAIT (REC_PARAMS + 8)      /* to the next; 1 .. 11 at the start */
+#define REC0_VIEW (REC_PARAMS + 0xC)    /* nonzero: the stats' field of view takes it */
+#define SENSE_PERIOD 10
+
+/* The statistics it reads (part +0x6C). */
+#define STATS_POWER 0x30                /* not named: the weakest and strongest go by it */
+#define STATS_SIGHT 0x3C                /* how far it sees, in its field of view */
+#define STATS_HEARING 0x40              /* how far it senses all round */
+#define STATS_VIEW 0x90                 /* half its field of view, in degrees */
+#define STATE_6 6                       /* a character in it is not sensed (0x00499F9A) */
+#define FLAGS_18_NOT_SENSED 0x20200340u /* not sensed either */
+#define FLAGS_FIGHTS_HEROES 0x2000000u  /* +0x20: an NPC the enemies sense (0x00499FBA) */
+#define SENSE_MAX 32                    /* ours */
+#define DEGREES_RADIAN 0.017453292f
+
+/* Behaviour 7's record (0x00495D40); its level (engine function 260)
+ * picks the tactics: 0 0x00495F70, 1 and 2 0x00497C90, 3 0x00497344,
+ * 4 0x004963A8. */
+#define REC7_ENGAGED (REC_PARAMS + 0xC) /* the foe it fights */
+#define COMBAT_ENGAGE 1
+#define COMBAT_FIGHTING 7
+#define HEARS_ALL 0x3FFFFFFFu           /* a fighter's hearing (0x00495EE0) */
+#define PART_70_TARGET 0x04             /* the character it attacks */
+
 /* Behaviour 10's record (0x0049B3F0). */
 #define REC10_MODE REC_PARAMS           /* how it picks the next waypoint */
 #define REC10_GO_ON (REC_PARAMS + 4)    /* state 3 waits for it */
@@ -142,6 +178,7 @@ enum {
 
 /* Engine functions. */
 #define NATIVE_PAUSE 1                  /* 0x00491810 */
+#define NATIVE_SENSES 136               /* 0x00499C9C */
 #define NATIVE_RESUME 2                 /* 0x004919F0 */
 #define NATIVE_STOP 70                  /* 0x0048D564 */
 #define NATIVE_STOP_MASK 71             /* 0x0048D3F8 */
@@ -190,6 +227,15 @@ static u32 s_action_missing[ACTION_KINDS];
 static s32 s_waypoint[WAYPOINTS_MAX][3];
 static int s_waypoints;
 static u32 s_pick_missing;
+
+/* Behaviour 0's lists, by the object's pool index: ours, where the
+ * original keeps a list in the script heap (REC0_LIST). */
+static struct {
+    u32 object;
+    int count;
+    u32 seen[SENSE_MAX];                /* nearest first */
+    float distance[SENSE_MAX];
+} s_sense[OBJECT_VIEW_MAX];
 
 static u32 rd(u32 address)
 {
@@ -820,6 +866,325 @@ static s32 native_waypoint_use(s32 object, s32 index, s32 c, s32 d)
 
 /* ---- the behaviours ---- */
 
+/* silver.exe 0x0048D8D4: a stopped behaviour's record back to state 0,
+ * its parameters and next ones cleared. */
+static void record_clear(u32 record)
+{
+    wr(record + REC_STATE, 0);
+    memset(script_memory(record + REC_PARAMS, AI_PARAMS * 4), 0, AI_PARAMS * 4);
+    memset(script_memory(record + REC_PENDING, AI_PARAMS * 4), 0, AI_PARAMS * 4);
+}
+
+/* ---- behaviour 0: sensing (ai_sense.c) ---- */
+
+static float stat_of(u32 object, u32 at)
+{
+    return (float)(s32)rd(rd(object + OBJECT_STATS) + at);
+}
+
+/* silver.exe 0x00499920: whether `object` senses `other`, `d` away: it
+ * hears all round within STATS_HEARING; it sees within STATS_SIGHT, in
+ * its field of view (0x00499690: from its head's matrix, within
+ * STATS_VIEW degrees), when the room does not hide the other (a ray,
+ * 0x004C082C, not done: ours sees through walls). */
+static int senses(u32 object, const struct object_view *v, const struct object_view *t, float d)
+{
+    float dx, dz, n, c;
+
+    if (stat_of(object, STATS_HEARING) > d) {
+        return 1;
+    }
+    if (stat_of(object, STATS_SIGHT) <= d) {
+        return 0;
+    }
+    dx = t->position[0] - v->position[0];
+    dz = t->position[2] - v->position[2];
+    n = sqrtf(dx * dx + dz * dz);
+    c = n > 0 ? (dx * sinf(v->angle * DEGREES_RADIAN) + dz * cosf(v->angle * DEGREES_RADIAN)) / n : 1;
+    c = c < -1 ? -1 : c > 1 ? 1 : c;
+    return stat_of(object, STATS_VIEW) > acosf(c) / DEGREES_RADIAN;
+}
+
+/* silver.exe 0x00499F34: adds the characters of a kind it senses. */
+static void sense_kind(u32 object, int self, const struct object_view *v, u32 kind, u32 also)
+{
+    int i, j;
+
+    for (i = 0; i < OBJECT_VIEW_MAX && s_sense[self].count < SENSE_MAX; i++) {
+        struct object_view t;
+        u32 other = object_address(i), flags;
+        float dx, dy, dz, d;
+
+        if (other == 0 || i == self || combat_dying(i) || !object_view(i, &t)) {
+            continue;
+        }
+        flags = rd(other + OBJECT_FLAGS);
+        if (!(flags & kind) || (also != 0 && !(flags & also)) || rd(other + OBJECT_STATE) == STATE_6
+            || (rd(other + OBJECT_FLAGS_18) & FLAGS_18_NOT_SENSED)) {
+            continue;
+        }
+        dx = t.position[0] - v->position[0];
+        dy = t.position[1] - v->position[1];
+        dz = t.position[2] - v->position[2];
+        d = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (!senses(object, v, &t, d)) {
+            continue;
+        }
+        for (j = s_sense[self].count; j > 0 && s_sense[self].distance[j - 1] > d; j--) {
+            s_sense[self].seen[j] = s_sense[self].seen[j - 1];
+            s_sense[self].distance[j] = s_sense[self].distance[j - 1];
+        }
+        s_sense[self].seen[j] = other;
+        s_sense[self].distance[j] = d;
+        s_sense[self].count++;
+    }
+}
+
+/* silver.exe 0x00499DF0: the list again. An enemy senses the heroes and
+ * the NPCs that fight with them; the others sense the enemies. (Those of
+ * behaviour 1's list, while 1 runs and 9 does not, join it: not done.) */
+static void sense_all(u32 object, int self)
+{
+    struct object_view v;
+
+    s_sense[self].object = object;
+    s_sense[self].count = 0;
+    if (!object_view(self, &v)) {
+        return;
+    }
+    if (rd(object + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) {
+        sense_kind(object, self, &v, OBJECT_FLAG_HERO, 0);
+        sense_kind(object, self, &v, OBJECT_FLAG_NPC, FLAGS_FIGHTS_HEROES);
+    } else {
+        sense_kind(object, self, &v, OBJECT_FLAG_ENEMY, 0);
+    }
+}
+
+/* silver.exe 0x0049A048, 0x0049A168: the sensed foe of the lowest or the
+ * highest STATS_POWER. */
+static u32 sensed_by_power(int self, int highest)
+{
+    u32 found = 0;
+    float best = highest ? 0 : 1e30f;
+    int i;
+
+    for (i = 0; i < s_sense[self].count; i++) {
+        float p = stat_of(s_sense[self].seen[i], STATS_POWER);
+
+        if (highest ? p > best : p < best) {
+            best = p;
+            found = s_sense[self].seen[i];
+        }
+    }
+    return found;
+}
+
+/* silver.exe 0x0049A1E4: behaviour 0. Every SENSE_PERIOD ticks it looks
+ * again, drops a target that died, notes the nearest, weakest and
+ * strongest, and takes a target when it has none. The original picks
+ * by behaviour 2's routine (engine function 83) and level: level 0
+ * the nearest always, 1 the strongest, 3 the weakest, others the
+ * nearest; ours, without behaviour 2, takes the nearest when it has
+ * none. */
+static void behaviour_sense(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_SENSE), block = block_of(object), target;
+    int self = object_index(object);
+
+    switch (rd(record + REC_STATE)) {
+    case 0:
+        wr(record + REC0_PERIOD, SENSE_PERIOD);
+        wr(record + REC0_WAIT, (u32)clock_random_range(1, SENSE_PERIOD + 1));
+        take_pending(record);
+        wr(record + REC_STATE, 1);
+        return;
+    case 1:
+        break;
+    default:
+        if (self >= 0) {
+            s_sense[self].count = 0;
+        }
+        return;
+    }
+    if (rd(record + REC0_VIEW) != 0) {
+        wr(rd(object + OBJECT_STATS) + STATS_VIEW, rd(record + REC0_VIEW));
+    }
+    wr(record + REC0_WAIT, rd(record + REC0_WAIT) - 1);
+    if (rd(record + REC0_WAIT) != 0 || self < 0) {
+        return;
+    }
+    wr(record + REC0_WAIT, rd(record + REC0_PERIOD));
+    sense_all(object, self);
+    target = rd(block + AI_TARGET);
+    if (target != 0 && (rd(target + OBJECT_STATE) == STATE_6
+                        || (rd(target + OBJECT_FLAGS_18) & FLAGS_18_NOT_SENSED))) {
+        wr(block + AI_TARGET, 0);
+    }
+    if (s_sense[self].count == 0) {
+        wr(block + AI_NEAREST, 0);
+        wr(block + AI_WEAKEST, 0);
+        wr(block + AI_STRONGEST, 0);
+        return;
+    }
+    wr(block + AI_NEAREST, s_sense[self].seen[0]);
+    wr(block + AI_WEAKEST, sensed_by_power(self, 0));
+    wr(block + AI_STRONGEST, sensed_by_power(self, 1));
+    if (rd(block + AI_TARGET) == 0) {
+        wr(block + AI_TARGET, s_sense[self].seen[0]);
+    }
+}
+
+static void start(u32 object, int fn);
+static s32 native_set_param(s32 object, s32 fn, s32 slot, s32 value);
+
+/* ---- behaviour 7: combat ---- */
+
+/* silver.exe 0x00495D40: behaviour 7, with level 0's tactics
+ * (0x00495F70) for every level: ours, as the other levels' are not
+ * read. A foe it attacks becomes its target; with a target it hears
+ * all round. With no target it leaves the fight; a new one while it
+ * fights, it turns to; with one, it engages it ("%s engaged combat
+ * with %s") and waits while the fight lasts. While it has a target no
+ * later behaviour runs this tick. */
+static void behaviour_combat(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_COMBAT), block = block_of(object);
+    u32 part = rd(object + OBJECT_PART_70), stats = rd(object + OBJECT_STATS), state = rd(record + REC_STATE);
+    u32 target, attacked = part != 0 ? rd(part + PART_70_TARGET) : 0;
+    int self = object_index(object);
+    static u32 s_level_missing;
+
+    if (combat_dying(self)) {
+        return;
+    }
+    if (rd(record + REC_LEVEL) != 0 && s_level_missing++ == 0) {
+        slv_log("ai: %s: behaviour 7's level %u tactics are not done\n", name_of(object),
+                (unsigned)rd(record + REC_LEVEL));
+    }
+    if (attacked != 0 && (rd(attacked + OBJECT_FLAGS) & OBJECT_FLAG_CHARACTER) && attacked != rd(block + AI_TARGET)) {
+        wr(block + AI_TARGET, attacked);
+    }
+    target = rd(block + AI_TARGET);
+    if (target != 0 && (s32)rd(stats + STATS_HEARING) > 0) {
+        wr(stats + STATS_HEARING, HEARS_ALL);
+    }
+    if (rd(record + REC7_ENGAGED) == 0) {
+        wr(record + REC7_ENGAGED, target);
+    }
+    if (state != 0 && state != STATE_STOPPING) {
+        if (target == 0) {
+            if (rd(record + REC7_ENGAGED) != 0) {
+                combat_stop(self);
+            }
+            wr(block + AI_BREAK, 0);
+            wr(record + REC_STATE, state = COMBAT_ENGAGE);
+        } else if (rd(record + REC7_ENGAGED) != target) {
+            if (state != COMBAT_FIGHTING) {
+                wr(record + REC7_ENGAGED, target);
+                wr(record + REC_STATE, state = COMBAT_ENGAGE);
+                combat_stop(self);
+            } else {
+                combat_fight(self, object_index(target));
+                wr(record + REC7_ENGAGED, target);
+                wr(block + AI_BREAK, 1);
+            }
+        } else {
+            wr(block + AI_BREAK, 1);
+        }
+    }
+    switch (state) {
+    case 0:
+        take_pending(record);
+        wr(record + REC_STATE, COMBAT_ENGAGE);
+        break;
+    case COMBAT_ENGAGE:
+        if (target != 0 && object_index(target) >= 0) {
+            slv_log("%s engaged combat with %s\n", name_of(object), name_of(target));
+            combat_fight(self, object_index(target));
+            wr(record + REC_STATE, COMBAT_FIGHTING);
+        }
+        break;
+    case COMBAT_FIGHTING:
+        if (!combat_fighting(self)) {
+            wr(record + REC_STATE, COMBAT_ENGAGE);
+        }
+        break;
+    case STATE_STOPPING:
+        combat_stop(self);
+        record_clear(record);
+        break;
+    default:
+        break;
+    }
+}
+
+/* silver.exe 0x0048DB70 (its AI part): behaviour 2's variant, {variant,
+ * level, {parameter, value} to -1} or -1, then the behaviours, {behaviour,
+ * level, {parameter, value} to -1} to -1. Each starts, or, when `held`,
+ * waits paused for engine function 2. The variant's start (0x0048D0E8)
+ * is not done: ours notes it and starts behaviour 2. */
+u32 ai_template(u32 object, u32 at, int held)
+{
+    u32 block = block_of(object), word;
+
+    if (!valid(object)) {
+        return at;
+    }
+    if ((s32)(word = rd(at)) != -1) {
+        u32 record = record_of(object, BEHAVIOUR_FIGHT);
+
+        at += 4;
+        wr(record + REC_LEVEL, rd(at));
+        for (at += 4; (s32)rd(at) != -1; at += 8) {
+            native_set_param((s32)object, BEHAVIOUR_FIGHT, (s32)rd(at), (s32)rd(at + 4));
+        }
+        wr(block + AI_VARIANT, word);
+        if (held) {
+            wr(block + AI_PAUSED, rd(block + AI_PAUSED) | 1u << BEHAVIOUR_FIGHT);
+        } else {
+            slv_log("ai: %s: behaviour 2's variant %u start is not done\n", name_of(object), (unsigned)word);
+            start(object, BEHAVIOUR_FIGHT);
+        }
+    }
+    for (at += 4; (s32)(word = rd(at)) != -1;) {
+        if (!valid_fn((s32)word)) {
+            break;
+        }
+        wr(record_of(object, (int)word) + REC_LEVEL, rd(at + 4));
+        for (at += 8; (s32)rd(at) != -1; at += 8) {
+            native_set_param((s32)object, (s32)word, (s32)rd(at), (s32)rd(at + 4));
+        }
+        at += 4;
+        if (held) {
+            wr(block + AI_PAUSED, rd(block + AI_PAUSED) | 1u << word);
+        } else {
+            start(object, (int)word);
+        }
+    }
+    return at + 4;
+}
+
+/* The foe behaviour 0 chose, 0 for none. */
+u32 ai_target(u32 object)
+{
+    return valid(object) ? rd(block_of(object) + AI_TARGET) : 0;
+}
+
+/* Engine function 136 (silver.exe 0x00499C9C): f136(object), whether it
+ * senses a foe. */
+static s32 native_senses(s32 object, s32 b, s32 c, s32 d)
+{
+    int self = object_index((u32)object);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!valid((u32)object) || self < 0) {
+        return 0;
+    }
+    return s_sense[self].object == (u32)object && s_sense[self].count > 0;
+}
+
 /* A behaviour not done yet. */
 static void behaviour_missing(u32 object)
 {
@@ -837,7 +1202,11 @@ static void behaviour_missing(u32 object)
 static void run_behaviour(u32 object, int fn)
 {
     wr(block_of(object) + AI_CURRENT, (u32)fn);
-    if (fn == BEHAVIOUR_LIST) {
+    if (fn == BEHAVIOUR_SENSE) {
+        behaviour_sense(object);
+    } else if (fn == BEHAVIOUR_COMBAT) {
+        behaviour_combat(object);
+    } else if (fn == BEHAVIOUR_LIST) {
         behaviour_list(object);
     } else if (fn == BEHAVIOUR_WAYPOINTS) {
         behaviour_waypoints(object);
@@ -1265,6 +1634,7 @@ static const struct {
     script_native_fn fn;
 } NATIVES[] = {
     { NATIVE_PAUSE, native_pause },
+    { NATIVE_SENSES, native_senses },
     { NATIVE_RESUME, native_resume },
     { NATIVE_STOP, native_stop },
     { NATIVE_STOP_MASK, native_stop_mask },

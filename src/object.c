@@ -45,6 +45,7 @@ static const u32 PARTS[][2] = {
     { OBJECT_PART_D8, 0xA44 }
 };
 #define PART_COUNT ((int)(sizeof(PARTS) / sizeof(PARTS[0])))
+#define PART_STATS 1
 #define PART_70_INDEX 2
 #define PART_70_3CC 0x3CC               /* cleared as the move sets are copied; not known */
 
@@ -139,6 +140,7 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_NEW_BY_NAME 161       /* 0x004BC294 object_new_by_name */
 #define NATIVE_PRELOAD_CHARACTER 188    /* 0x004E3494 native_character_script */
 #define NATIVE_CHARACTER_HERE 22    /* 0x0042FE58 */
+#define NATIVE_ENEMY_COUNT 129      /* 0x0042FE34 */
 #define HANDLE_MAX 0xC70000u        /* MAX_HANDLE: 199 << 16 (0x0042FE69) */
 #define NATIVE_HERO_PAST_LINE 138   /* 0x004301A4 */
 #define NATIVE_HEROES_ARRIVED 139   /* 0x0043012C */
@@ -174,6 +176,23 @@ static const u32 STATS_AT[STATS_COUNT] = { 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0
 #define STATS_D4 0xD4                   /* set to 0 */
 #define STATS_34 0x34                   /* 60 when the script gives none (0x004C37F1) */
 #define STATS_34_DEFAULT 60
+
+/* silver.exe 0x004C2E18: the statistics a new character has before its
+ * script runs, those not 0. */
+static const struct { u32 at; u32 value; } STATS_FIRST[] = {
+    { 0x38, 0x10000 },
+    { 0x3C, 2000 },                     /* sight (ai.c) */
+    { 0x40, 500 },                      /* hearing */
+    { 0x58, 350 },
+    { 0x60, 1400 },
+    { 0x90, 50 },                       /* half the field of view, degrees */
+    { 0x94, 300 },
+    { 0x98, 400 },
+    { 0xD8, 0xFFFFFFFFu },              /* the favourite weapon class: none */
+    { 0xDC, 0xFFFFFFFFu },              /* and item */
+};
+#define STATS_ONES 0xE0                 /* eight floats of 1 */
+#define STATS_ONES_COUNT 8
 #define LEVEL_MAX 16
 /* How much a level adds to each, of the last (0x004C3A94): the sixth
  * by the side, the seventh also an eighth of the fourth. */
@@ -334,6 +353,7 @@ static void object_free(struct object *o)
 
 static void unselect(u32 object);
 static void stats_settle(u32 object);
+static void stats_first(u32 stats);
 
 /* silver.exe 0x004C61A6: the character gets its copy of the move sets
  * (SCRIPT_VAR_MOVE_SETS) at part +0x70's +0x16C, and +0x3CC cleared. */
@@ -544,6 +564,7 @@ static s32 new_character(const char *given)
         }
         wr_u32(script_memory(o->address + PARTS[i][0], 4), o->parts[i]);
     }
+    stats_first(o->parts[PART_STATS]);  /* 0x004C4AC6 */
     ai_init(o->address);                /* 0x004C4ACE */
     object = script_memory(o->address, OBJECT_SIZE);
     wr_u32(object, OBJECT_MAGIC);
@@ -715,6 +736,21 @@ static s32 native_find_character(s32 id, s32 b, s32 c, s32 d)
 
 /* Engine function 22 (silver.exe 0x0042FE58): find_character, 0 when
  * there is none. */
+/* silver.exe 0x0042FE34, 0x00442B3C char_slots_enemies: f129(), the
+ * characters holding a slot of the character memory (0x005B0E90, 15 of
+ * them, one character's group counted once) less the heroes, the NPCs
+ * and the inanimate, less the slot kept at the start (0x00562B30) unless
+ * character 0xC6 (0x00442C00) holds it, less 0x00562B34 (only ever 0):
+ * the enemies there are. */
+static s32 native_enemy_count(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    return s_list_count[LIST_ENEMY];
+}
+
 static s32 native_character_here(s32 id, s32 b, s32 c, s32 d)
 {
     const struct object *found;
@@ -798,16 +834,75 @@ static int template_name(s32 index, s32 instance, char *full, u32 *word)
     return 1;
 }
 
+/* A template (engine functions 150, 151): {name, place word, sleeping
+ * animation, waking animation, items {item, equip, state[, its +0x154
+ * for items below 8]} to -1, then the AI (ai_template)}. */
+#define ITEM_OBJECT_154 0x154          /* an item object's word a template sets (0x0048DC11) */
+#define TEMPLATE_WORD 0x04
+#define TEMPLATE_SLEEP 0x08             /* -1, or an animation (0x004DC950) and the AI held */
+#define TEMPLATE_WAKE 0x0C              /* -1, or one of 0x00592AD8's (0x00437CE8) */
+#define TEMPLATE_ITEMS 0x10
+#define TEMPLATE_ITEM_EXTRA_BELOW 8
+#define TEMPLATE_STATE_18 0x12          /* the place word that sets FLAGS_18_TEMPLATE_12 */
+#define FLAGS_18_TEMPLATE_12 0x800000u  /* not named yet */
+
+static u32 word_at(u32 address);
+
+static u32 template_address(s32 index)
+{
+    u32 table = (u32)script_variable(SCRIPT_VAR_TEMPLATES);
+    const u8 *entry = script_memory(table + ((u32)index & TEMPLATE_INDEX_MASK) * TEMPLATE_ENTRY, 4);
+
+    return entry != NULL ? rd_u32(entry) : 0;
+}
+
+/* silver.exe 0x0048DB70: the rest of a template, once the character is
+ * made. Not done: a sleeping character's animation, its AI switched off
+ * until an event wakes it (0x0048DF2C), and the waking animation. */
+static void template_setup(u32 object, u32 template)
+{
+    u8 *o = script_memory(object, OBJECT_SIZE);
+    u32 at = template + TEMPLATE_ITEMS;
+    s32 sleep = (s32)word_at(template + TEMPLATE_SLEEP), wake = (s32)word_at(template + TEMPLATE_WAKE);
+
+    if (o == NULL) {
+        return;
+    }
+    if (word_at(template + TEMPLATE_WORD) == TEMPLATE_STATE_18) {
+        wr_u32(o + OBJECT_FLAGS_18, rd_u32(o + OBJECT_FLAGS_18) | FLAGS_18_TEMPLATE_12);
+    }
+    for (; (s32)word_at(at) != -1; at += 12) {
+        s32 item = (s32)word_at(at);
+        u32 made = pie_add(object, (int)item, word_at(at + 8), (int)word_at(at + 4));
+
+        if (item < TEMPLATE_ITEM_EXTRA_BELOW) {
+            at += 4;
+            if (made != 0) {
+                wr_u32(script_memory(made + ITEM_OBJECT_154, 4), word_at(at + 8));
+            }
+        }
+    }
+    ai_template(object, at + 4, sleep > -1);
+    if (sleep > -1 || wake > -1) {
+        slv_log("%s: the template's animations %d, %d are not done\n", (const char *)o + OBJECT_NAME,
+                (int)sleep, (int)wake);
+    }
+}
+
 static s32 native_new_from_template(s32 index, s32 instance, s32 position, s32 angle)
 {
     char full[OBJECT_NAME_SIZE];
-    s32 at[3];
+    s32 at[3], made;
     u32 word;
 
     if (!template_name(index, instance, full, &word) || !read_position(position, at)) {
         return 0;
     }
-    return make_at(full, at, angle, word);
+    made = make_at(full, at, angle, word);
+    if (made != 0) {
+        template_setup((u32)made, template_address(index));
+    }
+    return made;
 }
 
 /* Engine function 150 (silver.exe 0x004346B0 init_char_at_door): a
@@ -818,7 +913,7 @@ static s32 native_new_at_door(s32 index, s32 instance, s32 letter, s32 angle)
 {
     const struct scenemap_door *door = s_map != NULL ? scenemap_door(s_map, (int)letter) : NULL;
     char full[OBJECT_NAME_SIZE];
-    s32 at[3];
+    s32 at[3], made;
     u32 word;
 
     if (door == NULL) {
@@ -832,7 +927,11 @@ static s32 native_new_at_door(s32 index, s32 instance, s32 letter, s32 angle)
     at[0] = (s32)door->x;
     at[1] = (s32)door->y;
     at[2] = (s32)door->z;
-    return make_at(full, at, angle, word);
+    made = make_at(full, at, angle, word);
+    if (made != 0) {
+        template_setup((u32)made, template_address(index));
+    }
+    return made;
 }
 
 /* silver.exe 0x0042B880 dialog_find_speaker. The original's lists are
@@ -1339,6 +1438,22 @@ static void stats_level(u32 object, int level)
 
 /* silver.exe 0x004C37B4, the parts done: the bases kept (0x004C3C9C),
  * the statistics of the level the script gave, +0x34 60 when none. */
+static void stats_first(u32 stats)
+{
+    u8 *p = script_memory(stats, PARTS[PART_STATS][1]);
+    size_t i;
+
+    if (p == NULL) {
+        return;
+    }
+    for (i = 0; i < sizeof(STATS_FIRST) / sizeof(STATS_FIRST[0]); i++) {
+        wr_u32(p + STATS_FIRST[i].at, STATS_FIRST[i].value);
+    }
+    for (i = 0; i < STATS_ONES_COUNT; i++) {
+        put_float(p + STATS_ONES + 4 * i, 1.0f);
+    }
+}
+
 static void stats_settle(u32 object)
 {
     u32 stats = rd_u32(script_memory(object + OBJECT_STATS, 4));
@@ -1436,6 +1551,7 @@ static const struct {
     script_native_fn fn;
 } CHARACTER_NATIVES[] = {
     { NATIVE_CHARACTER_HERE, native_character_here },
+    { NATIVE_ENEMY_COUNT, native_enemy_count },
     { NATIVE_STAND, native_stand },
     { NATIVE_IN_STATE_55, native_in_state },
     { NATIVE_SET_SIDE, native_set_side },

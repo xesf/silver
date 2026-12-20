@@ -683,6 +683,11 @@ static u32 char_add_item(u32 owner, int index, u32 state, int equip)
     return item;
 }
 
+u32 pie_add(u32 owner, int index, u32 state, int equip)
+{
+    return char_add_item(owner, index, state, equip);
+}
+
 /* Engine function 6 (silver.exe 0x004E3A50
  * script_add_item_to_char_inventory): f6(character, item, state,
  * equip), the item object. Not done: when a hero's backpack or keys
