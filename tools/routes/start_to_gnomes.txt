@@ -9,10 +9,11 @@
 # flight to GNOSTAIR, the courtyard, GOTOLIFT and the lift down to
 # BOILAREA, the janitor, the golems of SCREEN1 to SCREEN5, the imps of
 # SCREEN6 and its demon (the ice staff readied from the ring), Duke's
-# band, and back out to SCREEN5. The heal orders stand in for the
+# band and its way back by BOILAREA (Janbook) to TELEROOM, the lever,
+# and the rebel camp's briefing. The heal orders stand in for the
 # potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=346000
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=352000
 10000 door C
 11000 use TREASURE
 12500 pickup
@@ -953,3 +954,5 @@
 339550 heal
 339650 fight
 346000 where
+346100 spot 18
+352000 where

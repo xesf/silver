@@ -298,6 +298,8 @@ static struct {
 static void play_leave_scene(void);
 static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state);
 static s32 native_set_home(s32 object, s32 level, s32 scene, s32 act);
+static s32 native_through_door(s32 object, s32 letter, s32 c, s32 d);
+static void play_walkers(void);
 static s32 native_brightness(s32 value, s32 b, s32 c, s32 d);
 static void set_bright_palette(void);
 
@@ -306,7 +308,15 @@ static void set_bright_palette(void);
 #define OBJECT_PART_98 0x98             /* field kind 7, 400 bytes */
 #define HOME_LEVEL 0x28                 /* part +0x98's: the level it lives in (a byte) */
 #define HOME_SCENE 0x29                 /* the scene (a byte) */
-#define HOME_HIGH 0x2A                  /* the high half of f193's fourth argument (a byte) */
+#define HOME_HIGH 0x2A                  /* the door it comes in by there (a byte) */
+#define NATIVE_GO_THROUGH_DOOR 44       /* 0x0042EAF0 */
+#define HOMES_MAX 8                     /* ours: the characters with exit data at once */
+/* Ours: the exit data f193 gave, as ours makes no part +0x98. */
+static struct home {
+    u32 object;
+    int level, scene, door;
+} s_homes[HOMES_MAX];
+static u32 s_walkers[HOMES_MAX];        /* ours: who went through a door by engine function 44 */
 #define NATIVE_ARRIVAL_DOOR 111 /* 0x00434914 */
 #define NATIVE_USE_EXTRA_DEPTH 78 /* 0x00478080 */
 #define NATIVE_BRIGHTNESS 243   /* 0x0043A428 */
@@ -384,6 +394,9 @@ static enum game_state game_new(void)
     }
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     script_set_native(NATIVE_SET_HOME, native_set_home);
+    script_set_native(NATIVE_GO_THROUGH_DOOR, native_through_door);
+    memset(s_homes, 0, sizeof(s_homes));
+    memset(s_walkers, 0, sizeof(s_walkers));
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
     script_set_native(NATIVE_BRIGHTNESS, native_brightness);
@@ -502,28 +515,91 @@ static int play_enter_scene(void)
     return 1;
 }
 
-/* silver.exe 0x00433D8C (dialog.c): f193(character, level, scene,
- * act), the scene a character lives in, by its names, kept in its part
- * +0x98; the low half of the fourth argument is the act the next scene
- * starts in (0x00565D0C, as engine function 230's). */
+/* silver.exe 0x00433D8C modify_chars_exit_data (dialog.c): f193(
+ * character, level, scene, door << 16 | act), where the character goes
+ * by a door, by the names, kept in its part +0x98; the act is the one
+ * the next scene starts in (0x00565D0C, as engine function 230's). */
 static s32 native_set_home(s32 object, s32 level, s32 scene, s32 act)
 {
     const char *l = script_string((u32)level), *s = script_string((u32)scene);
     u32 part = object != 0 ? rd_u32(script_memory((u32)object + OBJECT_PART_98, 4)) : 0;
-    u8 *home = part != 0 ? script_memory(part, HOME_HIGH + 1) : NULL;
-    int li, si;
+    u8 *data = part != 0 ? script_memory(part, HOME_HIGH + 1) : NULL;
+    int li, si, i;
 
     if (l == NULL || s == NULL || !level_find(l, s, &li, &si)) {
         slv_log("f193: no scene %s %s\n", l != NULL ? l : "?", s != NULL ? s : "?");
         return 0;
     }
     play.enter_act = (int)((u32)act & 0xFFFFu);
-    if (home != NULL) {
-        home[HOME_LEVEL] = (u8)li;
-        home[HOME_SCENE] = (u8)si;
-        home[HOME_HIGH] = (u8)((u32)act >> 16);
+    if (data != NULL) {
+        data[HOME_LEVEL] = (u8)li;
+        data[HOME_SCENE] = (u8)si;
+        data[HOME_HIGH] = (u8)((u32)act >> 16);
+    }
+    for (i = 0; i < HOMES_MAX && s_homes[i].object != 0 && s_homes[i].object != (u32)object; i++) {
+    }
+    if (i < HOMES_MAX && object != 0) {
+        s_homes[i].object = (u32)object;
+        s_homes[i].level = li;
+        s_homes[i].scene = si;
+        s_homes[i].door = (int)((u32)act >> 16);
     }
     return 0;
+}
+
+/* Engine function 44: the character goes through the door
+ * (movement.c); ours remembers it, for its exit data. */
+static s32 native_through_door(s32 object, s32 letter, s32 c, s32 d)
+{
+    int i;
+
+    for (i = 0; i < HOMES_MAX && s_walkers[i] != 0 && s_walkers[i] != (u32)object; i++) {
+    }
+    if (i < HOMES_MAX && object != 0) {
+        s_walkers[i] = (u32)object;
+    }
+    return movement_go_through_door(object, letter, c, d);
+}
+
+/* A character that went through a door with exit data (engine function
+ * 193) takes the party to that scene, in by its door, when its walk
+ * ends. Ours, as the reader of part +0x98's exit data is not found. */
+static void play_walkers(void)
+{
+    int i, j;
+
+    for (i = 0; i < HOMES_MAX; i++) {
+        u32 object = s_walkers[i];
+        struct home *h;
+        int index = object != 0 ? object_index(object) : -1;
+
+        if (object == 0) {
+            continue;
+        }
+        if (index < 0) {
+            s_walkers[i] = 0;
+            continue;
+        }
+        if (movement_walking(index) || play.exit.pending) {
+            continue;
+        }
+        for (j = 0; j < HOMES_MAX && s_homes[j].object != object; j++) {
+        }
+        if (j == HOMES_MAX) {
+            continue;                   /* it may get its data later */
+        }
+        h = &s_homes[j];
+        s_walkers[i] = 0;
+        play.exit.pending = 1;
+        play.exit.by_door = 1;
+        play.exit.door_level = h->level;
+        play.exit.door_scene = h->scene;
+        play.exit.door_letter = h->door;
+        control_set(0);
+        slv_log("f44: %s leaves for %s/%s door %c\n", (const char *)script_memory(object + OBJECT_NAME, 1),
+                level_name(h->level), level_scene_name(h->level, h->scene), 'A' + h->door);
+        h->object = 0;
+    }
 }
 
 /* Engine function 230 (silver.exe 0x004BAC00 script_exit_scene):
@@ -643,6 +719,7 @@ static void play_tick(void)
     dialog_update();
     player_tick();
     play_door_exit();
+    play_walkers();
     movement_tick();
     lift_tick();
     use_tick();
@@ -851,6 +928,7 @@ int game_check_scenes(void)
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     script_set_native(NATIVE_SET_HOME, native_set_home);
+    script_set_native(NATIVE_GO_THROUGH_DOOR, native_through_door);
     script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
     for (level = 0; level < level_count(); level++) {
         for (scene = 0; scene < level_scene_count(level); scene++) {

@@ -1610,3 +1610,8 @@ that walked its AI list to the end goes on (`0x00511710`).
   argument), and the low half becomes the next scene's act
   (`0x00565D0C`). Engine function 177 `enemies_stop` (`0x0048C250`).
 - A character's generic death (`0x004DA110`) puts it in state 27.
+- `script_set_home` is the original's `modify_chars_exit_data`: the
+  scene a character goes to by a door. SCREEN6 gives Duke BOILAREA,
+  act 3, and his engine function 44 through door A takes the party
+  there; ours sends the party when his door walk ends, as the reader of
+  the exit data is not found yet.
