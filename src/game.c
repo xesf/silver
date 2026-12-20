@@ -370,6 +370,7 @@ static enum game_state game_new(void)
     script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
     history_new_game();
     door_lock_all();                    /* 0x004464E0 */
+    script_set_variable(SCRIPT_VAR_83, -1);     /* 0x00445E58's 0x0042AA7C */
     particle_init_natives();
     fxscript_init_natives();
     play.arrival_door = 0;              /* 0x004BA3D6 */

@@ -277,7 +277,7 @@ static u32 s_hero_cursor;               /* 0x00592A98: engine functions 112, 126
 static s32 s_made;
 static u32 s_selected[SELECTED_MAX];    /* 0x0068D65C SELECTED CHAR LIST */
 static int s_selected_count;
-static u32 s_first_selected;            /* 0x0068D688 g_first_selected_char */
+static u32 s_first_selected;            /* 0x0068D688 g_first_selected_char, variable 68 */
 static const struct scenemap *s_map;
 
 static int upper(int c)
@@ -405,13 +405,19 @@ static u8 *state_of(u32 object)
     return o != NULL ? script_memory(o->parts[STATE_PART] + STATE, 1) : NULL;
 }
 
+static void set_first_selected(u32 object)
+{
+    s_first_selected = object;
+    script_set_variable(SCRIPT_VAR_FIRST_SELECTED, (s32)object);
+}
+
 /* silver.exe 0x005392B0 select_char: the one selected, the rest of the
  * party in it. Not done: what it does when the selection changed. */
 static void select_char(u32 object)
 {
     int i;
 
-    s_first_selected = 0;
+    set_first_selected(0);
     for (i = 0; i < s_selected_count; i++) {
         u8 *state = state_of(s_selected[i]);
 
@@ -419,7 +425,7 @@ static void select_char(u32 object)
             *state = s_selected[i] == object ? STATE_SELECTED : STATE_IN_PARTY;
         }
         if (s_selected[i] == object) {
-            s_first_selected = object;
+            set_first_selected(object);
         }
     }
 }
@@ -1894,7 +1900,7 @@ static void unselect(u32 object)
     }
     s_selected_count = j;
     if (s_first_selected == object) {
-        s_first_selected = 0;
+        set_first_selected(0);
     }
 }
 
@@ -1931,7 +1937,7 @@ void object_free_all(void)
         }
     }
     s_selected_count = 0;
-    s_first_selected = 0;
+    set_first_selected(0);
     for (i = 0; i < s_script_count; i++) {
         script_free(&s_scripts[i].script);
     }

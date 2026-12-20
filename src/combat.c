@@ -287,7 +287,6 @@ static int weapon_damage(u32 attacker, u32 target)
         d = (float)(d * (flags & (OBJECT_FLAG_HERO | OBJECT_FLAG_NPC) ? 1.85 : 1.72));
         put(get(target + OBJECT_PART_70) + PART_70_CRITICAL, CRITICAL);
     }
-    (void)STATS_HIT_POINTS_MOST;
     return (int)(d + 0.5f);
 }
 
@@ -666,6 +665,15 @@ void combat_tick(void)
             m->waits = 0;
             combat_move(i, m->kind, m->point);
         }
+    }
+}
+
+void combat_heal(int index)
+{
+    u32 st = get(object_address(index) + OBJECT_STATS);
+
+    if (st != 0) {
+        put(st + STATS_HIT_POINTS, get(st + STATS_HIT_POINTS_MOST));
     }
 }
 
