@@ -1,0 +1,27 @@
+/*
+ * route.h - ours, for testing: a route the player's hero follows while
+ * --shot runs, from a text file, one order a line:
+ *
+ *   TICK walk X Y Z     walk to a point of the floor (the pointer's walk)
+ *   TICK door LETTER    use a door of the scene (A, B, ...)
+ *   TICK where          log the scene, the control mode and the hero
+ *
+ * TICK counts the logic ticks from the start of the run. An order
+ * waits, as the player would, until the player has control (IC_USER).
+ * Lines starting with # are comments. The log (SLV_DEBUG=1) says what
+ * happened.
+ */
+
+#ifndef SLV_ROUTE_H
+#define SLV_ROUTE_H
+
+/* 0 when the file cannot be read or a line is not understood. */
+int route_load(const char *path);
+
+/* Once a logic tick, with the tick number. */
+void route_tick(int tick);
+
+/* The orders not given yet, logged; 0 when every order was given. */
+int route_left(void);
+
+#endif

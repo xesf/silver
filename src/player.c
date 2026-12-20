@@ -151,3 +151,48 @@ int player_focus(float *x, float *y)
 
     return hero(&v) >= 0 && camera_project(s_camera, v.position, x, y, &depth);
 }
+
+int player_walk_to(const float point[3])
+{
+    struct object_view v;
+    int index = hero(&v);
+
+    return index >= 0 && movement_walk_to(index, point);
+}
+
+int player_use_door(int letter)
+{
+    struct object_view v;
+    int i;
+
+    if (hero(&v) < 0) {
+        return 0;
+    }
+    for (i = 0; i < s_map->door_count; i++) {
+        if (s_map->door[i].letter == letter) {
+            use(&s_map->door[i]);
+            return s_door == &s_map->door[i];
+        }
+    }
+    return 0;
+}
+
+void player_log_where(int tick)
+{
+    struct object_view v;
+    int index = object_first_selected();
+
+    if (index >= 0 && object_view(index, &v)) {
+        slv_log("where: tick %d, control %d, %s at %.0f %.0f %.0f\n", tick, control_mode(), v.name,
+                v.position[0], v.position[1], v.position[2]);
+    } else {
+        slv_log("where: tick %d, control %d, no hero\n", tick, control_mode());
+    }
+    for (index = 0; s_map != NULL && index < s_map->door_count; index++) {
+        const struct scenemap_door *d = &s_map->door[index];
+
+        slv_log("where: door %c at %.0f %.0f %.0f to level %d scene %d door %c, flags 0x%x\n",
+                'A' + d->letter, d->x, d->y, d->z, d->to_level, d->to_scene, 'A' + d->to_door,
+                door_flags(d->letter));
+    }
+}

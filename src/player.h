@@ -33,6 +33,12 @@ void player_tick(void);
 /* The door the player used this tick or frame, once: NULL when none. */
 const struct scenemap_door *player_take_door(void);
 
+/* For route.h: the hero walks to a point, uses door `letter`, and the
+ * scene, control mode and hero are logged. 0 when it cannot. */
+int player_walk_to(const float point[3]);
+int player_use_door(int letter);
+void player_log_where(int tick);
+
 /* The hero's place in the picture, to follow: 0 when there is none. */
 int player_focus(float *x, float *y);
 

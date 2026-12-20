@@ -34,6 +34,7 @@
 #include "dialog.h"
 #include "movement.h"
 #include "player.h"
+#include "route.h"
 #include "door.h"
 #include "textbox.h"
 #include "smacker.h"
@@ -839,8 +840,17 @@ int game_run(const struct game_options *opt)
         int t;
 
         g_input.last_device = INPUT_DEVICE_KEYBOARD;
+        if (opt->route != NULL && !route_load(opt->route)) {
+            return 1;
+        }
         for (t = 0; t < SHOT_TICKS + opt->shot_ticks; t++) {
+            if (opt->route != NULL) {
+                route_tick(t);
+            }
             game_state_step();
+        }
+        if (opt->route != NULL) {
+            route_left();
         }
         if (!screen_write_ppm(opt->shot)) {
             slv_fatal("Cannot write %s", opt->shot);

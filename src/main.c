@@ -48,6 +48,8 @@ static void usage(void)
            "  --letterbox        start in the original 4:3 view\n"
            "  --shot=<file.ppm>  write one frame (the menu, or with --scene a scene) and quit\n"
            "  --ticks=N          with --shot: N logic ticks (1/70 s) later\n"
+           "  --route=<file>     with --shot: the hero walks and uses doors as the\n"
+           "                     file orders (src/route.h)\n"
            "  --list             list every scene background with its size\n"
            "  --banks            list every sprite bank (sprites/*.SPR)\n"
            "  --bank=<name>      with --shot: every frame of a sprite bank, e.g. FONT\n"
@@ -80,6 +82,7 @@ int main(int argc, char **argv)
     int list = 0, banks = 0, movies = 0, texts = 0, scripts = 0, frame = 0, viewer = 0;
     int new_game = 0;
     int ticks = 0;
+    const char *route = NULL;
     const char *bank = NULL, *movie = NULL;
     struct modelview_options model;
     int i;
@@ -104,6 +107,8 @@ int main(int argc, char **argv)
             frame = atoi(v);
         } else if ((v = option(argv[i], "--ticks")) != NULL) {
             ticks = atoi(v);
+        } else if ((v = option(argv[i], "--route")) != NULL) {
+            route = v;
         } else if (strcmp(argv[i], "--subtitles") == 0) {
             dialog_set_subtitles(1);
         } else if (strcmp(argv[i], "--new-game") == 0) {
@@ -210,6 +215,7 @@ int main(int argc, char **argv)
         game.new_game = new_game;
         game.shot_ticks = ticks;
         game.scene = opt.scene;
+        game.route = route;
         return game_run(&game);
     }
 }

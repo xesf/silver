@@ -24,6 +24,7 @@ struct game_options {
     int new_game;       /* start a new game, not at the main menu */
     int shot_ticks;     /* with shot: this many logic ticks more first */
     const char *scene;  /* with new_game: go on to this LEVEL/SCENE once the hero is made */
+    const char *route;  /* with shot: route.h's orders for the hero */
 };
 
 /* Runs the game from the main menu until the player quits. */
