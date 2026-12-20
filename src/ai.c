@@ -247,14 +247,22 @@ static struct {
     float distance[SENSE_MAX];
 } s_sense[OBJECT_VIEW_MAX];
 
+/* An address the scripts freed reads 0 and takes no write: the
+ * original's freed heap stays readable. */
 static u32 rd(u32 address)
 {
-    return rd_u32(script_memory(address, 4));
+    const u8 *p = script_memory(address, 4);
+
+    return p != NULL ? rd_u32(p) : 0;
 }
 
 static void wr(u32 address, u32 value)
 {
-    wr_u32(script_memory(address, 4), value);
+    u8 *p = script_memory(address, 4);
+
+    if (p != NULL) {
+        wr_u32(p, value);
+    }
 }
 
 static u32 block_of(u32 object)
@@ -1026,7 +1034,7 @@ static void behaviour_sense(u32 object)
     wr(record + REC0_WAIT, rd(record + REC0_PERIOD));
     sense_all(object, self);
     target = rd(block + AI_TARGET);
-    if (target != 0 && (rd(target + OBJECT_STATE) == STATE_6
+    if (target != 0 && (object_index(target) < 0 || rd(target + OBJECT_STATE) == STATE_6
                         || (rd(target + OBJECT_FLAGS_18) & FLAGS_18_NOT_SENSED))) {
         wr(block + AI_TARGET, 0);
     }

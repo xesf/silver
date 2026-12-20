@@ -1584,12 +1584,18 @@ void object_remove(int index)
 
 static u32 stat_get(u32 stats, u32 at)
 {
-    return rd_u32(script_memory(stats + at, 4));
+    const u8 *p = script_memory(stats + at, 4);
+
+    return p != NULL ? rd_u32(p) : 0;
 }
 
 static void stat_put(u32 stats, u32 at, u32 v)
 {
-    wr_u32(script_memory(stats + at, 4), v);
+    u8 *p = script_memory(stats + at, 4);
+
+    if (p != NULL) {
+        wr_u32(p, v);
+    }
 }
 
 /* silver.exe 0x004C38CC: the statistics of a level, from the bases. A

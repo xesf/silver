@@ -178,7 +178,9 @@ static void arrive(int object, struct mover *m)
 
 static u32 word_at(u32 address)
 {
-    return rd_u32(script_memory(address, 4));
+    const u8 *p = script_memory(address, 4);
+
+    return p != NULL ? rd_u32(p) : 0;
 }
 
 static float length(const float v[3])
