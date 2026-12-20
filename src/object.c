@@ -118,13 +118,14 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_FIND_CHARACTER 105   /* 0x0042FC84 */
 #define NATIVE_NEW_AT_DOOR 150      /* 0x004346B0 */
 #define NATIVE_FIRST_SELECTED 114   /* 0x004345A4 */
+#define NATIVE_PRELOAD_CHARACTER 188    /* 0x004E3494 native_character_script */
 
 /* The character templates (SCRIPT_VAR_TEMPLATES): entries of 2 words,
  * the first pointing at {name, place word}. */
 #define TEMPLATE_ENTRY 8
 #define TEMPLATE_INDEX_MASK 0xFF    /* engine function 151 takes a byte */
 #define OBJECTS_MAX OBJECT_VIEW_MAX /* the OBJECT pool */
-#define CHARACTER_SCRIPTS_MAX 32
+#define CHARACTER_SCRIPTS_MAX 256  /* ours: every character script there is (186 on the CD) */
 
 struct object {
     u32 address;                    /* 0 when free */
@@ -430,6 +431,27 @@ static s32 new_character(const char *given)
     return (s32)o->address;
 }
 
+/* Engine function 188 (silver.exe 0x004E3494 native_character_script,
+ * 0x004E3508): f188(name) loads a character ahead of its making. The
+ * original loads its script, runs the script's entry 1 with the engine
+ * collecting (0x005C6110 bit 0) the animations (0x004E3674) and sounds
+ * (0x004E3740) it names, and loads them. Here the script is loaded; the
+ * animations and sounds load when first used. */
+static s32 native_preload_character(s32 name, s32 b, s32 c, s32 d)
+{
+    const char *n = script_string((u32)name);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (n == NULL) {
+        slv_log("Ensure Failed. (char_name_p != NULL)\n");
+        return 0;
+    }
+    character_script(n);
+    return 0;
+}
+
 /* Sets the place (SCRIPT_OBJECT_PLACE) and makes the object
  * (silver.exe 0x004BC294 object_new_by_name). 0 when it cannot. */
 static s32 make_at(const char *name, const s32 at[3], s32 angle, u32 word)
@@ -664,6 +686,7 @@ int object_load_globals(void)
     script_set_native(NATIVE_FIND_CHARACTER, native_find_character);
     script_set_native(NATIVE_NEW_AT_DOOR, native_new_at_door);
     script_set_native(NATIVE_FIRST_SELECTED, native_first_selected);
+    script_set_native(NATIVE_PRELOAD_CHARACTER, native_preload_character);
     charanim_init_natives();
     movement_init_natives();
     dialog_init_natives();
@@ -754,6 +777,7 @@ void object_shutdown(void)
     script_set_native(NATIVE_FIND_CHARACTER, NULL);
     script_set_native(NATIVE_NEW_AT_DOOR, NULL);
     script_set_native(NATIVE_FIRST_SELECTED, NULL);
+    script_set_native(NATIVE_PRELOAD_CHARACTER, NULL);
     s_map = NULL;
 }
 

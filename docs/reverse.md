@@ -549,6 +549,12 @@ model's +0x40 at +0x80 and answers when it changes.
 A scene change (`f230`) is kind 2 of `0x00693618`; the game loop
 (`0x004453FC`) enters the scene and `0x004BAA98` places the party.
 
+Engine function 188 (`native_character_script` `0x004E3494`,
+`0x004E3508`) loads a character ahead of its making: its script
+(`SILVER\CHARS\<name>\<name>.SCT`), whose entry 1 it runs with the
+engine collecting (`0x005C6110` bit 0) the animations (`0x004E3674`)
+and sounds (`0x004E3740`) it names, which it then loads.
+
 ## Items and the pie
 
 `items_load` (`0x004464F0`, from `game_new_init` after the character
@@ -595,11 +601,8 @@ calls a routine for each kind, and the model in the hand comes after
 - Taking off an item (`0x005058C8`) and the model in the hand
   (`0x004FE4A0`), items on the ground (function
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
-- The functions most called at a scene's start: 188, 183, 84, 262,
-  273, 80, 263. 188 loads a character's script
-  (`SILVER\CHARS\<name>\<name>.SCT`) and 183 an animation
-  (`SILVER\CHARS\ANIMS\...`); 6 and 84 call the 3D code at
-  `0x005003B4` ..: they come with drawing the characters.
+- The functions most called at a scene's start: 84, 262, 80, 263.
+  84 calls the 3D code at `0x005003B4` ..
 - Sound: pan through the scene's camera, function 149 (a character's
   own sounds), the menu's sounds, the dialogue's speech, Ogg Vorbis for
   the Steam release.
