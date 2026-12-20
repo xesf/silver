@@ -102,6 +102,8 @@ static const int LIST_MAX[LIST_COUNT] = { 8, 8, 16, 8 };
 #define PLACE_Y 0x14
 #define PLACE_Z 0x18
 #define PLACE_ANGLE 0x1C            /* degrees, 0 to 359 */
+#define PLACE_SHIFT 16              /* the coordinates are 16.16 until the object is made */
+#define PLACE_ONE (1 << PLACE_SHIFT)
 #define FULL_TURN 360
 
 /* The character table (SCRIPT_VAR_CHARACTERS): entries of 7 words, the
@@ -118,6 +120,7 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_FIND_CHARACTER 105   /* 0x0042FC84 */
 #define NATIVE_NEW_AT_DOOR 150      /* 0x004346B0 */
 #define NATIVE_FIRST_SELECTED 114   /* 0x004345A4 */
+#define NATIVE_NEW_BY_NAME 161       /* 0x004BC294 object_new_by_name */
 #define NATIVE_PRELOAD_CHARACTER 188    /* 0x004E3494 native_character_script */
 
 /* The character templates (SCRIPT_VAR_TEMPLATES): entries of 2 words,
@@ -413,6 +416,7 @@ static s32 new_character(const char *given)
         script_set_variable(SCRIPT_VAR_OBJECT, (s32)o->address);
         script_run(script, CHARACTER_ENTRY_SETUP);
     }
+    pie_character_items(o->address);    /* 0x004C4BE3 */
 
     /* 0x004BC474: the place. */
     place = script_memory(s_place, PLACE_SIZE);
@@ -452,9 +456,16 @@ static s32 native_preload_character(s32 name, s32 b, s32 c, s32 d)
     return 0;
 }
 
-/* Sets the place (SCRIPT_OBJECT_PLACE) and makes the object
- * (silver.exe 0x004BC294 object_new_by_name). 0 when it cannot. */
-static s32 make_at(const char *name, const s32 at[3], s32 angle, u32 word)
+/* A 16.16 place coordinate to a whole one, toward zero (0x004BC2A5:
+ * the original adds 0xFFFF to a negative one and shifts). */
+static s32 place_whole(u32 fixed)
+{
+    return (s32)fixed / PLACE_ONE;
+}
+
+/* silver.exe 0x004BC294 object_new_by_name: the place's coordinates
+ * made whole, then the object its name's first letter says. */
+static s32 make_by_name(const char *name)
 {
     u8 *place = script_memory(s_place, PLACE_SIZE);
     s32 result;
@@ -464,10 +475,10 @@ static s32 make_at(const char *name, const s32 at[3], s32 angle, u32 word)
         return 0;
     }
     for (i = 0; i < 3; i++) {
-        wr_u32(place + PLACE_X + 4 * (u32)i, (u32)at[i]);
+        u8 *p = place + PLACE_X + 4 * (u32)i;
+
+        wr_u32(p, (u32)place_whole(rd_u32(p)));
     }
-    wr_u32(place + PLACE_ANGLE, (u32)(angle < 0 ? angle + FULL_TURN : angle));
-    wr_u32(place + PLACE_WORD, word);
     if (name[0] == 'E' || name[0] == 'e' || name[0] == 'I' || name[0] == 'i') {
         /* Effects (0x004BC3C0) and items (0x004F3954): not done. */
         slv_log("object %s: effects and items not done yet\n", name);
@@ -480,6 +491,35 @@ static s32 make_at(const char *name, const s32 at[3], s32 angle, u32 word)
     case NEW_SLOTS_FULL: slv_log("Exceeded Char Slots with character %s\n", name); return 0;
     default: return result;
     }
+}
+
+/* Sets the place (SCRIPT_OBJECT_PLACE) as engine function 147 does
+ * (0x00432754: the coordinates in 16.16) and makes the object. 0 when
+ * it cannot. */
+static s32 make_at(const char *name, const s32 at[3], s32 angle, u32 word)
+{
+    u8 *place = script_memory(s_place, PLACE_SIZE);
+    int i;
+
+    if (place == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        wr_u32(place + PLACE_X + 4 * (u32)i, (u32)at[i] << PLACE_SHIFT);
+    }
+    wr_u32(place + PLACE_ANGLE, (u32)(angle < 0 ? angle + FULL_TURN : angle));
+    wr_u32(place + PLACE_WORD, word);
+    return make_by_name(name);
+}
+
+/* Engine function 161 (silver.exe 0x004BC294 object_new_by_name):
+ * f161(name), at the place the script has set (16.16 coordinates). */
+static s32 native_new_by_name(s32 name, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    return make_by_name(script_string((u32)name));
 }
 
 /* Engine function 105 (silver.exe 0x0042FC84): the character with an id
@@ -687,6 +727,7 @@ int object_load_globals(void)
     script_set_native(NATIVE_NEW_AT_DOOR, native_new_at_door);
     script_set_native(NATIVE_FIRST_SELECTED, native_first_selected);
     script_set_native(NATIVE_PRELOAD_CHARACTER, native_preload_character);
+    script_set_native(NATIVE_NEW_BY_NAME, native_new_by_name);
     charanim_init_natives();
     movement_init_natives();
     dialog_init_natives();
@@ -778,6 +819,7 @@ void object_shutdown(void)
     script_set_native(NATIVE_NEW_AT_DOOR, NULL);
     script_set_native(NATIVE_FIRST_SELECTED, NULL);
     script_set_native(NATIVE_PRELOAD_CHARACTER, NULL);
+    script_set_native(NATIVE_NEW_BY_NAME, NULL);
     s_map = NULL;
 }
 

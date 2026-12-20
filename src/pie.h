@@ -36,6 +36,10 @@ enum {
  * the party starts with (0x004E39C0), and the engine functions. */
 void pie_new_game(void);
 
+/* A new character's own items (silver.exe 0x004E37CC), after its
+ * script has run. */
+void pie_character_items(u32 owner);
+
 /* Frees every pie and item object. */
 void pie_free_all(void);
 

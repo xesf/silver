@@ -17,6 +17,7 @@
 #define OBJECT_NAME_SIZE 40             /* with its NUL: "Object Name '%s' Too Long" */
 #define OBJECT_FLAG_HERO 0x4u
 #define OBJECT_RANGED_COUNT 0xD0        /* a character's: its items that shoot (0x0044E62D) */
+#define OBJECT_MODEL 0x64               /* its model part (field kind 1) */
 #define OBJECT_PART_70 0x70             /* a character's part the scripts reach as field kind 4 */
 
 /* In part +0x70: the item objects equipped, by the item's "prof"
@@ -127,6 +128,12 @@ static u32 s_item_objects[ITEM_OBJECTS_MAX];
 
 #define NATIVE_ADD_ITEM 6               /* 0x004E3A50 script_add_item_to_char_inventory */
 #define NATIVE_ITEM_IN_GLOBAL 48        /* 0x0050358C item_in_global_inventory */
+#define NATIVE_GIVE_TESTED_ITEM 84      /* 0x00436498 */
+
+/* The engine's flag at 0x00562D74: with it, the party starts with the
+ * START_ITEM_SKIPPED items, characters get theirs, and engine function
+ * 84 gives items. Nothing in the program sets it; it is 0 here. */
+#define ITEMS_FOR_TESTING 0
 
 static u32 get(u32 address)
 {
@@ -606,7 +613,7 @@ static u32 char_add_item(u32 owner, int index, u32 state, int equip)
     int party = owner == 0 || is_hero(owner), threes;
 
     if (index < 0 || index >= ITEM_INDEX_MAX || entry == 0) {
-        slv_log("Ensure Failed. (index < NUM_ITEM_INDEX)\n");
+        slv_log("Ensure Failed. (index < NUM_ITEM_INDEX) %d\n", index);
         return 0;
     }
     flags = get(entry + ITEM_FLAGS);
@@ -696,6 +703,69 @@ static s32 native_item_in_global(s32 index, s32 b, s32 c, s32 d)
     return (s32)pie_item_in_global((int)index);
 }
 
+/* Engine function 84 (silver.exe 0x00436498): f84(character, item)
+ * gives and equips an item when ITEMS_FOR_TESTING is set (the item
+ * there, else a new one, 0x00504128, 0x00503294), else does nothing:
+ * 0. David's script asks for his short sword this way. */
+static s32 native_give_tested_item(s32 owner, s32 index, s32 c, s32 d)
+{
+    (void)owner;
+    (void)c;
+    (void)d;
+    if (((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
+        slv_log("Ensure Failed. (index < NUM_ITEM_INDEX)\n");
+    }
+    return 0;
+}
+
+/* silver.exe 0x004E37CC char_items, after a new character's script: the
+ * items its script lists (SCRIPT_VAR_CHARACTER_ITEMS), the two named by
+ * SCRIPT_VAR_EQUIP_ITEM_1 and _2 equipped, last. */
+void pie_character_items(u32 owner)
+{
+    u32 at, equip_1 = 0, equip_2 = 0;
+    u32 model = get(owner + OBJECT_MODEL);
+
+    if (script_variable(SCRIPT_VAR_NO_CHARACTER_ITEMS) != 0) {
+        /* The original also skips them while loading a save. */
+        script_set_variable(SCRIPT_VAR_NO_CHARACTER_ITEMS, 0);
+        return;
+    }
+    if (model != 0 && get(model) != 0) {
+        script_set_variable(SCRIPT_VAR_EQUIP_ITEM_1, 0);
+        script_set_variable(SCRIPT_VAR_EQUIP_ITEM_2, 0);
+    }
+    at = (u32)script_variable(SCRIPT_VAR_CHARACTER_ITEMS);
+    for (; at != 0 && get(at) != START_END; at += START_ITEM) {
+        u32 index = get(at), flags = get(at + START_ITEM_FLAGS);
+
+        if (!ITEMS_FOR_TESTING && (flags & START_ITEM_SKIPPED)) {
+            continue;
+        }
+        if (index == (u32)script_variable(SCRIPT_VAR_EQUIP_ITEM_2)) {
+            equip_2 = at;
+            script_set_variable(SCRIPT_VAR_EQUIP_ITEM_2, 0);
+        } else if (index == (u32)script_variable(SCRIPT_VAR_EQUIP_ITEM_1)) {
+            equip_1 = at;
+            script_set_variable(SCRIPT_VAR_EQUIP_ITEM_1, 0);
+        } else {
+            char_add_item(owner, (int)index, flags, 0);
+            if (is_hero(owner)) {
+                slv_log("Hero Can't Add Items To The Global Inventory In It's Script\n");
+            }
+        }
+    }
+    script_set_variable(SCRIPT_VAR_CHARACTER_ITEMS, 0);
+    if (equip_1 != 0) {
+        char_add_item(owner, (int)get(equip_1), get(equip_1 + START_ITEM_FLAGS), 1);
+    }
+    if (equip_2 != 0) {
+        char_add_item(owner, (int)get(equip_2), get(equip_2 + START_ITEM_FLAGS), 1);
+    }
+    script_set_variable(SCRIPT_VAR_EQUIP_ITEM_1, 0);
+    script_set_variable(SCRIPT_VAR_EQUIP_ITEM_2, 0);
+}
+
 /* silver.exe 0x004E39C0 pie_start_items. Every item of the CD's list
  * is START_ITEM_SKIPPED: the party starts with nothing, unless `all`
  * (the engine's 0x00562D74, set by something not found yet). */
@@ -729,6 +799,7 @@ void pie_free_all(void)
     memset(s_pies, 0, sizeof(s_pies));
     script_set_native(NATIVE_ADD_ITEM, NULL);
     script_set_native(NATIVE_ITEM_IN_GLOBAL, NULL);
+    script_set_native(NATIVE_GIVE_TESTED_ITEM, NULL);
 }
 
 static void new_game(int all)
@@ -737,6 +808,7 @@ static void new_game(int all)
     pie_init(&s_global, 0);
     script_set_native(NATIVE_ADD_ITEM, native_add_item);
     script_set_native(NATIVE_ITEM_IN_GLOBAL, native_item_in_global);
+    script_set_native(NATIVE_GIVE_TESTED_ITEM, native_give_tested_item);
     start_items(all);
 }
 

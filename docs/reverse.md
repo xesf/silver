@@ -549,6 +549,13 @@ model's +0x40 at +0x80 and answers when it changes.
 A scene change (`f230`) is kind 2 of `0x00693618`; the game loop
 (`0x004453FC`) enters the scene and `0x004BAA98` places the party.
 
+`object_new_by_name` (`0x004BC294`, engine function 161) makes the
+object the place (`0x00691860`) is set for: its coordinates are 16.16
+(function 147 shifts them, `0x00432754`), made whole toward zero, then
+the name's first letter picks characters (`object_new_character`
+`0x004C4774`), effects (`0x004BC3C0`) or items (`0x004F3954`);
+`object_place_model` (`0x004BC474`) gives the model the place.
+
 Engine function 188 (`native_character_script` `0x004E3494`,
 `0x004E3508`) loads a character ahead of its making: its script
 (`SILVER\CHARS\<name>\<name>.SCT`), whose entry 1 it runs with the
@@ -586,6 +593,16 @@ stacking icons (`pie_find_same` `0x00451984`, `item_stack_update`
 (`0x00451AE8`) holds the party to three of an item with flag 0x2000;
 `counter_add` (`0x004E407C`); `item_free` (`0x004F4F98`). Engine
 function 48 is `item_in_global_inventory` (`0x0050358C`).
+
+A new character gets the items its script lists (variable 18, {index,
+flags} to -1; variables 43 and 24 name two to equip, last) from
+`char_items` (`0x004E37CC`, called by `object_new_character` at
+`0x004C4BE3`); variable 48 skips them for the next character. Items
+with flag 0x20 there and in the party's start list are given only
+when `g_items_for_testing` (`0x00562D74`) is set, and nothing sets it:
+engine function 84 (`native_give_tested_item` `0x00436498`) gives and
+equips an item only then, so in the game it does nothing (David's
+script asks for his short sword with it).
 
 Equipping (the fourth argument of function 6): `char_equipped_in`
 (`0x005024A8`) and `char_equip_item` (`0x00501788`) keep the item
