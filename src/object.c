@@ -152,6 +152,7 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_ARRIVED 37           /* 0x0042FFCC, movement.c */
 #define NATIVE_STAND 95             /* 0x004C45B0 */
 #define NATIVE_REMOVE_CHARACTER 178 /* 0x00430FE0 */
+#define NATIVE_IN_STATE_55 55       /* 0x00430518, the same test as 56 */
 #define NATIVE_POSITION_WHOLE 103   /* 0x00431640 */
 #define NATIVE_POSITION 106         /* 0x00431510 */
 #define NATIVE_SCALE 194            /* 0x00434F7C */
@@ -1230,6 +1231,7 @@ static const struct {
 } CHARACTER_NATIVES[] = {
     { NATIVE_CHARACTER_HERE, native_character_here },
     { NATIVE_STAND, native_stand },
+    { NATIVE_IN_STATE_55, native_in_state },
     { NATIVE_REMOVE_CHARACTER, native_remove_character },
     { NATIVE_HERO_PAST_LINE, native_hero_past_line },
     { NATIVE_HEROES_ARRIVED, native_heroes_arrived },

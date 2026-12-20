@@ -126,6 +126,7 @@ static u32 s_items_made;
 #define NATIVE_ITEM_OBJECT 175          /* 0x0042FBC0 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
 #define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
+#define NATIVE_FREE_ITEM 238            /* 0x004F7444 */
 #define PART_70_118 0x118               /* nonzero: function 174 answers nothing (0x005042B2); not known */
 #define NO_ITEM_INDEX (-1)
 
@@ -862,6 +863,29 @@ static s32 native_remove_item(s32 item, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x004F7444 (items.c): f238(item), the item object is
+ * freed (item_free). Ours: one still in a pie is taken out first, where
+ * the original would leave it there. */
+static s32 native_free_item(s32 item, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (item == 0) {
+        return 0;
+    }
+    if (get((u32)item + OBJECT_FLAGS) & ITEM_OBJECT_IN_PIE) {
+        u32 by = get((u32)item + ITEM_OBJECT_EQUIPPED_BY);
+
+        if (by != 0) {
+            take_off(by, (u32)item);
+        }
+        pie_remove_item(get((u32)item + ITEM_OBJECT_OWNER), (u32)item);
+    }
+    item_free((u32)item);
+    return 0;
+}
+
 /* silver.exe 0x00504128 (weapon.c): f174(character, index), the item
  * object of item `index` the character has equipped, else 0. */
 static s32 native_equipped_item(s32 character, s32 index, s32 c, s32 d)
@@ -937,6 +961,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_OBJECT, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
     script_set_native(NATIVE_REMOVE_ITEM, NULL);
+    script_set_native(NATIVE_FREE_ITEM, NULL);
 }
 
 static void new_game(int all)
@@ -949,6 +974,7 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_OBJECT, native_item_object);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
     script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);
+    script_set_native(NATIVE_FREE_ITEM, native_free_item);
     start_items(all);
 }
 
