@@ -676,8 +676,13 @@ behaviours and actions asked for that are not done.
 - Taking off an item (`0x005058C8`) and the model in the hand
   (`0x004FE4A0`), items on the ground (function
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
-- The AI's behaviours 0, 1, 7 and the others (`0x005637A4`), and
-  the list's talks (action 9, states 3 .. 19).
+- The characters' state (+0x14, its routine set by `0x00448658`): the
+  behaviours and the list's turns wait for state 13 (standing); 9 runs
+  only behaviours 0 and 11. Then the behaviours: 1 (groups,
+  `0x0049C1C4`), 0 (`0x0049A1E4`), 10 (flying between the points at
+  `0x00691D90`, `0x0049B290`), 7 (combat: `0x00495F70`, `0x00497C90`,
+  `0x00497344`, `0x004963A8`), and the list's talks (action 9, states
+  3 .. 19).
 - Sound: pan through the scene's camera, function 149 (a character's
   own sounds), the menu's sounds, the dialogue's speech, Ogg Vorbis for
   the Steam release.
