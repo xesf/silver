@@ -10,6 +10,9 @@
 /* calloc that ends the program when memory runs out. */
 void *slv_alloc(size_t size);
 
+/* 1 when two names are the same, case ignored (ASCII). */
+int slv_same_name(const char *a, const char *b);
+
 /* Reads `name` (a path in the data folder, any case) into a new buffer.
  * RNC packed files come back unpacked. NULL when missing or damaged. */
 u8 *slv_load_file(const char *name, size_t *size);

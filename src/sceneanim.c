@@ -18,11 +18,20 @@
 
 #define END_HOLD_TICKS 2    /* the last frame stays until the count passes 2 */
 
+/* What the scripts see of an animation: the object f160 returns, whose
+ * +0x64 is the Smacker record with the flags at +8 (the Oracle's script
+ * starts and stops its loops there, field kind 11). Ours keeps the
+ * record right after the object. */
+#define ANIM_OBJECT_RECORD 0x64
+#define ANIM_RECORD_FLAGS 0x08
+#define ANIM_OBJECT_SIZE 0x68       /* ours: the object up to its record */
+#define ANIM_RECORD_SIZE 0x0C       /* ours: as far as the flags */
+
 struct anim {
     int used;
     struct smacker smk;
     int x, y;
-    u32 flags;
+    u32 object;             /* the script address f160 returned */
     u32 control;            /* script address of the control block, or 0 */
     int current;            /* the frame shown */
     int last;               /* the last frame */
@@ -79,6 +88,13 @@ static u8 *control(const struct anim *a)
     return a->control != 0 ? script_memory(a->control, 8) : NULL;
 }
 
+static u32 flags_of(const struct anim *a)
+{
+    const u8 *p = script_memory(a->object + ANIM_OBJECT_SIZE + ANIM_RECORD_FLAGS, 4);
+
+    return p != NULL ? rd_u32(p) : 0;
+}
+
 /* The object's end (silver.exe 0x005125C8): the control block reads -1. */
 static void destroy(struct anim *a)
 {
@@ -87,6 +103,7 @@ static void destroy(struct anim *a)
     if (c != NULL) {
         wr_u32(c, 0xFFFFFFFFu);
     }
+    script_heap_free(a->object);
     smacker_close(&a->smk);
     memset(a, 0, sizeof(*a));
 }
@@ -109,21 +126,22 @@ static void play(struct anim *a, int ms)
 static void tick_one(struct anim *a, int ms)
 {
     u8 *c = control(a);
+    u32 flags = flags_of(a);
 
-    if (a->flags & SCENEANIM_HIDDEN) {
+    if (flags & SCENEANIM_HIDDEN) {
         return;
     }
     if (c != NULL) {
         wr_u32(c + 4, (u32)a->current);
         if (rd_u32(c) == 0) {
-            if (!a->shown && !(a->flags & SCENEANIM_NO_FIRST)) {
+            if (!a->shown && !(flags & SCENEANIM_NO_FIRST)) {
                 copy_rect(a, 1);
                 a->shown = 1;
             }
             return;
         }
     }
-    if ((a->flags & SCENEANIM_LOOP) || a->current != a->last) {
+    if ((flags & SCENEANIM_LOOP) || a->current != a->last) {
         play(a, ms);
         return;
     }
@@ -152,14 +170,15 @@ void sceneanim_end(void)
     for (i = 0; i < SCENEANIM_MAX; i++) {
         if (s_anims[i].used) {
             smacker_close(&s_anims[i].smk);
+            script_heap_free(s_anims[i].object);
             memset(&s_anims[i], 0, sizeof(s_anims[i]));
         }
     }
     s_bg = NULL;
 }
 
-/* SCRIPT_NATIVE_SCENE_ANIM. Returns the animation (here its number + 1;
- * the original returns its object). silver.exe 0x00512240, 0x0051233C */
+/* SCRIPT_NATIVE_SCENE_ANIM. Returns the animation's object.
+ * silver.exe 0x00512240, 0x0051233C */
 static s32 native_scene_anim(s32 name_address, s32 flags, s32 preload, s32 control_address)
 {
     const char *name = script_string((u32)name_address);
@@ -187,21 +206,30 @@ static s32 native_scene_anim(s32 name_address, s32 flags, s32 preload, s32 contr
         memset(a, 0, sizeof(*a));
         return 0;
     }
+    a->object = script_heap_new(ANIM_OBJECT_SIZE + ANIM_RECORD_SIZE);
+    if (a->object == 0) {
+        slv_log("scene animation %s: no memory\n", name);
+        smacker_close(&a->smk);
+        memset(a, 0, sizeof(*a));
+        return 0;
+    }
+    wr_u32(script_memory(a->object + ANIM_OBJECT_RECORD, 4), a->object + ANIM_OBJECT_SIZE);
+    wr_u32(script_memory(a->object + ANIM_OBJECT_SIZE + ANIM_RECORD_FLAGS, 4), (u32)flags);
     a->used = 1;
     a->x = script_variable(SCRIPT_VAR_PLACE_X);
     a->y = script_variable(SCRIPT_VAR_PLACE_Y);
-    a->flags = (u32)flags;
     a->control = (u32)control_address;
     a->last = a->smk.frame_count - 1;
     copy_rect(a, 0);
     if (!advance(a)) {
         slv_log("scene animation %s: damaged\n", path);
         smacker_close(&a->smk);
+        script_heap_free(a->object);
         memset(a, 0, sizeof(*a));
         return 0;
     }
     copy_rect(a, 1);    /* SmackToBuffer at the start shows frame 0 */
-    return (s32)(a - s_anims) + 1;
+    return (s32)a->object;
 }
 
 void sceneanim_begin(const char *level, const char *scene, struct background *bg)

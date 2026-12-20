@@ -1137,7 +1137,7 @@ inanimate objects.
 Engine function 52 (`0x0051E2D4`) keeps a character for the scene it is
 in (`history_keep_object` with `0x005C9B14`, `0x005C9B10`); engine
 function 51 (`0x0051E484`) keeps it for no scene (-1, -1: then
-`history_kept_at` does not stop a second record). Engine function 0
+`history_kept_at` does not stop a second record). Engine function 36
 (`history_bring_back` `0x0051E408`, ids below `0xC70000`) goes through
 the records for no scene (`0x0051EA5C`): a kind 1 record with the id is
 made again here (`history_restore_object`), a kind 3 one sets its
@@ -1480,3 +1480,19 @@ that walked its AI list to the end goes on (`0x00511710`).
   routine `char_turn_event` `0x004CE0F0`, state 8, turn animations 60
   to 63, 47 under 0x2D00) and 86 `char_equip_index` (`0x004338A8`: 85
   with `char_equip_item` in place of readying).
+- The Oracle: engine function 243 `palette_brightness` (`0x0043A428`:
+  `0x0055CF6C` the scale, 65536 for 1.0, `0x0055CF70` set so that
+  `0x0041D4D0` makes the palette again, each colour times it, at most
+  255; `0x00444DB9` puts 1.0 back at a scene's start). A scene
+  animation's object (engine function 160) has the Smacker record at
+  +0x64, its flags at +8: the scripts set and clear 0x40000000 there.
+  `item_new_by_name` (`0x004F3954`) makes an "i" object: the item whose
+  entry +0x20 is the rest of the name, in the place's word as its state.
+  Engine functions 56 and 55 test any object's state, items too. 202
+  `char_pick_up` (`0x004F54F8`, items.c: `0x0047B974`, movement mode 5).
+  The bring-back by id is engine function 36, not 0 (0 is lift.c's
+  `0x00514108`). Not done: 158 (`0x004204F4`, an engine object drawn by
+  `0x00420450`), 248 (`0x0053D4F8`, the item message panel
+  `0x0053CD14`), 11 (`0x00536A28`, the inventory opened for the first
+  hero as a lesson), 258 and 3 (`0x0051FB0C`, `0x005204CC`: the party's
+  heroes, those left out kept at haven/h_camptp by `0x00520310`).

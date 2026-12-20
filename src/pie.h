@@ -82,6 +82,10 @@ const char *pie_node_token(int node);
  * object of item `index`, or 0. */
 u32 pie_item_in_global(int index);
 
+/* silver.exe 0x004F3954: the item an object name ("i" and the item's
+ * name) makes, lying at the point; 0. */
+u32 pie_item_by_name(const char *name, const float at[3], u32 state);
+
 /* The first item object in a character's pie (nodes, octants and places
  * in order, as the chest takes them, 0x00542135), or 0. */
 u32 pie_first_item(u32 owner);

@@ -19,6 +19,7 @@
 enum aim { AIM_NONE = 0, AIM_PICK_UP = 5, AIM_UNLOCK = 6, AIM_OPEN = 7 };
 
 #define AIMS_MAX 8                  /* ours: the heroes */
+#define NATIVE_PICK_UP 202          /* 0x004F54F8 (items.c) */
 #define OPEN_STAND_OFF 200.0f       /* 0x00583F74: before the chest, along its facing */
 #define OPEN_REACH 350.0f           /* 0x0058380C: the chest opens from nearer than this */
 #define OBJECT_STATE_17 17          /* 0x004C96E2: opens like a shut chest; not known */
@@ -215,6 +216,35 @@ int use_ground(int hero, int slot)
         return 1;
     }
     return walk_with(hero, g.position, AIM_PICK_UP, -1, slot, item);
+}
+
+/* silver.exe 0x004F54F8: f202(character, item, 0), the character goes
+ * for the item on the ground and takes it (0x0047B974: movement mode 5,
+ * part +0x70's +4 the item and +0xC 14, AI +0x1C set): ours, as the
+ * player's pick up. */
+static s32 native_pick_up(s32 character, s32 item, s32 c, s32 d)
+{
+    int hero = object_index((u32)character), slot;
+
+    (void)c;
+    (void)d;
+    if (character == 0 || item == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_PICK_UP);
+        return 0;
+    }
+    for (slot = 0; slot < GROUND_MAX; slot++) {
+        if (ground_item(slot) == (u32)item) {
+            use_ground(hero, slot);
+            return 0;
+        }
+    }
+    slv_log("f%d: the item is not on the ground\n", NATIVE_PICK_UP);
+    return 0;
+}
+
+void use_init_natives(void)
+{
+    script_set_native(NATIVE_PICK_UP, native_pick_up);
 }
 
 /* silver.exe 0x004C8910: the hero arrived; its aim. */

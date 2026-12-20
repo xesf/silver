@@ -28,7 +28,7 @@
 #define NATIVE_PUT_MISC_IN 77           /* 0x00520524 */
 #define NATIVE_KEEP_HERE 52             /* 0x0051E2D4 */
 #define NATIVE_KEEP_AWAY 51             /* 0x0051E484 */
-#define NATIVE_BRING_BACK 0             /* 0x0051E408 */
+#define NATIVE_BRING_BACK 36            /* 0x0051E408 */
 #define ANYWHERE (-1)                   /* a record for no scene (0x0051E59D) */
 #define BRING_BACK_ID_BELOW 0xC70000    /* 0x0051E419 */
 
@@ -289,7 +289,7 @@ static s32 native_keep_here(s32 object, s32 b, s32 c, s32 d)
 }
 
 /* silver.exe 0x0051E484: f51(character), kept for no scene, to come
- * back by engine function 0. */
+ * back by engine function 36. */
 static s32 native_keep_away(s32 object, s32 b, s32 c, s32 d)
 {
     int index = character_index(object, NATIVE_KEEP_AWAY);
@@ -301,7 +301,7 @@ static s32 native_keep_away(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
-/* silver.exe 0x0051E408, 0x0051EA5C: f0(id), the character kept for no
+/* silver.exe 0x0051E408, 0x0051EA5C: f36(id), the character kept for no
  * scene with that id made again here. As in the original, every record
  * for no scene goes from the history, not only its own. */
 static s32 native_bring_back(s32 id, s32 b, s32 c, s32 d)

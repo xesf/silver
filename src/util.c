@@ -43,6 +43,21 @@ void slv_fatal(const char *format, ...)
     exit(1);
 }
 
+int slv_same_name(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        int x = *a >= 'a' && *a <= 'z' ? *a - 'a' + 'A' : *a;
+        int y = *b >= 'a' && *b <= 'z' ? *b - 'a' + 'A' : *b;
+
+        if (x != y) {
+            return 0;
+        }
+        if (x == 0) {
+            return 1;
+        }
+    }
+}
+
 void *slv_alloc(size_t size)
 {
     void *p = calloc(1, size ? size : 1);

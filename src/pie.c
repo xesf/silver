@@ -9,6 +9,7 @@
 #include "items.h"
 #include "object.h"
 #include "pie.h"
+#include "util.h"
 #include "script.h"
 
 /* The object (object.c). */
@@ -1000,6 +1001,34 @@ static s32 native_item_at(s32 point, s32 index, s32 angle, s32 state)
         return 0;
     }
     return (s32)item;
+}
+
+/* silver.exe 0x004F3954 item_new_by_name: an object named "i" and an
+ * item's name (entry +0x20, case ignored) is that item, lying at the
+ * point in `state` (0x004F3C08; the place's word). Not done: as in
+ * engine function 154, the angle and the items placed by +0x84. */
+u32 pie_item_by_name(const char *name, const float at[3], u32 state)
+{
+    int index;
+
+    for (index = 0; index < items_count(); index++) {
+        const char *n = items_name(index);
+        u32 item;
+
+        if (n[0] == '\0' || !slv_same_name(n, name + 1)) {
+            continue;
+        }
+        if ((item = item_new(index, state)) == 0) {
+            return 0;
+        }
+        if (!ground_place(item, at)) {
+            item_free(item);
+            return 0;
+        }
+        return item;
+    }
+    slv_log("Unable To Find Item %s\n", name + 1);
+    return 0;
 }
 
 /* silver.exe 0x004F6F1C item_slide_to: f155(item, &x y z, speed as a

@@ -288,14 +288,21 @@ static struct {
     int arrival_door;           /* 0x0056B7C4: the door the party came in by */
     int arrival_kind;           /* ARRIVED_: how (0x00693618 as the scene was entered) */
     int had_scene;              /* 0x005956A0 is not -1: a scene before this one */
+    float brightness;           /* 0x0055CF6C: the palette's colours times this */
+    int brightness_changed;     /* 0x0055CF70: the palette is made again */
 } play;
 
 static void play_leave_scene(void);
 static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state);
+static s32 native_brightness(s32 value, s32 b, s32 c, s32 d);
+static void set_bright_palette(void);
 
 #define NATIVE_EXIT_SCENE 230   /* 0x004BAC00 */
 #define NATIVE_ARRIVAL_DOOR 111 /* 0x00434914 */
 #define NATIVE_USE_EXTRA_DEPTH 78 /* 0x00478080 */
+#define NATIVE_BRIGHTNESS 243   /* 0x0043A428 */
+#define BRIGHTNESS_ONE 65536.0f /* 0x00579E84: f243's 1.0 */
+#define COLOUR_MOST 255.0f      /* 0x00575450 */
 #define NO_DOOR (-1)
 enum { ARRIVED_START, ARRIVED_BY_DOOR, ARRIVED_BY_SCRIPT };  /* 0x00693618's 0, 1, others */
 
@@ -368,6 +375,7 @@ static enum game_state game_new(void)
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
+    script_set_native(NATIVE_BRIGHTNESS, native_brightness);
     history_new_game();
     door_lock_all();                    /* 0x004464E0 */
     script_set_variable(SCRIPT_VAR_83, -1);     /* 0x00445E58's 0x0042AA7C */
@@ -448,6 +456,8 @@ static int play_enter_scene(void)
     } else {
         slv_log("the scene %s has no script\n", name);
     }
+    play.brightness = 1.0f;             /* 0x00444DB9 */
+    play.brightness_changed = 0;
     screen_set_palette(play.background.palette);
     screen_camera_range(play.background.width, play.background.height, &max_x, &max_y);
     play.camera_x = (float)(max_x / 2);
@@ -907,6 +917,9 @@ static enum game_state in_game_tick(void)
         textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
     piemenu_draw();
+    if (play.brightness_changed && !gameover_active()) {
+        set_bright_palette();           /* 0x00444E4F */
+    }
     if (gameover_active()) {
         u8 palette[768];
 
@@ -916,6 +929,34 @@ static enum game_state in_game_tick(void)
     }
     screen_draw_bars();
     return GAME_STATE_IN_GAME;
+}
+
+/* silver.exe 0x0041D4D0: the scene's palette, each colour times the
+ * brightness, at most 255. */
+static void set_bright_palette(void)
+{
+    u8 out[768];
+    int i;
+
+    for (i = 0; i < 768; i++) {
+        float v = (float)play.background.palette[i] * play.brightness;
+
+        out[i] = (u8)(v > COLOUR_MOST ? COLOUR_MOST : v);
+    }
+    screen_set_palette(out);
+    play.brightness_changed = 0;
+}
+
+/* silver.exe 0x0043A428: f243(brightness), 65536 the palette as it
+ * is (0x0043A458; when 0x00692248 is set, not known, it stays 1.0). */
+static s32 native_brightness(s32 value, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    play.brightness = (float)value / BRIGHTNESS_ONE;
+    play.brightness_changed = 1;
+    return 0;
 }
 
 /* silver.exe 0x00445F68: leaves the game for the main menu. */

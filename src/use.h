@@ -38,6 +38,9 @@ void use_forget_target(int object);
 /* Once a logic tick: the heroes that arrived act. */
 void use_tick(void);
 
+/* Gives the scripts engine function 202. */
+void use_init_natives(void);
+
 /* The scene is left. */
 void use_leave_scene(void);
 

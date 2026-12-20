@@ -688,9 +688,17 @@ static s32 make_by_name(const char *name)
 
         wr_u32(p, (u32)place_whole(rd_u32(p)));
     }
-    if (name[0] == 'E' || name[0] == 'e' || name[0] == 'I' || name[0] == 'i') {
-        /* Effects (0x004BC3C0) and items (0x004F3954): not done. */
-        slv_log("object %s: effects and items not done yet\n", name);
+    if (name[0] == 'I' || name[0] == 'i') {
+        float at[3];
+
+        for (i = 0; i < 3; i++) {
+            at[i] = (float)(s32)rd_u32(place + PLACE_X + 4 * (u32)i);
+        }
+        return (s32)pie_item_by_name(name, at, rd_u32(place + PLACE_WORD));
+    }
+    if (name[0] == 'E' || name[0] == 'e') {
+        /* Effects (0x004BC3C0): not done. */
+        slv_log("object %s: effects not done yet\n", name);
         return 0;
     }
     result = new_character(name);
@@ -1520,11 +1528,19 @@ static s32 native_projectile_past_line(s32 line, s32 b, s32 c, s32 d)
  * (+0x14). */
 static s32 native_in_state(s32 object, s32 state, s32 c, s32 d)
 {
-    struct object *o = character_checked(object, NATIVE_IN_STATE);
+    const u8 *o = object != 0 ? script_memory((u32)object, OBJECT_SIZE) : NULL;
 
     (void)c;
     (void)d;
-    return o != NULL && (s32)rd_u32(script_memory(o->address + OBJECT_STATE, 4)) == state;
+    if (object == 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_IN_STATE);
+        return 0;
+    }
+    if (o == NULL || rd_u32(o) != OBJECT_MAGIC) {
+        slv_log("Missing 'OBJECT_IDENTIFIER' (f%d)\n", NATIVE_IN_STATE);
+        return 0;
+    }
+    return (s32)rd_u32(o + OBJECT_STATE) == state;
 }
 
 /* silver.exe 0x00430B88: f120(object), its height (y) in whole units,
@@ -1953,6 +1969,7 @@ int object_load_globals(void)
     ai_init_natives();
     generate_init_natives();
     lift_init_natives();
+    use_init_natives();
     dialog_init_natives();
     control_init_natives();
     scroll_init_natives();
