@@ -6,19 +6,11 @@
 #include <string.h>
 
 #include "items.h"
+#include "object.h"
 #include "pie.h"
 #include "script.h"
 
 /* The object (object.c). */
-#define OBJECT_SIZE 0x27C
-#define OBJECT_MAGIC 0x05464563u
-#define OBJECT_FLAGS 0x20
-#define OBJECT_NAME 0x24
-#define OBJECT_NAME_SIZE 40             /* with its NUL: "Object Name '%s' Too Long" */
-#define OBJECT_FLAG_HERO 0x4u
-#define OBJECT_RANGED_COUNT 0xD0        /* a character's: its items that shoot (0x0044E62D) */
-#define OBJECT_MODEL 0x64               /* its model part (field kind 1) */
-#define OBJECT_PART_70 0x70             /* a character's part the scripts reach as field kind 4 */
 
 /* In part +0x70: the item objects equipped, by the item's "prof"
  * (entry +0x14, "Illegal Item Prof"), 0x00501788 and 0x005024A8. */
@@ -47,7 +39,7 @@
 #define ITEM_OBJECT_STATS_3 0x164
 #define ITEM_OBJECT_STATE 0x16C         /* engine function 6's third argument, and flags */
 #define ITEM_OBJECT_STATE_SECOND 0x40u  /* it has a second item object */
-#define ITEM_OBJECT_STATE_SHOOTS 0x1u   /* counts in its character's +0xD0 */
+#define ITEM_OBJECT_STATE_DROPS 0x1u    /* START_ITEM_DROPPED: dropped from its owner; counts in +0xD0 */
 
 /* Items that stack: one object, and the entry counts them
  * (0x0044E37D): their icons. */
@@ -132,6 +124,10 @@ static u32 s_items_made;
 #define NATIVE_ITEM_IN_GLOBAL 48        /* 0x0050358C item_in_global_inventory */
 #define NATIVE_GIVE_TESTED_ITEM 84      /* 0x00436498 */
 #define NATIVE_ITEM_OBJECT 175          /* 0x0042FBC0 */
+#define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
+#define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
+#define PART_70_118 0x118               /* nonzero: function 174 answers nothing (0x005042B2); not known */
+#define NO_ITEM_INDEX (-1)
 
 /* The engine's flag at 0x00562D74: with it, the party starts with the
  * START_ITEM_SKIPPED items, characters get theirs, and engine function
@@ -419,6 +415,34 @@ static u32 find_same(u32 owner, u32 item)
 /* silver.exe 0x0044E34C pie_add_item: puts an item object in its
  * owner's pie. The item it ends as (a stacking item joins the one
  * there), or 0 where the original stops. */
+static u32 pie_add_item(u32 item, u32 owner);
+
+u32 pie_give(u32 item, u32 owner)
+{
+    return pie_add_item(item, owner);
+}
+
+void pie_item_free(u32 item)
+{
+    item_free(item);
+}
+
+int pie_item_index(u32 item)
+{
+    return items_index(entry_of(item));
+}
+
+const char *pie_item_model(u32 item)
+{
+    u32 entry = entry_of(item);
+    const char *name = entry != 0 ? script_string(get(entry + ITEM_NAME)) : NULL;
+
+    if (name == NULL || name[0] == 0) {
+        return NULL;
+    }
+    return name[0] >= '0' && name[0] <= '9' ? name + 1 : name;
+}
+
 static u32 pie_add_item(u32 item, u32 owner)
 {
     u32 entry = entry_of(item), counter = get(entry + ITEM_COUNTER);
@@ -474,9 +498,9 @@ static u32 pie_add_item(u32 item, u32 owner)
     put(item + OBJECT_FLAGS, get(item + OBJECT_FLAGS) | ITEM_OBJECT_IN_PIE);
     /* The original marks the second object only for kind 2 (+0x14); none has one. */
     put(item + ITEM_OBJECT_OWNER, is_hero(owner) ? 0 : owner);
-    if (owner != 0 && ((get(item + ITEM_OBJECT_STATE) & ITEM_OBJECT_STATE_SHOOTS)
+    if (owner != 0 && ((get(item + ITEM_OBJECT_STATE) & ITEM_OBJECT_STATE_DROPS)
                        || get(entry + ITEM_KIND) == ITEM_KIND_RANGED)) {
-        put(owner + OBJECT_RANGED_COUNT, get(owner + OBJECT_RANGED_COUNT) + 1);
+        put(owner + OBJECT_DROP_COUNT, get(owner + OBJECT_DROP_COUNT) + 1);
     }
     if (p == &s_global && counter != 0) {
         u32 watched = (u32)script_variable(SCRIPT_VAR_WATCHED_COUNTERS);
@@ -789,6 +813,78 @@ static void start_items(int all)
     }
 }
 
+/* Part of silver.exe 0x005058C8 char_unequip_item: the slot that holds
+ * the item is emptied. Not done: each kind's own routine it calls
+ * (0x00505B69 on), the model in the hand. */
+static void take_off(u32 owner, u32 item)
+{
+    static const u32 SLOTS[] = { EQUIPPED_PROF_1, EQUIPPED_PROF_2_3, EQUIPPED_PROF_5, EQUIPPED_PROF_4_6 };
+    u32 part = get(owner + OBJECT_PART_70);
+    size_t i;
+
+    for (i = 0; part != 0 && i < sizeof(SLOTS) / sizeof(SLOTS[0]); i++) {
+        if (get(part + SLOTS[i]) == item) {
+            put(part + SLOTS[i], 0);
+        }
+    }
+}
+
+/* silver.exe 0x00451D44: f181(item), the item leaves the game: taken
+ * off its character (take_off)
+ * and out of its pie, then freed. */
+static s32 native_remove_item(s32 item, s32 b, s32 c, s32 d)
+{
+    u32 by;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (item == 0) {
+        return 0;
+    }
+    by = get((u32)item + ITEM_OBJECT_EQUIPPED_BY);
+    if (by != 0) {
+        take_off(by, (u32)item);
+        pie_remove_item(by, (u32)item);
+    } else {
+        pie_remove_item(0, (u32)item);
+    }
+    item_free((u32)item);
+    return 0;
+}
+
+/* silver.exe 0x00504128 (weapon.c): f174(character, index), the item
+ * object of item `index` the character has equipped, else 0. */
+static s32 native_equipped_item(s32 character, s32 index, s32 c, s32 d)
+{
+    static const u32 SLOTS[] = { EQUIPPED_PROF_1, EQUIPPED_PROF_2_3, EQUIPPED_PROF_5, EQUIPPED_PROF_4_6 };
+    u32 part, entry;
+    size_t i;
+
+    (void)c;
+    (void)d;
+    if (index == NO_ITEM_INDEX || character == 0) {
+        return 0;
+    }
+    if (((u32)index & 0x7FFFFFFFu) >= ITEM_INDEX_MAX) {
+        slv_log("Ensure Failed. ((item_index & 0x7FFFFFFF) < NUM_ITEM_INDEX)\n");
+        return 0;
+    }
+    part = get((u32)character + OBJECT_PART_70);
+    if (part == 0 || get(part + PART_70_118) != 0) {
+        return 0;
+    }
+    entry = items_entry(index);
+    for (i = 0; i < sizeof(SLOTS) / sizeof(SLOTS[0]); i++) {
+        u32 item = get(part + SLOTS[i]);
+
+        if (item != 0 && get(item + ITEM_OBJECT_ENTRY) == entry) {
+            return (s32)item;
+        }
+    }
+    return 0;
+}
+
 /* silver.exe 0x0042FBC0: f175(index), the first item object (ITEM_L,
  * 0x005D3C78, in the order they were made) of an item, else 0. */
 static s32 native_item_object(s32 index, s32 b, s32 c, s32 d)
@@ -830,6 +926,8 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_IN_GLOBAL, NULL);
     script_set_native(NATIVE_GIVE_TESTED_ITEM, NULL);
     script_set_native(NATIVE_ITEM_OBJECT, NULL);
+    script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
+    script_set_native(NATIVE_REMOVE_ITEM, NULL);
 }
 
 static void new_game(int all)
@@ -840,6 +938,8 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_IN_GLOBAL, native_item_in_global);
     script_set_native(NATIVE_GIVE_TESTED_ITEM, native_give_tested_item);
     script_set_native(NATIVE_ITEM_OBJECT, native_item_object);
+    script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
+    script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);
     start_items(all);
 }
 
@@ -869,6 +969,65 @@ void pie_forget(u32 owner)
         }
         memset(p, 0, sizeof(*p));
     }
+}
+
+u32 pie_first_item(u32 owner)
+{
+    struct pie *p = pie_of(owner, 0);
+    int n, o, k;
+
+    for (n = 0; p != NULL && p->in_use && n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                if (p->nodes[n].octants[o].items[k] != 0) {
+                    return p->nodes[n].octants[o].items[k];
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x0044E8E4 pie_remove_item. The original keeps the octant
+ * at the item's +0x108 and its node at the octant's +0. */
+void pie_remove_item(u32 owner, u32 item)
+{
+    struct pie *p = pie_of(owner, 0);
+    u32 by = get(item + ITEM_OBJECT_EQUIPPED_BY);
+    int n, o, k;
+
+    for (n = 0; p != NULL && p->in_use && n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            struct octant *oc = &p->nodes[n].octants[o];
+
+            for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                if (oc->items[k] != item) {
+                    continue;
+                }
+                p->nodes[n].used--;
+                oc->count--;
+                if (by != 0) {
+                    if (owner != 0 && by != owner) {
+                        slv_log("Character '%s' Trying To Remove Item '%s' When Equipped By Another Character.\n",
+                                (const char *)script_memory(owner + OBJECT_NAME, 1),
+                                (const char *)script_memory(item + OBJECT_NAME, 1));
+                    }
+                    put(item + ITEM_OBJECT_EQUIPPED_BY, 0);
+                } else {
+                    oc->total--;
+                }
+                if (owner != 0 && ((get(item + ITEM_OBJECT_STATE) & ITEM_OBJECT_STATE_DROPS)
+                                   || get(entry_of(item) + ITEM_KIND) == ITEM_KIND_RANGED)) {
+                    put(owner + OBJECT_DROP_COUNT, get(owner + OBJECT_DROP_COUNT) - 1);
+                }
+                oc->items[k] = 0;
+                put(item + ITEM_OBJECT_OWNER, 0);
+                put(item + OBJECT_FLAGS, get(item + OBJECT_FLAGS) & ~ITEM_OBJECT_IN_PIE);
+                return;
+            }
+        }
+    }
+    slv_log("Item Not Found in 'remove_item_from_char_pie'\n");
 }
 
 int pie_octant(u32 owner, int node, int octant, u32 items[PIE_OCTANT_ITEMS])

@@ -362,7 +362,11 @@ int model_load(struct model *m, const char *name)
     u8 *data;
     int ok;
 
-    snprintf(path, sizeof(path), "chars/%s/%s.CHR", name, name);
+    if (strchr(name, '/') != NULL) {
+        snprintf(path, sizeof(path), "chars/%s.CHR", name);     /* e.g. ITEMS/SHRTSWRD */
+    } else {
+        snprintf(path, sizeof(path), "chars/%s/%s.CHR", name, name);
+    }
     data = slv_load_file(path, &size);
     if (data == NULL) {
         memset(m, 0, sizeof(*m));

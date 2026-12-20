@@ -22,11 +22,6 @@
 #define NATIVE_FLY_TO 198           /* 0x00488080 */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
-#define OBJECT_ID 0x10
-#define OBJECT_MODEL 0x64
-#define OBJECT_STATS 0x6C
-#define OBJECT_MOVE 0x7C
-#define OBJECT_AI 0xD8
 #define ID_CHARACTER_SHIFT 16
 #define ID_B4 0xB4                  /* the character steering harder (templates' 180th) */
 #define MODEL_SPEED_SCALE 0x5C      /* 1.0 at first */
@@ -117,7 +112,11 @@ int movement_walk_to(int object, const float target[3])
         return 0;
     }
     m = &s_movers[object];
-    if (!findpath_find(s_map, v.position, target, &m->path) || m->path.count < 2) {
+    if (findpath_find(s_map, v.position, target, &m->path) && m->path.count < 2) {
+        m->walking = 0;             /* there already */
+        return 1;
+    }
+    if (!findpath_find(s_map, v.position, target, &m->path)) {
         slv_log("findpath: no way for %s to %.0f %.0f %.0f\n", v.name, target[0], target[1], target[2]);
         m->walking = 0;
         return 0;
@@ -188,7 +187,7 @@ static void normalise(float v[3])
 
 static void set_moving(u32 address, u32 moving)
 {
-    u32 ai = word_at(address + OBJECT_AI);
+    u32 ai = word_at(address + OBJECT_PART_D8);
 
     if (ai != 0) {
         wr_u32(script_memory(ai + AI_MOVING, 4), moving);
@@ -209,7 +208,7 @@ static void fly_pop(struct flier *f)
 static void fly_tick(int object, struct flier *f)
 {
     u32 address = object_address(object);
-    u32 move = word_at(address + OBJECT_MOVE);
+    u32 move = word_at(address + OBJECT_PART_7C);
     u32 model = word_at(address + OBJECT_MODEL);
     int b4 = (word_at(address + OBJECT_ID) >> ID_CHARACTER_SHIFT) == ID_B4;
     struct object_view v;
@@ -461,7 +460,7 @@ static s32 native_face_at(s32 object, s32 point, s32 c, s32 d)
  * and clear the movement part's MOVE_WALK_STATE_2. */
 static void set_walk_state_2(s32 object, u32 value)
 {
-    u32 move = object != 0 ? word_at((u32)object + OBJECT_MOVE) : 0;
+    u32 move = object != 0 ? word_at((u32)object + OBJECT_PART_7C) : 0;
 
     if (move == 0) {
         slv_log("Accessing NULL Object\n");

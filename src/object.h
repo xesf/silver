@@ -17,6 +17,41 @@
 
 #include "silver.h"
 
+/* The object (silver.exe 0x004C4774 object_new_character), and its
+ * parts' pointers. */
+#define OBJECT_SIZE 0x27C
+#define OBJECT_MAGIC 0x05464563u
+#define OBJECT_ID 0x10          /* (table index + 1) << 16 | instance digit */
+#define OBJECT_INSTANCE_MASK 0xFFFFu
+#define OBJECT_ID_CHARACTER 0xFFFF0000u /* the id without the instance */
+#define OBJECT_STATE 0x14       /* the place word, then its state (13 standing) */
+#define OBJECT_FLAGS_18 0x18
+#define OBJECT_FLAGS_1C 0x1C
+#define OBJECT_FLAGS 0x20
+#define OBJECT_NAME 0x24        /* the name as given, its kind letter first */
+#define OBJECT_NAME_SIZE 40     /* with its NUL: "Object Name '%s' Too Long" */
+#define OBJECT_START_WORD 0x60  /* the place word it was made with (0x004C4C98) */
+#define OBJECT_MODEL 0x64       /* field kind 1 */
+#define OBJECT_STATS 0x6C       /* field kind 3 */
+#define OBJECT_PART_70 0x70     /* field kind 4 */
+#define OBJECT_PART_7C 0x7C     /* field kind 5: the movement */
+#define OBJECT_PART_80 0x80     /* field kind 6 */
+#define OBJECT_DROP_COUNT 0xD0  /* its items that drop, and ranged weapons (0x0044E62D) */
+#define OBJECT_PART_D8 0xD8     /* field kind 10: the AI block */
+
+/* The object flags (+0x20) a name's first letter gives (0x00445A8C). */
+#define OBJECT_FLAG_CHARACTER 0x2u      /* every character */
+#define OBJECT_FLAG_HERO 0x4u           /* H */
+#define OBJECT_FLAG_ENEMY 0x8u          /* F: the player attacks it (0x004B4087) */
+#define OBJECT_FLAG_NPC 0x20000u        /* N: the player talks to it (0x004B3C15) */
+#define OBJECT_FLAG_INANIMATE 0x80000u  /* B: the player opens it (0x004B3BF3) */
+
+#define OBJECT_STANDING 13      /* +0x14 of a character standing (0x004C73A0) */
+
+/* The model part: its position, as floats, twice (0x004BC474). */
+#define MODEL_POSITION 0x10
+#define MODEL_POSITION_2 0x1C
+
 /* Loads and runs the character scripts a new game starts with
  * (silver.exe 0x0044631C, 0x00446424) and gives the scripts engine
  * function 147. 0 when one is missing. */
@@ -49,6 +84,15 @@ int object_view(int index, struct object_view *out);
 
 /* Moves an object: its model's position, and its facing (degrees). */
 void object_place(int index, const float position[3], float angle);
+
+/* The name of an object's own animation in a slot (its script's
+ * SCRIPT_VAR_OWN_ANIMS), and its character's folder: chars/<character>/
+ * <name>.ANM. NULL when it has none there. */
+const char *object_own_anim(int index, int slot, const char **character);
+
+/* silver.exe 0x004C45B0: the character stops what it does and stands
+ * (engine function 95). */
+void object_stand(int index);
 
 /* The script address of the object at a pool index, or 0. */
 u32 object_address(int index);

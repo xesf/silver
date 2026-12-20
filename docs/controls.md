@@ -52,6 +52,10 @@ The focus rules (what is "in reach", what A uses) follow
 `../sanitarium/src/focus.c`: facing decides, reach by the thing's box,
 and doors and exits count as things.
 
+Done so far (`player.c`): A (Enter, Space) uses the nearest shut chest
+or item on the ground within 500, things ahead of the hero first; a
+click or tap on one uses it. R1 / L1 and doors as things are not done.
+
 ## Touch (started: tap to walk)
 
 Touch keeps the original's way of playing, since its combat already is

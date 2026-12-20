@@ -88,11 +88,56 @@ const char *level_scene_name(int level, int scene)
     return entry != 0 ? script_string(word_at(entry)) : NULL;
 }
 
+#define NATIVE_SET_SCENE_ACT 278
+
+static int level_name_is(int level, const char *name)
+{
+    const char *n = level_name(level);
+
+    return n != NULL && strcasecmp(n, name) == 0;
+}
+
+/* silver.exe 0x004BB058 set_scene_act: f278(level, scene, act). The
+ * original writes past the last scene when the scene is not found; here
+ * nothing is written. */
+static s32 native_set_scene_act(s32 level_name, s32 scene_name, s32 act, s32 d)
+{
+    const char *l = script_string((u32)level_name), *s = script_string((u32)scene_name);
+    int level, scene, i, n = level_count();
+    u32 entry;
+
+    (void)d;
+    for (level = 0; l != NULL && level < n; level++) {
+        if (level_name_is(level, l)) {
+            break;
+        }
+    }
+    if (l == NULL || level == n) {
+        slv_log("Illegal Level Name Passed To 'set_scene_act'\n");
+        return 0;
+    }
+    for (scene = -1, i = 0; s != NULL && i < level_scene_count(level); i++) {
+        const char *name = level_scene_name(level, i);
+
+        if (name != NULL && strcasecmp(name, s) == 0) {
+            scene = i;
+            break;
+        }
+    }
+    if (scene < 0 || (entry = level_scene_entry(level, scene)) == 0) {
+        slv_log("Illegal Scene Name Passed To 'set_scene_act'\n");
+        return 0;
+    }
+    wr_u32(script_memory(entry + SCENE_ENTRY_ACT, 4), (u32)act);
+    return 0;
+}
+
 /* silver.exe 0x00446668 sprites_sct_load, 0x00446630 levels_sct_load */
 int level_load_tables(void)
 {
     level_free_tables();
     banks_init_natives();
+    script_set_native(NATIVE_SET_SCENE_ACT, native_set_scene_act);
     if (!script_load(&s_sprites, SPRITES_SCRIPT) || !script_run(&s_sprites, 0)) {
         slv_log("%s did not run\n", SPRITES_SCRIPT);
         return 0;
@@ -119,6 +164,7 @@ void level_free_tables(void)
         script_free(&s_levels);
     }
     s_loaded = 0;
+    script_set_native(NATIVE_SET_SCENE_ACT, NULL);
 }
 
 /* The names compare without regard to case: the program asks for

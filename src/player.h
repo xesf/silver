@@ -11,6 +11,9 @@
  *    the pointer, by the scene's paths, as the original's click does.
  *  - a tap on a door, or walking into one, uses it (door.h); ours: the
  *    original's click on a door (0x004B447C).
+ *  - a click or tap on a thing, or the use action (CONFIRM) on the
+ *    nearest thing in reach, uses it (use.h): a chest, an item on the
+ *    ground.
  * The camera keeps the hero in the middle of the view.
  */
 
@@ -33,9 +36,15 @@ void player_tick(void);
 /* The door the player used this tick or frame, once: NULL when none. */
 const struct scenemap_door *player_take_door(void);
 
-/* For route.h: the hero walks to a point, uses door `letter`, and the
+/* Ours: an object the use action (CONFIRM: A, Enter) offers. */
+int player_usable(int object);
+
+/* For route.h: the hero walks to a point, uses door `letter`, uses the
+ * object of a character name, picks up an item on the ground, and the
  * scene, control mode and hero are logged. 0 when it cannot. */
 int player_walk_to(const float point[3]);
+int player_use_named(const char *name);
+int player_pick_up(void);
 int player_use_door(int letter);
 void player_log_where(int tick);
 

@@ -24,6 +24,7 @@
 
 #include "clock.h"
 #include "mixer.h"
+#include "object.h"
 #include "platform.h"
 #include "script.h"
 #include "sfx.h"
@@ -89,9 +90,6 @@ enum sfx_op {
 #define SFX_STOP_FADE 60                    /* f89 (0x00412B56) */
 
 /* The object fields an event reads. */
-#define OBJECT_FLAGS 0x20
-#define OBJECT_FLAG_CHARACTER 0x2u          /* object.c OBJECT_FLAGS_NEW */
-#define OBJECT_MODEL 0x64
 #define MODEL_ANIM 0x40                     /* the animation playing; +8 its data */
 #define ANIM_DATA 0x08
 #define MODEL_ANIM_START 0x4C               /* floats */

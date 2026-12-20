@@ -33,8 +33,11 @@
 #include "control.h"
 #include "dialog.h"
 #include "movement.h"
+#include "ground.h"
 #include "player.h"
 #include "route.h"
+#include "treasure.h"
+#include "use.h"
 #include "door.h"
 #include "textbox.h"
 #include "smacker.h"
@@ -362,6 +365,7 @@ static int play_enter_scene(void)
     }
     object_set_scene_map(&play.map);
     movement_set_scene_map(&play.map);
+    ground_set_scene_map(&play.map);
     play.camera_ok = camera_read(&play.camera, play.background.chunk[BACKGROUND_CHUNK_5],
                                  play.background.chunk_size[BACKGROUND_CHUNK_5], play.background.width,
                                  play.background.height);
@@ -504,6 +508,9 @@ static void play_tick(void)
     player_tick();
     play_door_exit();
     movement_tick();
+    use_tick();
+    treasure_tick();
+    ground_tick();
     charanim_tick();
     clock_tick();
     script_set_variable(SCRIPT_VAR_TICKS, script_variable(SCRIPT_VAR_TICKS) + 1);
@@ -511,12 +518,20 @@ static void play_tick(void)
     door_tick();
 }
 
-/* Leaves the scene, keeping the level table. */
+/* Leaves the scene, keeping the level table. silver.exe 0x004BB4AC
+ * scene_leave runs the script's entry 2 first, unless a save is being
+ * loaded (0x00692490; saves are not done). */
 static void play_leave_scene(void)
 {
+    if (play.script_loaded && !play.script_stopped) {
+        play.script_stopped = !script_run(&play.script, SCENE_ENTRY_LEAVE);
+    }
     sfx_leave_scene();
     dialog_leave_scene();
     sceneanim_end();
+    use_leave_scene();
+    treasure_leave_scene();
+    ground_leave_scene();
     object_leave_scene();
     charanim_leave_scene();
     object_set_scene_map(NULL);

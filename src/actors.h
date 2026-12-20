@@ -4,7 +4,8 @@
  *
  * Each is posed by the animation the scripts gave it (charanim.h), else
  * stands in frame 0 of its own STDSTILL (ours, until the characters'
- * behaviour, ai.c, picks one).
+ * behaviour, ai.c, picks one), else keeps the last pose it had. The
+ * items on the ground (ground.h) are drawn with them, unposed.
  */
 
 #ifndef SLV_ACTORS_H
@@ -30,6 +31,9 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
  * 0 when it was not drawn. The original keeps it in the model at +0x8C
  * to +0x98 (0x0042BEB4 reads it). */
 int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1);
+
+/* The same for an item on the ground, by its slot (ground.h). */
+int actors_ground_drawn(int slot, int *x0, int *y0, int *x1, int *y1);
 
 /* Frees the models loaded for them. */
 void actors_free(void);

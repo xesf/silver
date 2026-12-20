@@ -3,17 +3,26 @@
  */
 
 #include <math.h>
+#include <string.h>
+#include <strings.h>
 
+#include "actors.h"
 #include "control.h"
 #include "door.h"
+#include "ground.h"
 #include "input.h"
 #include "movement.h"
 #include "object.h"
 #include "player.h"
+#include "script.h"
+#include "treasure.h"
+#include "use.h"
 
 #define PROBE 100.0f                /* world units: the floor's axes on screen */
 #define STICK_MIN 0.2f              /* below this the walk action is let go */
 #define DOOR_REACH 60.0f            /* ours, world units: walking this near a door uses it */
+#define FOCUS_REACH 500.0f          /* ours: the use action reaches things this near */
+#define DEGREES_RADIAN (3.14159265f / 180.0f)
 
 static const struct camera *s_camera;
 static const struct scenemap *s_map;
@@ -39,7 +48,7 @@ const struct scenemap_door *player_take_door(void)
     return door;
 }
 
-static void use(const struct scenemap_door *door)
+static void use_door(const struct scenemap_door *door)
 {
     if (door != NULL && s_door == NULL && door_use(door)) {
         s_door = door;
@@ -62,14 +71,110 @@ static float dist2(const float a[3], const float b[3])
     return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
 }
 
+/* What the pointer is on: an object (its pool index) or an item on the
+ * ground (GROUND_FIRST + its slot), the nearest to the eye; -1 none. */
+#define GROUND_FIRST OBJECT_VIEW_MAX
+
+static int pointed(int hero_index, int x, int y)
+{
+    int i, best = -1, x0, y0, x1, y1;
+    float best_d = 0;
+
+    for (i = 0; i < OBJECT_VIEW_MAX + GROUND_MAX; i++) {
+        struct object_view v;
+        struct ground_view g;
+        const float *p;
+        float d;
+
+        if (i < GROUND_FIRST) {
+            if (i == hero_index || !actors_drawn(i, &x0, &y0, &x1, &y1) || !object_view(i, &v)) {
+                continue;
+            }
+            p = v.position;
+        } else {
+            if (!actors_ground_drawn(i - GROUND_FIRST, &x0, &y0, &x1, &y1) || !ground_view(i - GROUND_FIRST, &g)) {
+                continue;
+            }
+            p = g.position;
+        }
+        if (x < x0 || x >= x1 || y < y0 || y >= y1) {
+            continue;
+        }
+        d = dist2(s_camera->eye, p);
+        if (best < 0 || d < best_d) {
+            best = i;
+            best_d = d;
+        }
+    }
+    return best;
+}
+
+static int use(int index, int thing)
+{
+    use_cancel(index);
+    return thing < GROUND_FIRST ? use_object(index, thing) : use_ground(index, thing - GROUND_FIRST);
+}
+
+/* Ours, the use action's focus: the nearest thing the hero can use
+ * within FOCUS_REACH, ahead of it before behind. */
+static int focus(int index, const struct object_view *hero_view)
+{
+    float fx = sinf(hero_view->angle * DEGREES_RADIAN), fz = cosf(hero_view->angle * DEGREES_RADIAN);
+    int i, best = -1, best_ahead = 0;
+    float best_d = 0;
+
+    for (i = 0; i < OBJECT_VIEW_MAX + GROUND_MAX; i++) {
+        struct object_view v;
+        struct ground_view g;
+        const float *p;
+        float dx, dz, d;
+        int ahead;
+
+        if (i < GROUND_FIRST) {
+            if (i == index || !object_view(i, &v) || !player_usable(i)) {
+                continue;
+            }
+            p = v.position;
+        } else {
+            if (!ground_view(i - GROUND_FIRST, &g) || !g.resting) {
+                continue;
+            }
+            p = g.position;
+        }
+        dx = p[0] - hero_view->position[0];
+        dz = p[2] - hero_view->position[2];
+        d = sqrtf(dx * dx + dz * dz);
+        ahead = dx * fx + dz * fz >= 0;
+        if (d > FOCUS_REACH) {
+            continue;
+        }
+        if (best < 0 || (ahead && !best_ahead) || (ahead == best_ahead && d < best_d)) {
+            best = i;
+            best_d = d;
+            best_ahead = ahead;
+        }
+    }
+    return best;
+}
+
 void player_frame(void)
 {
     struct object_view v;
     const struct scenemap_door *door;
     float dir[3], at[3];
-    int index = hero(&v);
+    int index = hero(&v), thing;
 
-    if (index < 0 || !input_pressed(INPUT_POINTER_PRIMARY)) {
+    if (index < 0) {
+        return;
+    }
+    if (input_pressed(INPUT_CONFIRM) && (thing = focus(index, &v)) >= 0) {
+        use(index, thing);
+        return;
+    }
+    if (!input_pressed(INPUT_POINTER_PRIMARY)) {
+        return;
+    }
+    if ((thing = pointed(index, g_input.pointer_x, g_input.pointer_y)) >= 0 && use(index, thing)) {
         return;
     }
     camera_ray(s_camera, (float)(g_input.pointer_x - s_origin_x), (float)(g_input.pointer_y - s_origin_y), dir);
@@ -77,10 +182,11 @@ void player_frame(void)
     door = scenemap_door_hit(s_map, s_camera->eye, dir);
     if (door != NULL && (scenemap_hit(s_map, s_camera->eye, dir, at) < 0
                          || dist2(s_camera->eye, door->point) <= dist2(s_camera->eye, at))) {
-        use(door);
+        use_door(door);
         return;
     }
     if (scenemap_hit(s_map, s_camera->eye, dir, at) >= 0) {
+        use_cancel(index);
         movement_walk_to(index, at);
     }
 }
@@ -139,7 +245,8 @@ void player_tick(void)
         ahead[0] = v.position[0] + dx / d * DOOR_REACH;
         ahead[1] = v.position[1];
         ahead[2] = v.position[2] + dz / d * DOOR_REACH;
-        use(scenemap_door_crossed(s_map, v.position, ahead));
+        use_door(scenemap_door_crossed(s_map, v.position, ahead));
+        use_cancel(index);
     }
     movement_steer(index, dx, dz);
 }
@@ -152,11 +259,53 @@ int player_focus(float *x, float *y)
     return hero(&v) >= 0 && camera_project(s_camera, v.position, x, y, &depth);
 }
 
+/* A thing the use action offers: a shut chest. */
+int player_usable(int object)
+{
+    u32 address = object_address(object);
+    const u8 *p = address != 0 ? script_memory(address, OBJECT_SIZE) : NULL;
+
+    return p != NULL && (rd_u32(p + OBJECT_FLAGS) & OBJECT_FLAG_INANIMATE)
+        && (rd_u32(p + OBJECT_ID) & OBJECT_ID_CHARACTER) == TREASURE_ID
+        && rd_u32(p + OBJECT_STATE) == TREASURE_SHUT;
+}
+
+int player_use_named(const char *name)
+{
+    struct object_view v;
+    int index = hero(&v), i;
+
+    for (i = 0; index >= 0 && i < OBJECT_VIEW_MAX; i++) {
+        struct object_view o;
+
+        if (i != index && object_view(i, &o) && strcasecmp(o.name, name) == 0) {
+            return use(index, i);
+        }
+    }
+    return 0;
+}
+
+int player_pick_up(void)
+{
+    struct object_view v;
+    int index = hero(&v), i;
+
+    for (i = 0; index >= 0 && i < GROUND_MAX; i++) {
+        if (use_ground(index, i)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int player_walk_to(const float point[3])
 {
     struct object_view v;
     int index = hero(&v);
 
+    if (index >= 0) {
+        use_cancel(index);
+    }
     return index >= 0 && movement_walk_to(index, point);
 }
 
@@ -170,7 +319,7 @@ int player_use_door(int letter)
     }
     for (i = 0; i < s_map->door_count; i++) {
         if (s_map->door[i].letter == letter) {
-            use(&s_map->door[i]);
+            use_door(&s_map->door[i]);
             return s_door == &s_map->door[i];
         }
     }
@@ -187,6 +336,14 @@ void player_log_where(int tick)
                 v.position[0], v.position[1], v.position[2]);
     } else {
         slv_log("where: tick %d, control %d, no hero\n", tick, control_mode());
+    }
+    for (index = 0; index < OBJECT_VIEW_MAX; index++) {
+        struct object_view o;
+
+        if (object_view(index, &o)) {
+            slv_log("where: %s at %.0f %.0f %.0f, state %u\n", o.name, o.position[0], o.position[1], o.position[2],
+                    (unsigned)rd_u32(script_memory(object_address(index) + OBJECT_STATE, 4)));
+        }
     }
     for (index = 0; s_map != NULL && index < s_map->door_count; index++) {
         const struct scenemap_door *d = &s_map->door[index];

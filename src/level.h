@@ -8,7 +8,9 @@
  *   level:  0 u32 name   4 u32 the scene table   8, 12 u32 (0 in the file)
  *   scene:  0 u32 name   4 u32 version: 0 the scene's own .PAK, else
  *                              repN.PAK in its folder (silver.exe 0x004B7CC8)
- *           8 .. 63 not known yet
+ *           8 u32 its act: the scene's script chooses by it (o9.0x8),
+ *                engine function 278 sets it
+ *           12 .. 63: +0x0C on the doors' flags (door.h), +0x30 flags
  *
  * Checked on the CD release: 13 levels, 397 scenes.
  */
@@ -21,6 +23,7 @@
 #define LEVEL_ENTRY_SIZE 16
 #define SCENE_ENTRY_SIZE 64
 #define SCENE_ENTRY_VERSION 4
+#define SCENE_ENTRY_ACT 8
 
 /* Where a new game starts (silver.exe 0x004466F4). */
 #define LEVEL_START "VERDANTE"

@@ -613,6 +613,54 @@ object in the character's part +0x70 by the entry's +0x14 (1: +0xE4;
 calls a routine for each kind, and the model in the hand comes after
 (`0x004FE4A0`).
 
+Engine function 174 (`char_equipped_item` `0x00504128`) answers the
+item object of an index a character has equipped; 181
+(`native_remove_item` `0x00451D44`) takes an item off its character,
+out of its pie (`pie_remove_item` `0x0044E8E4`) and frees it.
+
+## Chests and items on the ground
+
+A click on an object (`char_click_object` `0x004B5234`) goes by its
+flags: a character with flag 0x20000 (N) is talked to (`0x0042D620`),
+0x8 (F) attacked, 0x80000 (B) opened (`char_open_object`
+`0x004E0D68`). The hero walks there with an aim (`char_walk_with_aim`
+`0x004B85A0`: the point snapped to the floor, the kind at part +0x7C
++0x104, the target at part +0x70 +4), and on arrival
+`char_aim_reached` (`0x004C8910`, a switch on the kind at
+`0x004C8A44`) acts: kind 7 opens a TREASURE (`treasure_open`
+`0x00541E08`) or a MIMIC (`0x005426F4`) nearer than 350, in state 14
+or 17, then the hero stands.
+
+`treasure.c`: place word 14 starts a chest shut (`treasure_start`
+`0x00541A80`), 11, 12 and 15 open (`treasure_start_open`
+`0x00541CA4`, its own animation 2, OPENED). Opening plays its own
+animation 0 (FLIPOPEN, the character's own list: variable 17, pairs of
+{entries, count}, an entry 0x18 bytes {name, slot}, loaded by
+`char_own_anims_load` `0x0046DDE4`), and `treasure_tick`
+(`0x00541F4C`) throws the items that drop (count at +0xD0) in a fan in
+front of it, one every 0 to 15 ticks, while fewer than 20 lie on the
+ground. Angles are in 1/256 degree; `0x005D8E7C` is the cosine table
+and `0x00632E7C` the sine table.
+
+A dropped item (`item_drop` `0x004FE970`, `item_put` `0x004FEC54`)
+starts 8 above its owner and flies (`item_fly` `0x004FF4FC`): 0.55 of
+gravity a tick down to -30, the floor under it found by a ray from 40
+above (`floor_under` `0x005000B0`), its horizontal speed stopped by a
+wall or no floor; it rests 1 above the floor. Its model is
+`chars/ITEMS/<name>.CHR`, the entry's +0x20 name without a leading
+digit; `item_slot_new` (`0x004422C4`) holds 44. A click on one
+(`char_pick_up_click` `0x004B6BFC`) picks it up when in reach
+(`item_in_reach` `0x004F7574`: 200 up or down; the character's +0x34
+by 1.2 and the item entry's +0x30 across), else walks there with kind
+5; `item_pick_up` (`0x004F57C4`) adds it to the global pie and does
+not equip it.
+
+Engine function 278 is `set_scene_act` (`0x004BB058`): a scene
+entry's +8, which the scene's script chooses by; leaving a scene runs
+its script's entry 2 first (`scene_leave` `0x004BB4AC`). Function 178
+(`0x00430FE0`) takes a character out of the game: the heroes aiming
+at it stand (`char_aimers_stand` `0x00430E74`) and it is freed (`0x004C68FC`).
+
 ## The characters' AI
 
 `ai_init` (`0x0048BF5C`) fills a new character's part +0xD8 (0xA44

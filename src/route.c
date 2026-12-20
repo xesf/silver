@@ -13,13 +13,15 @@
 #define ROUTE_MAX 256
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_WHERE };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_WHERE };
+#define ROUTE_NAME_SIZE 32
 
 struct order {
     int tick;
     enum order_kind kind;
     float point[3];
     int letter;
+    char name[ROUTE_NAME_SIZE];
 };
 
 static struct order s_orders[ROUTE_MAX];
@@ -57,6 +59,10 @@ int route_load(const char *path)
                    && letter >= 'A' && letter <= 'Z') {
             o.kind = ORDER_DOOR;
             o.letter = letter - 'A';
+        } else if (strcmp(word, "use") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
+            o.kind = ORDER_USE;
+        } else if (strcmp(word, "pickup") == 0) {
+            o.kind = ORDER_PICK_UP;
         } else if (strcmp(word, "where") == 0) {
             o.kind = ORDER_WHERE;
         } else {
@@ -88,6 +94,14 @@ void route_tick(int tick)
             if (!player_walk_to(o->point)) {
                 slv_log("route: tick %d: no walk to %.0f %.0f %.0f\n", tick, o->point[0], o->point[1],
                         o->point[2]);
+            }
+        } else if (o->kind == ORDER_USE) {
+            if (!player_use_named(o->name)) {
+                slv_log("route: tick %d: %s not used\n", tick, o->name);
+            }
+        } else if (o->kind == ORDER_PICK_UP) {
+            if (!player_pick_up()) {
+                slv_log("route: tick %d: nothing picked up\n", tick);
             }
         } else if (!player_use_door(o->letter)) {
             slv_log("route: tick %d: door %c not used\n", tick, 'A' + o->letter);

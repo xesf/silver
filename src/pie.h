@@ -57,6 +57,30 @@ const char *pie_node_token(int node);
  * object of item `index`, or 0. */
 u32 pie_item_in_global(int index);
 
+/* The first item object in a character's pie (nodes, octants and places
+ * in order, as the chest takes them, 0x00542135), or 0. */
+u32 pie_first_item(u32 owner);
+
+/* silver.exe 0x0044E8E4 pie_remove_item: takes an item object out of
+ * its owner's pie, the item kept. */
+void pie_remove_item(u32 owner, u32 item);
+
+/* silver.exe 0x0044E34C pie_add_item: puts an item object in its
+ * owner's pie (a hero's goes to the global pie). The item it ends as,
+ * or 0 when there is no room. */
+u32 pie_give(u32 item, u32 owner);
+
+/* silver.exe 0x004F4F98 item_free: an item object and its second. */
+void pie_item_free(u32 item);
+
+/* An item object's index in the item table, or -1. */
+int pie_item_index(u32 item);
+
+/* The model an item object lies on the ground as: its script name
+ * without a leading digit (0x004F41D2), chars/ITEMS/<name>.CHR through
+ * the model cache (0x004F4E0C). NULL when it has none. */
+const char *pie_item_model(u32 item);
+
 /* `--items`: adds the start items and prints the global pie. */
 void pie_check(void);
 

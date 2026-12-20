@@ -12,19 +12,9 @@
 #include "object.h"
 #include "script.h"
 
-/* The object (object.c). */
-#define OBJECT_SIZE 0x27C
-#define OBJECT_MAGIC 0x05464563u
-#define OBJECT_STATE 0x14               /* 9: only behaviours 0 and 11 run (0x0048DA99) */
-#define OBJECT_STATE_9 9
-#define OBJECT_FLAGS_18 0x18
-#define OBJECT_FLAGS_1C 0x1C
-#define OBJECT_FLAGS 0x20
-#define OBJECT_NAME 0x24
-#define OBJECT_STANDING 13              /* +0x14 of a character standing (0x004C73A0) */
+/* The object (object.h). */
+#define OBJECT_STATE_9 9                /* only behaviours 0 and 11 run (0x0048DA99) */
 #define FLAGS_FLIES 0x40000u            /* +0x20 (+0x22 bit 4): behaviour 10 flies it (0x0049B5AB) */
-#define OBJECT_PART_80 0x80
-#define OBJECT_PART_D8 0xD8             /* the AI block */
 #define OBJECT_PART_D8_SIZE 0xA44
 
 /* Flags the runner reads (0x0048DA3B): +0x18 bit 0x100 keeps the AI

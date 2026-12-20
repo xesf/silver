@@ -27,7 +27,6 @@
 #define NATIVE_TIMER_PAST 297           /* 0x00434C88 */
 #define NATIVE_TIMER_BETWEEN 298        /* 0x00434CCC */
 #define NATIVE_TALKING_WITH 295         /* 0x00432B84 */
-#define VAR_TALKED_TO 32                /* 0x0068D650: read by 295 and the action lists */
 
 /* 0x00592A84: 1 when the player started the conversation by talking to
  * a character (0x0042DAC4, which also keeps it at 0x00592A80), 0 when
@@ -526,7 +525,7 @@ static s32 native_talking_with(s32 object, s32 b, s32 c, s32 e)
         slv_log("Accessing NULL Object (f295)\n");
         return 0;
     }
-    return object == script_variable(VAR_TALKED_TO) && control_mode() == CONTROL_DIALOG && s_by_player;
+    return object == script_variable(SCRIPT_VAR_TALKED_TO) && control_mode() == CONTROL_DIALOG && s_by_player;
 }
 
 /* Engine function 75 (silver.exe 0x0042DDE8, 0x0042DFA8

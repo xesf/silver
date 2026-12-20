@@ -17,7 +17,7 @@
 #define NATIVE_ANIM_CHANGED 92      /* 0x0043112C */
 #define ANIM_DIR "chars/ANIMS/"     /* "SILVER\CHARS\" "ANIMS" "\" (0x005830D0) */
 #define ANIM_SUFFIX ".ANM"          /* 0x005830EC */
-#define NAME_SIZE 16
+#define NAME_SIZE 40                /* ours: "<character>/<name>" for a character's own */
 #define PATH_SIZE 64
 #define SPEED 1.0f                  /* the model's +0x5C */
 
@@ -30,27 +30,21 @@ struct playing {
     int handle;                     /* 0: none */
     float base;                     /* the clock at frame 0 (anim player +0x24) */
     int asked;                      /* the animation function 92 saw first (model +0x80), 0 none */
+    int held;                       /* the one that ended last: the model keeps its last pose */
 };
 
 static struct loaded s_loaded[CHARANIM_SCENE_MAX];
 static int s_loaded_count;
 static struct playing s_playing[OBJECT_VIEW_MAX];
 
-/* silver.exe 0x004BC654 native_anim_load. The original loads the file
- * as a resource each time; here a name already loaded is answered
- * again. */
-int charanim_load(const char *name)
+/* Loads a path once, by its key: its handle, 0 when it cannot. */
+static int load(const char *key, const char *path)
 {
-    char path[PATH_SIZE];
     struct loaded *l;
     int i;
 
-    if (name == NULL) {
-        slv_log("charanim: name_p != NULL\n");
-        return 0;
-    }
     for (i = 0; i < s_loaded_count; i++) {
-        if (strcasecmp(s_loaded[i].name, name) == 0) {
+        if (strcasecmp(s_loaded[i].name, key) == 0) {
             return i + 1;
         }
     }
@@ -59,14 +53,42 @@ int charanim_load(const char *name)
         return 0;
     }
     l = &s_loaded[s_loaded_count];
-    snprintf(path, sizeof(path), ANIM_DIR "%s" ANIM_SUFFIX, name);
     if (anim_load(&l->anim, path) != ANIM_OK) {
         slv_log("charanim: cannot load %s\n", path);
         return 0;
     }
-    snprintf(l->name, sizeof(l->name), "%s", name);
+    snprintf(l->name, sizeof(l->name), "%s", key);
     s_loaded_count++;
     return s_loaded_count;
+}
+
+/* silver.exe 0x004BC654 native_anim_load. The original loads the file
+ * as a resource each time; here a name already loaded is answered
+ * again. */
+int charanim_load(const char *name)
+{
+    char path[PATH_SIZE];
+
+    if (name == NULL) {
+        slv_log("charanim: name_p != NULL\n");
+        return 0;
+    }
+    snprintf(path, sizeof(path), ANIM_DIR "%s" ANIM_SUFFIX, name);
+    return load(name, path);
+}
+
+/* silver.exe 0x0046DDE4's path: "SILVER\CHARS\" (0x00563680), the
+ * character, "\" (0x0057DB7C), the name, ".ANM" (0x0057DB74). */
+int charanim_load_own(const char *character, const char *name)
+{
+    char path[PATH_SIZE], key[NAME_SIZE];
+
+    if (character == NULL || name == NULL) {
+        return 0;
+    }
+    snprintf(path, sizeof(path), "chars/%s/%s" ANIM_SUFFIX, character, name);
+    snprintf(key, sizeof(key), "%s/%s", character, name);
+    return load(key, path);
 }
 
 const struct anim *charanim_get(int handle)
@@ -81,6 +103,7 @@ void charanim_play(int object, int handle, int frame)
         return;
     }
     s_playing[object].handle = handle;
+    s_playing[object].held = 0;
     s_playing[object].base = g_clock - (float)frame;
 }
 
@@ -124,9 +147,23 @@ void charanim_tick(void)
 
         if (a != NULL && !loops(a)
             && (g_clock - s_playing[i].base) * SPEED >= (float)(a->frames - 1)) {
+            s_playing[i].held = s_playing[i].handle;
             s_playing[i].handle = 0;
         }
     }
+}
+
+int charanim_held(int object, const struct anim **anim, float *frame)
+{
+    const struct anim *a;
+
+    if (object < 0 || object >= OBJECT_VIEW_MAX || (a = charanim_get(s_playing[object].held)) == NULL
+        || a->frames <= 0) {
+        return 0;
+    }
+    *anim = a;
+    *frame = (float)(a->frames - 1);
+    return 1;
 }
 
 int charanim_handle(int object)
@@ -139,6 +176,7 @@ void charanim_forget(int object)
     if (object >= 0 && object < OBJECT_VIEW_MAX) {
         s_playing[object].handle = 0;
         s_playing[object].asked = 0;
+        s_playing[object].held = 0;
     }
 }
 

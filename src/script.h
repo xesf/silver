@@ -92,12 +92,15 @@ enum {
     SCRIPT_VAR_MOUSE_X = 4,         /* 0x0055CFEC */
     SCRIPT_VAR_MOUSE_Y = 5,         /* 0x0055CFF0 */
     SCRIPT_VAR_SOUND_EVENTS = 14,   /* 0x00691A24: the sound lists, a race each (sfxdefs.sct) */
+    SCRIPT_VAR_SECOND_ANIMS = 16,   /* 0x005D8404: a character's second animation list (its script; 0x0046E138) */
+    SCRIPT_VAR_OWN_ANIMS = 17,      /* 0x005D840C: a character's own animations (its script; 0x0046DDE4) */
     SCRIPT_VAR_CHARACTER_ITEMS = 18,    /* 0x00565E44: a new character's items, {index, flags} to -1 (its script) */
     SCRIPT_VAR_PLACE_X = 22,        /* 0x0069235C: where the next scene animation goes */
     SCRIPT_VAR_PLACE_Y = 23,        /* 0x00692358 */
     SCRIPT_VAR_EQUIP_ITEM_2 = 24,   /* 0x00565E4C: of those, one to equip, after the other */
     SCRIPT_VAR_LEVELS = 26,         /* 0x0069166C: the level table (levels.sct) */
     SCRIPT_VAR_TICKS = 29,          /* 0x00691654: one more each tick (0x00444FF7); the scripts reset it */
+    SCRIPT_VAR_TALKED_TO = 32,      /* 0x0068D650: what the player clicked on last, talked to (0x004B5259) */
     SCRIPT_VAR_CHARACTERS = 33,     /* 0x005D3AEC: the character table (charstat.sct) */
     SCRIPT_VAR_ITEMS = 34,          /* 0x00691A08: the item table (weapons.sct) */
     SCRIPT_VAR_ITEM_COUNT = 35,     /* 0x00691A04: its entries, counted by the engine */

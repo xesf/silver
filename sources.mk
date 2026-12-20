@@ -20,6 +20,8 @@ ENGINE_SRC := \
 	src/ai.c \
 	src/items.c \
 	src/pie.c \
+	src/ground.c \
+	src/treasure.c \
 	src/sceneanim.c \
 	src/sfx.c \
 	src/stream.c \
@@ -35,6 +37,7 @@ ENGINE_SRC := \
 	src/movement.c \
 	src/player.c \
 	src/route.c \
+	src/use.c \
 	src/door.c \
 	src/textbox.c \
 	src/scenedepth.c \

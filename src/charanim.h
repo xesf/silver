@@ -26,6 +26,11 @@
  * it cannot. */
 int charanim_load(const char *name);
 
+/* Loads a character's own animation, chars/<character>/<name>.ANM
+ * (silver.exe 0x0046DDE4, object_own_anim gives the names): its handle,
+ * 0 when it cannot. */
+int charanim_load_own(const char *character, const char *name);
+
 /* A handle's animation, or NULL. */
 const struct anim *charanim_get(int handle);
 
@@ -34,6 +39,11 @@ void charanim_play(int object, int handle, int frame);
 
 /* An object's animation and frame now: 0 when it has none. */
 int charanim_playing(int object, const struct anim **anim, float *frame);
+
+/* The animation that ended last on an object and its last frame, the
+ * pose its model keeps (the original's model is not posed again once
+ * its player has stopped): 0 when there is none, or another plays. */
+int charanim_held(int object, const struct anim **anim, float *frame);
 
 /* The handle an object plays, 0 for none. */
 int charanim_handle(int object);
