@@ -219,6 +219,10 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 #define NATIVE_TAG 268              /* 0x0042A218 */
 #define NATIVE_CHARACTER_ID 102     /* 0x004366AC */
 #define NATIVE_ON_PANEL 259         /* 0x00455454 */
+#define NATIVE_SET_HANDLE 265       /* 0x00446984 (handle.c) */
+#define HANDLES 4                   /* pairs in the table */
+#define HANDLE_NONE (-1)
+#define OBJECT_HANDLE 0x68          /* the pair's first word; what reads it is not known */
 #define FLAGS_1C_ON_PANEL 0x04000000u /* set by engine function 259; read by the panel (not found yet) */
 #define NATIVE_TAG_ALL 264          /* 0x0042A190 */
 #define NATIVE_TEMPLATE_AI 81       /* 0x0048DFC0 */
@@ -1172,6 +1176,33 @@ static s32 native_on_panel(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00446984: f265(character, n), pair n (0 to 3; -1 none)
+ * of charstat.sct's table (variable 78): its first word goes in +0x68,
+ * its second, unless -1, picks a frame of the panel's sprite bank
+ * (0x00592A58) for +0xCC. Ours keeps no frame: nothing draws it yet. */
+static s32 native_set_handle(s32 object, s32 n, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_SET_HANDLE);
+    u32 table = (u32)script_variable(SCRIPT_VAR_HANDLES);
+    const u8 *pair = table != 0 && n >= 0 && n < HANDLES ? script_memory(table + 8 * (u32)n, 8) : NULL;
+    u8 *p = o != NULL ? script_memory(o->address, OBJECT_SIZE) : NULL;
+
+    (void)c;
+    (void)d;
+    if (p == NULL) {
+        return 0;
+    }
+    if (n >= HANDLES) {
+        slv_log("f%d: no handle %d\n", NATIVE_SET_HANDLE, (int)n);
+    }
+    if (n == HANDLE_NONE) {
+        wr_u32(p + OBJECT_HANDLE, 0);
+    } else if (pair != NULL) {
+        wr_u32(p + OBJECT_HANDLE, rd_u32(pair));
+    }
+    return 0;
+}
+
 /* silver.exe 0x00431640: f103(object), the address of its position
  * in whole units (toward zero), in one vector every call shares. */
 static s32 native_position_whole(s32 object, s32 b, s32 c, s32 d)
@@ -1785,6 +1816,7 @@ static const struct {
     { NATIVE_POSITION_WHOLE, native_position_whole },
     { NATIVE_CHARACTER_ID, native_character_id },
     { NATIVE_ON_PANEL, native_on_panel },
+    { NATIVE_SET_HANDLE, native_set_handle },
     { NATIVE_POSITION, native_position },
     { NATIVE_SCALE, native_scale },
     { NATIVE_RANDOM, native_random },

@@ -24,6 +24,8 @@
 #define NATIVE_WALK_TO_POINT 26     /* 0x0042E720 */
 #define NATIVE_FACE_CHARACTER 23    /* 0x0042F26C */
 #define NATIVE_FACE_EACH_OTHER 227  /* 0x0042F750 */
+#define NATIVE_WALK_OUT 43          /* 0x00432540 */
+#define MOVE_WALKS_OUT 0xF0         /* movement +0xF0: set as it walks out by a door */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
 #define ID_CHARACTER_SHIFT 16
@@ -442,6 +444,41 @@ static s32 native_walk_to(s32 object, s32 x, s32 y, s32 z)
     return 0;
 }
 
+/* silver.exe 0x00432540: f43(character, letter), the character walks
+ * out through a door: movement +0xF0 set (the walks out, 0x004324B2
+ * and 0x004348EF, set it too; a character's reset 0x004C5D76 clears it;
+ * what reads it is not found yet), then engine function 24 to the
+ * door's point (its slot's +0x40, 0x00691674 by the door's +0x2B high
+ * nibble), each coordinate cut to a whole number. */
+static s32 native_walk_out(s32 object, s32 letter, s32 c, s32 d)
+{
+    u32 part = word_at((u32)object + OBJECT_PART_7C);
+    int i;
+
+    (void)c;
+    (void)d;
+    if (object_index((u32)object) < 0 || s_map == NULL) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_WALK_OUT);
+        return 0;
+    }
+    if (part != 0) {
+        u8 *p = script_memory(part + MOVE_WALKS_OUT, 4);
+
+        if (p != NULL) {
+            wr_u32(p, 1);
+        }
+    }
+    for (i = 0; i < s_map->door_count; i++) {
+        const struct scenemap_door *door = &s_map->door[i];
+
+        if (door->letter == letter) {
+            return native_walk_to(object, (s32)door->point[0], (s32)door->point[1], (s32)door->point[2]);
+        }
+    }
+    slv_log("f%d: no door %c\n", NATIVE_WALK_OUT, 'A' + letter);
+    return 0;
+}
+
 /* silver.exe 0x0042E720: f26(object, &x y z), engine function 24 with
  * the point at an address. */
 static s32 native_walk_to_point(s32 object, s32 point, s32 c, s32 d)
@@ -657,4 +694,5 @@ void movement_init_natives(void)
     script_set_native(NATIVE_WALK_STATE_1, native_walk_state_1);
     script_set_native(NATIVE_FLY_TO, native_fly_to);
     script_set_native(NATIVE_WALK_TO_CHARACTER, native_walk_to_character);
+    script_set_native(NATIVE_WALK_OUT, native_walk_out);
 }

@@ -1452,3 +1452,8 @@ that walked its AI list to the end goes on (`0x00511710`).
   to the fight behaviours, `ai_group_done` (`0x0049C564`) ends the group,
   and `generate_group_done` (`0x0051003C`) answers whether a generator
   still sends members. `0x0048C984` sets a behaviour's level.
+- Engine function 43 `char_walk_out` (`0x00432540`): a character walks
+  to a door's point, movement +0xF0 set. Engine function 265
+  `char_set_handle` (`0x00446984`, handle.c): one of four pairs of
+  charstat.sct's table (variable 78, `0x005D3AE0`) for +0x68 and a panel
+  frame (`0x00592A58`) for +0xCC.
