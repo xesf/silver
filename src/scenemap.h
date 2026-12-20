@@ -114,6 +114,15 @@ void scenemap_vertex(const struct scenemap *map, int vertex, float out[3]);
 /* The walk zone under x z, or -1. */
 int scenemap_zone_at(const struct scenemap *map, float x, float z);
 
+/* Of the walk zones under x z, the one whose floor is nearest height y
+ * (floors over one another: a ledge, a stair), or -1. Ours: the
+ * original keeps each character's own zone (movement +0x44). */
+int scenemap_zone_near(const struct scenemap *map, float x, float y, float z);
+
+/* Of the walk zones under x z, the highest whose floor is below height
+ * y by more than `gap`, or -1. */
+int scenemap_zone_below(const struct scenemap *map, float x, float y, float z, float gap);
+
 /* A zone's floor height at x z. */
 float scenemap_floor(const struct scenemap *map, int zone, float x, float z);
 

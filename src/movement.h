@@ -71,4 +71,8 @@ void movement_init_natives(void);
  * object to the other. */
 int movement_can_reach(int from, int to);
 
+/* Engine function 41's drop: the character jumps from its perch to the
+ * floor below or ahead. 1 when it found one. */
+int movement_drop(int object);
+
 #endif

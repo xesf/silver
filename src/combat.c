@@ -651,8 +651,9 @@ static void fight(int index)
     dx = t.position[0] - v.position[0];
     dz = t.position[2] - v.position[2];
     if (dx * dx + dz * dz > FIGHT_REACH * FIGHT_REACH) {
-        if (!movement_walking(index)) {
-            movement_walk_to(index, t.position);
+        if (!movement_walking(index) && !movement_walk_to(index, t.position)
+            && (ai_running_mask(object_address(index)) & (1u << AI_BEHAVIOUR_MELEE))) {
+            movement_drop(index);       /* ours: behaviour 9 off its perch (ai.c) */
         }
         return;
     }

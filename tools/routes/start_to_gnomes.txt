@@ -1,10 +1,12 @@
-# A new game from the start to the gnomes' entrance: the training, the
+# A new game from the start to the gnomes' libraries: the training, the
 # grunts in Davhouse, Barabott, SubArch, Dockside, Barabott again,
 # ExBarrac, Barrlink, Havenadd's gate, H_ToRain, the rebel camp (both
 # acts with Duke), the caves and the tomb, the gnomes' outer gate (the
-# talk with the Wizard's door, Grandad's barge). The heal orders stand
-# in for the potions a player drinks. Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=155500
+# talk with the Wizard's door, Grandad's barge), the entrance fight,
+# EASTOWER, MIDDLE, GNOLIB1 (the imps off their perch), GNOSNAKE and
+# GNOLIB2. The heal orders stand in for the potions a player drinks.
+# Run (src/route.h):
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=193500
 10000 door C
 11000 use TREASURE
 12500 pickup
@@ -331,3 +333,105 @@
 150000 where
 152000 where
 155000 where
+155200 fight
+155500 heal
+155700 fight
+156000 heal
+156200 fight
+156500 heal
+156700 fight
+157000 heal
+157200 fight
+157500 heal
+157700 fight
+158000 heal
+158200 fight
+158500 heal
+158700 fight
+159000 heal
+159200 fight
+159500 heal
+159700 fight
+160000 heal
+160200 fight
+160500 heal
+160700 fight
+161000 heal
+161200 fight
+161500 heal
+161700 fight
+162000 heal
+162200 fight
+162500 heal
+162700 fight
+163000 heal
+163600 door B
+166000 walk 1670 600 -2700
+166600 walk 1650 403 -3100
+167200 walk 1500 -100 -3400
+167800 walk 900 -600 -3600
+168400 walk 428 -991 -3500
+169000 fight
+169300 heal
+169500 fight
+169800 heal
+170000 fight
+170300 heal
+170500 fight
+170800 heal
+171000 fight
+171300 heal
+171500 where
+171600 walk 1670 600 -2700
+172200 walk 1650 403 -3100
+172800 walk 900 -600 -3600
+173400 where
+173500 door B
+176000 fight
+176400 fight
+176800 heal
+176900 where
+177000 door D
+179000 fight
+179300 heal
+179500 fight
+179800 heal
+180000 fight
+180300 heal
+180500 fight
+180800 heal
+181000 fight
+181300 heal
+181500 fight
+181800 heal
+182000 fight
+182300 heal
+182500 fight
+182800 heal
+183000 fight
+183300 heal
+183500 fight
+183800 heal
+184000 fight
+184300 heal
+184500 fight
+184800 heal
+185000 fight
+185300 heal
+185500 fight
+185800 heal
+186000 where
+186100 fight
+186500 fight
+186900 heal
+187000 where
+187100 door A
+189100 fight
+189500 fight
+189900 heal
+190000 where
+190100 door B
+192100 fight
+192500 fight
+192900 heal
+193000 where

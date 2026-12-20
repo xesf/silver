@@ -63,6 +63,8 @@ u32 ai_paused(u32 object);
 /* The behaviours running or paused, a bit each. */
 u32 ai_running_mask(u32 object);
 
+#define AI_BEHAVIOUR_MELEE 9        /* closes in and strikes (0x004AFD50) */
+
 /* A generator's character with a behaviour value (its token 6):
  * behaviour 1 set to `value`. */
 void ai_generated(u32 object, s32 value);

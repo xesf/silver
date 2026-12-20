@@ -1666,6 +1666,7 @@ static s32 native_stand(s32 object, s32 b, s32 c, s32 d)
     (void)d;
     if (o != NULL) {
         object_stand((int)(o - s_objects));
+        player_stop_door((int)(o - s_objects));
     }
     return 0;
 }

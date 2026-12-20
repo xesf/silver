@@ -318,6 +318,43 @@ int scenemap_zone_at(const struct scenemap *map, float x, float z)
     return -1;
 }
 
+int scenemap_zone_near(const struct scenemap *map, float x, float y, float z)
+{
+    int i, best = -1;
+    float gap = 0;
+
+    for (i = 0; i < map->zone_count; i++) {
+        if (inside(map, &map->zones[i], x, z)) {
+            float d = scenemap_floor(map, i, x, z) - y;
+
+            d = d < 0 ? -d : d;
+            if (best < 0 || d < gap) {
+                best = i;
+                gap = d;
+            }
+        }
+    }
+    return best;
+}
+
+int scenemap_zone_below(const struct scenemap *map, float x, float y, float z, float gap)
+{
+    int i, best = -1;
+    float top = 0;
+
+    for (i = 0; i < map->zone_count; i++) {
+        if (inside(map, &map->zones[i], x, z)) {
+            float f = scenemap_floor(map, i, x, z);
+
+            if (f < y - gap && (best < 0 || f > top)) {
+                best = i;
+                top = f;
+            }
+        }
+    }
+    return best;
+}
+
 float scenemap_floor(const struct scenemap *map, int zone, float x, float z)
 {
     const struct scenemap_zone *o = &map->zones[zone];

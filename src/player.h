@@ -62,6 +62,10 @@ int player_use_door(int letter);
  * first selected hero takes the party through it, whatever its flags.
  * Ours: at once, without the walk out (0x0053AD70). 1 when it did. */
 int player_door_walk(int object, int letter);
+
+/* Engine function 95 stops a character: a hero walking out by a door
+ * stays. */
+void player_stop_door(int object);
 void player_log_where(int tick);
 
 /* The hero's place in the picture, to follow: 0 when there is none. */

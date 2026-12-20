@@ -169,10 +169,10 @@ int findpath_find(const struct scenemap *map, const float from[3], const float t
     int ok = 0;
 
     out->count = 0;
-    if (map->zone_count == 0 || (goal = scenemap_zone_at(map, to[0], to[2])) < 0) {
+    if (map->zone_count == 0 || (goal = scenemap_zone_near(map, to[0], to[1], to[2])) < 0) {
         return 0;
     }
-    start = scenemap_zone_at(map, from[0], from[2]);
+    start = scenemap_zone_near(map, from[0], from[1], from[2]);
     if (start < 0) {
         /* Off the floor: the nearest zone's centre (ours). */
         float best = 0, c[3];
@@ -293,7 +293,7 @@ int findpath_find(const struct scenemap *map, const float from[3], const float t
 
     /* Each point on its floor. */
     for (i = 0; ok && i < out->count; i++) {
-        int z = scenemap_zone_at(map, out->point[i][0], out->point[i][2]);
+        int z = scenemap_zone_near(map, out->point[i][0], out->point[i][1], out->point[i][2]);
 
         if (z >= 0) {
             out->point[i][1] = scenemap_floor(map, z, out->point[i][0], out->point[i][2]);

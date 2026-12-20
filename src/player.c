@@ -35,8 +35,19 @@ static float s_walk_point[3];      /* 0x0068D628: where the player last sent the
 #define NATIVE_WALK_POINT_Y 116     /* 0x004B6A94 */
 #define NATIVE_WALK_POINT_RESET 220 /* 0x004B6A14 */
 #define WALK_POINT_RESET 0.5f       /* 0x005822D8 */
+#define NATIVE_GOING_OUT 57         /* 0x0053AF14 (door.c) */
+#define DOOR_WALK_TICKS 1           /* ours: the walk out lasts a tick, for engine function 57 */
 static int s_origin_x, s_origin_y;
 static const struct scenemap_door *s_door;
+static int s_door_wait;                 /* ticks before the party leaves by s_door */
+static int s_door_hero;                 /* the hero who walks out */
+
+static void go_out(const struct scenemap_door *door, int hero)
+{
+    s_door = door;
+    s_door_wait = DOOR_WALK_TICKS;
+    s_door_hero = hero;
+}
 
 void player_set_scene(const struct camera *camera, const struct scenemap *map, int origin_x, int origin_y)
 {
@@ -53,6 +64,10 @@ const struct scenemap_door *player_take_door(void)
 {
     const struct scenemap_door *door = s_door;
 
+    if (s_door_wait > 0) {
+        s_door_wait--;
+        return NULL;
+    }
     s_door = NULL;
     return door;
 }
@@ -60,7 +75,7 @@ const struct scenemap_door *player_take_door(void)
 static void use_door(const struct scenemap_door *door)
 {
     if (door != NULL && s_door == NULL && door_use(door)) {
-        s_door = door;
+        go_out(door, object_first_selected());
     }
 }
 
@@ -302,8 +317,35 @@ static s32 native_walk_point_reset(s32 a, s32 b, s32 c, s32 d)
     return 0;
 }
 
+void player_stop_door(int object)
+{
+    if (s_door != NULL && object == s_door_hero) {
+        s_door = NULL;
+        s_door_wait = 0;
+    }
+}
+
+/* silver.exe 0x0053AF14: f57(character), whether it walks out by a door
+ * (the door walk's state +0xA8: 1 and not yet past the door's reach
+ * times 0x00588F40, or 2). Ours: the hero who goes out, the tick before
+ * the party leaves; engine function 95 then stops it. */
+static s32 native_going_out(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = object_index((u32)object);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (object == 0 || index < 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_GOING_OUT);
+        return 0;
+    }
+    return s_door != NULL && index == s_door_hero;
+}
+
 void player_init_natives(void)
 {
+    script_set_native(NATIVE_GOING_OUT, native_going_out);
     script_set_native(NATIVE_WALK_POINT_Y, native_walk_point_y);
     script_set_native(NATIVE_WALK_POINT_RESET, native_walk_point_reset);
 }
@@ -475,7 +517,7 @@ int player_door_walk(int object, int letter)
     }
     for (i = 0; i < s_map->door_count; i++) {
         if (s_map->door[i].letter == letter) {
-            s_door = &s_map->door[i];
+            go_out(&s_map->door[i], object);
             return 1;
         }
     }
@@ -514,8 +556,9 @@ void player_log_where(int tick)
         struct object_view o;
 
         if (object_view(index, &o)) {
-            slv_log("where: %s at %.0f %.0f %.0f, state %u\n", o.name, o.position[0], o.position[1], o.position[2],
-                    (unsigned)rd_u32(script_memory(object_address(index) + OBJECT_STATE, 4)));
+            slv_log("where: %s at %.0f %.0f %.0f, state %u, flags 0x%08X\n", o.name, o.position[0], o.position[1],
+                    o.position[2], (unsigned)rd_u32(script_memory(object_address(index) + OBJECT_STATE, 4)),
+                    (unsigned)rd_u32(script_memory(object_address(index) + OBJECT_FLAGS, 4)));
         }
     }
     for (index = 0; s_map != NULL && index < s_map->door_count; index++) {

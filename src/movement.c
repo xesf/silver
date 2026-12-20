@@ -35,6 +35,16 @@
 #define NATIVE_TURN_TO_POINT 29     /* 0x0049117C (ai.c) */
 #define NATIVE_FACE_NOW 33          /* 0x0043129C (dialog.c) */
 #define NATIVE_GO_THROUGH_DOOR 44   /* 0x0042EAF0 (dialog.c) */
+#define NATIVE_TURN_TO_CHARACTER 28 /* 0x00490F10 (ai.c) */
+#define NATIVE_DROP_DOWN 41         /* 0x004E1770 (char.c) */
+#define NATIVE_PATH_MODE 271        /* 0x00488E64 (findpath.c) */
+#define MOVE_PATH 0x40              /* movement +0x40: its path record */
+#define PATH_MODE 0x08              /* the path record's +0x08, engine function 271's */
+#define FLAGS_18_DROPPED 0x08800000u /* +0x1A |= 0x880 (0x004E18B4) */
+#define FLAGS_1C_DROPPED 0x08000000u /* +0x1F |= 8 (0x004E18BD) */
+#define DROP_GAP 1.0f               /* ours: a floor lower than this is another one */
+#define DROP_STEP 16.0f             /* ours: how far forward each try looks for floor */
+#define DROP_REACH 1024.0f          /* ours: no further */
 #define DOOR_LETTERS 8              /* 0x0042EC0C: a door is 0 .. 7 */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
@@ -396,7 +406,7 @@ void movement_tick(void)
 /* Where a step from `from` by dx dz lands on the floor; 0 when off it. */
 static int step_to(const float from[3], float dx, float dz, float out[3])
 {
-    int zone = scenemap_zone_at(s_map, from[0] + dx, from[2] + dz);
+    int zone = scenemap_zone_near(s_map, from[0] + dx, from[1], from[2] + dz);
 
     if (zone < 0) {
         return 0;
@@ -838,6 +848,95 @@ static s32 native_turn_to_point(s32 object, s32 point, s32 c, s32 d)
     return native_face_at(object, point, c, d);
 }
 
+/* silver.exe 0x00490F10: f28(character, other), it turns to face the
+ * other (part +0x70 +0x6C mode 2, +0x68 the other, the turn routine
+ * 0x004CE0F0 as engine function 29's). Ours: at once. */
+static s32 native_turn_to_character(s32 object, s32 other, s32 c, s32 d)
+{
+    struct object_view v;
+
+    (void)c;
+    (void)d;
+    if (object == 0 || other == 0 || !object_view(object_index((u32)other), &v)) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_TURN_TO_CHARACTER);
+        return 0;
+    }
+    movement_face(object_index((u32)object), v.position);
+    return 0;
+}
+
+/* silver.exe 0x004E1770: f41(character), 200 ticks on (0x00448658) it
+ * drops (0x004E18A0): flags +0x1A |= 0x880 and +0x1F |= 8, its flight
+ * stopped, then it falls to the floor under it (0x004BC9F0), state 0x22
+ * when it is near, else 0x23 and a jump down in steps (0x004E19E8,
+ * the floor looked up at each, its velocity movement +0x58). Ours: at
+ * once, on the first floor below its own (a perch, a walk zone no other
+ * joins) straight down or forward along its facing. */
+int movement_drop(int i)
+{
+    u32 object = object_address(i);
+    struct object_view v;
+    int zone = -1;
+    u8 *p;
+
+    if (object == 0 || !object_view(i, &v)) {
+        return 0;
+    }
+    if ((p = script_memory((u32)object + OBJECT_FLAGS_18, 8)) != NULL) {
+        wr_u32(p, rd_u32(p) | FLAGS_18_DROPPED);
+        wr_u32(p + 4, rd_u32(p + 4) | FLAGS_1C_DROPPED);
+    }
+    s_fliers[i].count = 0;
+    set_moving((u32)object, 0);
+    if (s_map != NULL) {
+        float out = 0, fx = sinf(v.angle / DEGREES_A_RADIAN), fz = cosf(v.angle / DEGREES_A_RADIAN);
+
+        for (zone = -1; zone < 0 && out <= DROP_REACH; out += DROP_STEP) {
+            zone = scenemap_zone_below(s_map, v.position[0] + fx * out, v.position[1], v.position[2] + fz * out, DROP_GAP);
+            if (zone >= 0) {
+                v.position[0] += fx * out;
+                v.position[2] += fz * out;
+                v.position[1] = scenemap_floor(s_map, zone, v.position[0], v.position[2]);
+                object_place(i, v.position, v.angle);
+            }
+        }
+    }
+    return zone >= 0;
+}
+
+static s32 native_drop_down(s32 object, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (object == 0 || object_index((u32)object) < 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_DROP_DOWN);
+        return 0;
+    }
+    movement_drop(object_index((u32)object));
+    return 0;
+}
+
+/* silver.exe 0x00488E64: f271(character, mode), its path record's +0x08
+ * (movement +0x40). Not read by ours yet. */
+static s32 native_path_mode(s32 object, s32 mode, s32 c, s32 d)
+{
+    u32 move = word_at((u32)object + OBJECT_PART_7C);
+    u32 path = move != 0 ? word_at(move + MOVE_PATH) : 0;
+    u8 *p = path != 0 ? script_memory(path + PATH_MODE, 4) : NULL;
+
+    (void)c;
+    (void)d;
+    if (object == 0 || object_index((u32)object) < 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_PATH_MODE);
+        return 0;
+    }
+    if (p != NULL) {
+        wr_u32(p, (u32)mode);
+    }
+    return 0;
+}
+
 /* silver.exe 0x0042EAF0: f44(character, door 0 .. 7), the character
  * goes through the door (0x004B7C28 scene_door_find, then 0x0053AD70,
  * the door walk: from the door slot's +0x40 point through its +0x10
@@ -915,6 +1014,9 @@ void movement_init_natives(void)
     script_set_native(NATIVE_TURN_TO_POINT, native_turn_to_point);
     script_set_native(NATIVE_FACE_NOW, native_face_now);
     script_set_native(NATIVE_GO_THROUGH_DOOR, native_go_through_door);
+    script_set_native(NATIVE_TURN_TO_CHARACTER, native_turn_to_character);
+    script_set_native(NATIVE_DROP_DOWN, native_drop_down);
+    script_set_native(NATIVE_PATH_MODE, native_path_mode);
     script_set_native(NATIVE_WALK_TO, native_walk_to);
     script_set_native(NATIVE_WALK_TO_POINT, native_walk_to_point);
     script_set_native(NATIVE_ARRIVED, native_arrived);

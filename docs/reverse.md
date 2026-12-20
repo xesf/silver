@@ -1520,3 +1520,23 @@ that walked its AI list to the end goes on (`0x00511710`).
   +0xBC, state +0xA8). Engine function 300 sets the model's +0x80 to
   the animation it starts (`0x00437B3B`), so engine function 92 waits
   for that one to end; a character that stops walking keeps it.
+- Through the gnomes: engine function 57 `char_going_out` (`0x0053AF14`:
+  whether a character is on its door walk, state +0xA8 1 and not yet
+  past the door's reach times `0x00588F40`, or 2); ours holds the
+  party's exit one tick so a script sees it, and engine function 95
+  stops it. 28 `char_turn_to_char` (`0x00490F10`: part +0x70 +0x6C
+  mode 2, +0x68 the other, then the turn routine). 41 `char_drop_down`
+  (`0x004E1770`): `char_drop_start` (`0x004E18A0`) sets +0x1A |= 0x880
+  and +0x1F |= 8, finds the floor of the character's zone (movement
+  +0x2FC from +0x44, `0x004BC9F0` the plane), and goes to state 0x22
+  near it or 0x23 above it; `char_drop_tick` (`0x004E19E8`) falls by
+  the velocity at movement +0x58 plus the gravity at `0x004C2E0C`.
+  271 `path_set_mode` (`0x00488E64`: movement +0x40 +8). Behaviour 9
+  `ai_melee` (`0x004AFD50`): its record +0x10 block (AI +0x684) holds
+  its own words; state 1 waits for a target, 13 chooses, 4 strikes in
+  reach (`0x004B0D34`, a routine by weapon kind), 10 walks to the target
+  (`0x0047B834`), 15 leaves by the way out at movement +0x348
+  (`0x00484AD8`, `0x00484E00`). `door_enemy_threat` (`0x004BA578`)
+  counts an enemy running behaviour 9 (AI +0x678) as a threat. The walk
+  zones are 2D polygons that can lie over one another (a perch, a
+  stair): ours picks the one whose floor is nearest the point's height.
