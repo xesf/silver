@@ -643,6 +643,7 @@ static s32 new_character(const char *given)
     if (flags & FLAG_HERO_BIT) {
         hero_add(o);
     }
+    ai_hero_start(o->address);          /* 0x004C4D55 */
     return (s32)o->address;
 }
 

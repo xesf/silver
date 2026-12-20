@@ -1160,6 +1160,7 @@ static void behaviour_combat(u32 object)
  * 8 0x00409F3C, 9 0x0040DC80, ... */
 #define VARIANTS 20                     /* 0x0048D204: 0 .. 19 */
 #define VARIANT_COMPANION 4
+#define VARIANT_HERO 17                 /* 0x0040E4F0 (ai_hero.c), every hero's (0x004C4D55) */
 
 /* Variant 4's fields (0x004A7020). */
 #define AI_COMPANION_WAIT 0x08          /* ticks standing before it looks again */
@@ -1261,7 +1262,7 @@ static void companion_follow(u32 object, u32 leader, float reach)
  * +0x104, 3 and 14: ours walks it to where he stands, again every
  * 20 ticks), 0x00514FC0 in a cutscene, and the stand event
  * 0x004C73A0 after 200 ticks. */
-static void variant_companion(u32 object)
+static void variant_companion(u32 object, int hero)
 {
     u32 block = block_of(object), record = record_of(object, BEHAVIOUR_FIGHT);
     u32 part = rd(object + OBJECT_PART_70), leader = rd(block + AI_LEADER), lpart, hitter;
@@ -1271,6 +1272,17 @@ static void variant_companion(u32 object)
 
     if (combat_dying(self) || part == 0) {
         return;
+    }
+    if (hero) {
+        int first = object_first_selected();
+        u32 now = first >= 0 ? object_address(first) : 0;
+
+        if (now == object || now == 0 || state == OBJECT_STATE_DOWN) {
+            return;                     /* the player leads it */
+        }
+        if (leader != now && rd(record + REC_STATE) != COMPANION_START) {
+            wr(block + AI_LEADER, leader = now);
+        }
     }
     if (leader != 0 && object_index(leader) < 0) {
         wr(block + AI_LEADER, leader = 0);
@@ -1285,7 +1297,11 @@ static void variant_companion(u32 object)
     lstate = leader != 0 ? rd(leader + OBJECT_STATE) : 0;
     switch (rd(record + REC_STATE)) {
     case COMPANION_START:
-        leader = (u32)script_call(NATIVE_FIND_CHARACTER, LEADER_ID, 0, 0, 0);
+        if (hero) {
+            leader = object_first_selected() >= 0 ? object_address(object_first_selected()) : 0;
+        } else {
+            leader = (u32)script_call(NATIVE_FIND_CHARACTER, LEADER_ID, 0, 0, 0);
+        }
         wr(block + AI_LEADER, leader);
         if (leader != 0) {
             slv_log("ai: %s follows %s\n", name_of(object), name_of(leader));
@@ -1387,6 +1403,27 @@ static void variant_companion(u32 object)
         break;
     default:
         break;
+    }
+}
+
+/* silver.exe 0x0040E4F0: variant 17, a hero's (ai_hero.c). A hero the
+ * player does not lead follows the first selected hero and takes up
+ * his foe (part +0x70's +4, into AI +0x9E4), or the one that hit it.
+ * Read only in part: ours runs it as variant 4 with the first selected
+ * hero as the leader. Not done: its start (behaviours 0 and 11, stats
+ * +0x40 1000000, movement +0xE4 .. +0xEC 30, 360, 120), its states 4,
+ * 7 and 8, and 0x004108A8, 0x0040EAB4, 0x0040EFE0, 0x0040FA28. */
+static s32 native_variant(s32 object, s32 variant, s32 c, s32 d);
+
+static void variant_hero(u32 object)
+{
+    variant_companion(object, 1);
+}
+
+void ai_hero_start(u32 object)
+{
+    if (valid(object) && (rd(object + OBJECT_FLAGS) & OBJECT_FLAG_HERO) && !(rd(object + OBJECT_FLAGS) & OBJECT_FLAG_NPC)) {
+        native_variant((s32)object, VARIANT_HERO, 0, 0);
     }
 }
 
@@ -1772,7 +1809,9 @@ static void behaviour_fight(u32 object)
     static u8 s_variant_missing[VARIANTS];
 
     if (variant == VARIANT_COMPANION) {
-        variant_companion(object);
+        variant_companion(object, 0);
+    } else if (variant == VARIANT_HERO) {
+        variant_hero(object);
     } else if (variant == VARIANT_DEMON) {
         variant_demon(object);
     } else if (variant < VARIANTS && s_variant_missing[variant]++ == 0) {

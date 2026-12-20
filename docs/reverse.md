@@ -1615,3 +1615,11 @@ that walked its AI list to the end goes on (`0x00511710`).
   act 3, and his engine function 44 through door A takes the party
   there; ours sends the party when his door walk ends, as the reader of
   the exit data is not found yet.
+- Every hero that is not an NPC gets behaviour 2's variant 17
+  (`0x0040E4F0`, from `ai_hero.c`) when it is made (`0x004C4D55` in
+  `object_new_character`). The hero the player does not lead follows
+  the first selected hero and fights its foes. Ours runs it as variant
+  4 (the companion) with the first selected hero as leader; its own
+  states 4, 7 and 8 and its helpers `0x004108A8`, `0x0040EAB4`,
+  `0x0040EFE0` and `0x0040FA28` are not read yet. The variant table
+  is at `0x00564144`, 0xB0 bytes an entry.

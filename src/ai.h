@@ -26,6 +26,10 @@
 /* silver.exe 0x0048BF5C ai_init: a new character's AI block. */
 void ai_init(u32 object);
 
+/* silver.exe 0x004C4D55: a hero (not an NPC) made runs behaviour 2's
+ * variant 17, a hero's. */
+void ai_hero_start(u32 object);
+
 /* The character at this address was freed. */
 void ai_forget(u32 object);
 
