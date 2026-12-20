@@ -17,10 +17,12 @@
 # back to the Wizard's tower, and Othias: his fire magic, his chest
 # (David's sword, the steel key) and the way out to Wizenter, then
 # back through Rain and Haven to Winter: SNOW, the ice caves (the
-# wyvern of ICECAVE1) and ICECAVE4, where Angus is beaten. The heal
+# wyvern of ICECAVE1) and ICECAVE4, where Angus is beaten, the ice orb in ICE_TOMB (Stipe),
+# and back by Haven to the gnomes' entrance: Whittle and Professor
+# Velding (Spires, Thaddeus in Lower Rain). The heal
 # orders stand in for the potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=692300
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=760100
 10000 door C
 11000 use TREASURE
 12500 pickup
@@ -2570,4 +2572,259 @@
 687950 fight
 688100 heal
 688200 where
-692200 where
+688300 door B
+692000 where
+692100 pickup
+696000 where
+700000 fight
+700150 heal
+700250 fight
+700400 heal
+700500 where
+700600 door A
+700850 heal
+701100 heal
+701350 heal
+701600 heal
+701850 heal
+702100 heal
+702350 heal
+702600 heal
+702850 heal
+703000 fight
+703150 heal
+703250 fight
+703400 heal
+703500 fight
+703650 heal
+703750 fight
+703900 heal
+704000 where
+704100 door A
+704350 heal
+704600 heal
+704850 heal
+705100 heal
+705350 heal
+705600 heal
+705850 heal
+706100 heal
+706350 heal
+706500 fight
+706650 heal
+706750 fight
+706900 heal
+707000 fight
+707150 heal
+707250 fight
+707400 heal
+707500 fight
+707650 heal
+707750 fight
+707900 heal
+708000 where
+708100 door A
+708350 heal
+708600 heal
+708850 heal
+709100 heal
+709350 heal
+709600 heal
+709850 heal
+710100 heal
+710350 heal
+710500 fight
+710650 heal
+710750 fight
+710900 heal
+711000 fight
+711150 heal
+711250 fight
+711400 heal
+711500 fight
+711650 heal
+711750 fight
+711900 heal
+712000 fight
+712150 heal
+712250 fight
+712400 heal
+712500 where
+712600 door A
+712850 heal
+713100 heal
+713350 heal
+713600 heal
+713850 heal
+714100 heal
+714350 heal
+714600 heal
+714850 heal
+715000 fight
+715150 heal
+715250 fight
+715400 heal
+715500 fight
+715650 heal
+715750 fight
+715900 heal
+716000 fight
+716150 heal
+716250 fight
+716400 heal
+716500 fight
+716650 heal
+716750 fight
+716900 heal
+717000 where
+717100 door A
+717350 heal
+717600 heal
+717850 heal
+718100 heal
+718350 heal
+718600 heal
+718850 heal
+719100 heal
+719350 heal
+719500 fight
+719650 heal
+719750 fight
+719900 heal
+720000 fight
+720150 heal
+720250 fight
+720400 heal
+720500 fight
+720650 heal
+720750 fight
+720900 heal
+721000 where
+721100 door A
+721350 heal
+721600 heal
+721850 heal
+722100 heal
+722350 heal
+722600 heal
+722850 heal
+723100 heal
+723350 heal
+723500 fight
+723650 heal
+723750 fight
+723900 heal
+724000 where
+724100 door B
+724350 heal
+724600 heal
+724850 heal
+725100 heal
+725350 heal
+725600 heal
+725850 heal
+726100 heal
+726350 heal
+726500 fight
+726650 heal
+726750 fight
+726900 heal
+727000 where
+727100 door C
+727350 heal
+727600 heal
+727850 heal
+728100 heal
+728350 heal
+728600 heal
+728850 heal
+729100 heal
+729350 heal
+729500 fight
+729650 heal
+729750 fight
+729900 heal
+730000 where
+730100 door C
+730350 heal
+730600 heal
+730850 heal
+731100 heal
+731350 heal
+731600 heal
+731850 heal
+732100 heal
+732350 heal
+732500 fight
+732650 heal
+732750 fight
+732900 heal
+733000 where
+733100 door B
+733350 heal
+733600 heal
+733850 heal
+734100 heal
+734350 heal
+734600 heal
+734850 heal
+735100 heal
+735350 heal
+735500 fight
+735650 heal
+735750 fight
+735900 heal
+736000 where
+736100 door A
+736350 heal
+736600 heal
+736850 heal
+737100 heal
+737350 heal
+737600 heal
+737850 heal
+738100 heal
+738350 heal
+738500 fight
+738650 heal
+738750 fight
+738900 heal
+739000 where
+739100 door B
+739350 heal
+739600 heal
+739850 heal
+740100 heal
+740350 heal
+740600 heal
+740850 heal
+741100 heal
+741350 heal
+741500 fight
+741650 heal
+741750 fight
+741900 heal
+742000 fight
+742150 heal
+742250 fight
+742400 heal
+742500 fight
+742650 heal
+742750 fight
+742900 heal
+743000 where
+743100 door A
+743350 heal
+743600 heal
+743850 heal
+744100 heal
+744350 heal
+744600 heal
+744850 heal
+745100 heal
+745350 heal
+745500 where
+750000 where
+750100 use PROF_VEL
+755000 where
+760000 where
