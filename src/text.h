@@ -92,6 +92,11 @@ void text_free(struct text_file *tf);
 /* The record for `key` (exact case), or NULL. */
 const struct text_record *text_find(const struct text_file *tf, const char *key);
 
+/* A token of the global text: in `conversation`, the sequence `name`
+ * (both without case), its first text's record; NULL when there is
+ * none. The interface's words (conversation MENU) are tokens. */
+const struct text_record *text_token(const struct text_file *tf, const char *conversation, const char *name);
+
 /* The text for `key`, or `key` itself when the file has none, so a
  * missing text shows as its key rather than as nothing. */
 const char *text_get(const struct text_file *tf, const char *key);

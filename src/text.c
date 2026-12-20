@@ -252,6 +252,41 @@ const struct text_record *text_find(const struct text_file *tf, const char *key)
     return NULL;
 }
 
+/* A sequence by its name, without case; the last of that name. */
+static const struct text_sequence *text_sequence(const struct text_file *tf, const char *name)
+{
+    int i;
+
+    for (i = tf->sequence_count - 1; i >= 0; i--) {
+        if (strcasecmp(tf->sequences[i].name, name) == 0) {
+            return &tf->sequences[i];
+        }
+    }
+    return NULL;
+}
+
+/* silver.exe 0x00435BD0 text_token. The original compares upper-cased
+ * names, and stops when the token is not found. */
+const struct text_record *text_token(const struct text_file *tf, const char *conversation, const char *name)
+{
+    const struct text_conversation *c = NULL;
+    int i;
+
+    for (i = 0; i < tf->conversation_count && c == NULL; i++) {
+        if (strcasecmp(tf->conversations[i].name, conversation) == 0) {
+            c = &tf->conversations[i];
+        }
+    }
+    for (i = 0; c != NULL && i < c->count; i++) {
+        if (strcasecmp(c->sequences[i], name) == 0) {
+            const struct text_sequence *seq = text_sequence(tf, c->sequences[i]);
+
+            return seq != NULL && seq->count > 0 ? text_find(tf, seq->items[0]) : NULL;
+        }
+    }
+    return NULL;
+}
+
 const char *text_get(const struct text_file *tf, const char *key)
 {
     const struct text_record *r = text_find(tf, key);

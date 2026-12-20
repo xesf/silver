@@ -79,7 +79,12 @@ Its music plays (section 5). The conversations play with their speech
 read whole), with the timer (213, 297, 298), the control mode (118,
 273), animations that end (92) and the scene change a script asks for
 (230): the opening cutscene plays to its end and the game goes on to
-David's house, where the next conversation starts. Next: that scene's
+David's house, where the next conversation starts. The items
+(`src/items.c`: `weapons.SCT`'s table, named from the global text)
+and the inventory, the original's pie (`src/pie.c`): engine functions
+6 (an item to a character, the party's three of a kind, stacking) and
+48; not yet equipping an item, items on the ground, nor the pie on the
+screen. Next: that scene's
 functions (106, 288, 13, 19, 47, 103, 53, 194, 95), the text box and
 the choices, the player's control, the interface.
 Result: Silver playable from start to end with the mouse, as the

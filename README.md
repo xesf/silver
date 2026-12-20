@@ -95,6 +95,7 @@ install. To use another folder, give `--data=<folder>` or set
 ./silver --movie=intro/silver2.smk --frame=60 --shot=logo.ppm
 ./silver --texts                       # read every text file
 ./silver --scripts                     # load and decode every script
+./silver --items                       # the item table and the party's pie
 make check                             # every scene, bank, text, script and video must read
 make shots                             # sample scenes, the menu, the first scene in 4:3, 16:10, 16:9
 ```

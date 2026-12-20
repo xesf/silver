@@ -20,6 +20,7 @@ checked.
 | `chars/**/*.CHR` (models) | `src/model.h` | Known: the chunks, meshes, polygons, texture, skeleton and each bone's meshes; the layouts in `src/model.c`. All 388 of the CD and Steam releases read (`--models`, `make check`); `chars/oldman/OLDMAN.CHR` has an older skeleton (fixed point bones) and is counted apart. |
 | `chars/**/*.ANM` (animations) | `src/anim.h` | Known: the tracks (position, rotation, scale) and their keys; the layout in `src/anim.c`. All 1595 of the CD release read (`--anims`, `make check`); 3 copies of an older `KNOCKDWN.ANM` in character folders (track headers ending with 0x4F) are counted apart. A rotation key's quaternion is the key before's times its axis and angle in all 14882 pairs. |
 | `chars/TEMPLATE.GBL` | `src/anim.h` | The 7 template skeletons the animations are made for: their bones' offsets (`--anims`). |
+| `chars/ITEMS/weapons.SCT` (items) | `src/items.h` | The item table (variable 34): 0x60 byte entries to a first word of -1, their place in the pie, kind, flags, names and icon; the fields read so far in `src/items.h`. All 122 of the CD read and their names are in the global text (`--items` lists them, and the pie the party gets from the whole start list: 92 items, each in its place). |
 | `fixed.pal` | `src/game.c` | 256 colours, 8 bits a component, 768 bytes. CD 1 `SETUP/FIXED.PAL` and the Steam file are the same. |
 
 ## Characters (.CHR, .ANM)

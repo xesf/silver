@@ -1,0 +1,59 @@
+/*
+ * pie.h - what the characters carry: the pie, the original's name for
+ * the inventory and the ring the player picks items from (pie.c).
+ *
+ * A pie is 12 nodes (silver.exe 0x0044DFE4 pie_new, 0x1740 bytes). A
+ * node has 8 octants; an octant either leads to another node or holds up
+ * to 9 item objects. The root's octants lead to the item kinds, and the
+ * backpack's first three to the inventory, the potions and the keys:
+ *
+ *   MAIN      0 FOOD, 1 INV_ORBS, 2 RANGED, 3 MAGICAL, 4 BACKPACK,
+ *             5 SHIELDS, 6 SWORDS, 7 SPECIALS
+ *   BACKPACK  0 INVENT, 1 POTIONS, 2 KEYS, 3 to 7 items
+ *
+ * An item's entry says its node and octant (items.h). The heroes share
+ * one pie, the global inventory (0x005D764C); every other character has
+ * its own (the object's +0xD4).
+ *
+ * An item object is an engine object (flags 0x80, items.h) in script
+ * memory: the scripts get it from engine function 6 and pass it back.
+ */
+
+#ifndef SLV_PIE_H
+#define SLV_PIE_H
+
+#include "silver.h"
+
+enum {
+    PIE_MAIN, PIE_INVENT, PIE_INV_ORBS, PIE_RANGED, PIE_MAGICAL, PIE_BACKPACK,
+    PIE_SHIELDS, PIE_SWORDS, PIE_SPECIALS, PIE_POTIONS, PIE_FOOD, PIE_KEYS,
+    PIE_NODES
+};
+#define PIE_OCTANTS 8
+#define PIE_OCTANT_ITEMS 9
+
+/* A new game (silver.exe 0x004504C0): the global pie, with the items
+ * the party starts with (0x004E39C0), and the engine functions. */
+void pie_new_game(void);
+
+/* Frees every pie and item object. */
+void pie_free_all(void);
+
+/* A character is freed: its pie and the items in it go too. */
+void pie_forget(u32 owner);
+
+/* The item objects in a pie's octant: up to PIE_OCTANT_ITEMS, 0 for an
+ * empty place. `owner` 0 is the global pie. 0 when there is none. */
+int pie_octant(u32 owner, int node, int octant, u32 items[PIE_OCTANT_ITEMS]);
+
+/* A node's name in the global text (conversation MENU): "MAIN" ... */
+const char *pie_node_token(int node);
+
+/* silver.exe 0x0050358C item_in_global_inventory: the party's item
+ * object of item `index`, or 0. */
+u32 pie_item_in_global(int index);
+
+/* `--items`: adds the start items and prints the global pie. */
+void pie_check(void);
+
+#endif /* SLV_PIE_H */

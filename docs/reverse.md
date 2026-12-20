@@ -549,9 +549,44 @@ model's +0x40 at +0x80 and answers when it changes.
 A scene change (`f230`) is kind 2 of `0x00693618`; the game loop
 (`0x004453FC`) enters the scene and `0x004BAA98` places the party.
 
+## Items and the pie
+
+`items_load` (`0x004464F0`, from `game_new_init` after the character
+scripts) runs `\silver\chars\items\weapons.sct`, whose entry 0 sets
+the item table (variable 34, `g_items` `0x00691A08`), and counts it
+into `g_item_count` (`0x00691A04`). `items_name_all` (`0x00506450`)
+gives each its name shown, from `text_token` (`0x00435BD0`:
+conversation MENU of the global text, the sequence of that name, its
+first text).
+
+The inventory is the pie (`pie.c` in the original). `pie_new`
+(`0x0044DFE4`) makes one of 12 nodes of 0x1F0 bytes
+(`pie_node_init` `0x0044EA1C`, `pie_node_init_invent` `0x0044EAD8`),
+links the octants that lead on (`pie_link` `0x0044EB98`) and gives
+the octants items have their place in their icons (`pie_icons`
+`0x0044E2BC`); a hero gets the global pie, `g_global_pie`
+(`0x005D764C`, made by `pie_global_new` `0x004504C0` with the nodes'
+names, which then adds the start items, `pie_start_items`
+`0x004E39C0`). An octant is 0x3C bytes: +4 the node it leads to, +8
+its icon, +0xC its count, +0x10 nine item objects, +0x34 its total.
+
+Engine function 6 (`0x004E3A50`) calls `char_add_item` (`0x004E3CA8`):
+`item_new` (`0x004F3C08`, `item_new_one` `0x004F3C70`: an object of
+the OBJECT pool with flags 0x80) and `pie_add_item` (`0x0044E34C`),
+which finds the item's octant (`item_place` `0x005036E4`: keys and the
+backpack's items take the first free octant), stacks the four
+stacking icons (`pie_find_same` `0x00451984`, `item_stack_update`
+`0x00451A5C`) and sets the counters' flags. `pie_item_count`
+(`0x00451AE8`) holds the party to three of an item with flag 0x2000;
+`counter_add` (`0x004E407C`); `item_free` (`0x004F4F98`). Engine
+function 48 is `item_in_global_inventory` (`0x0050358C`).
+
 ## Next
 
-- The functions most called at a scene's start: 6, 188, 183, 84, 262,
+- Equipping an item (`0x005024A8`, `0x005058C8`, `0x00501788`,
+  `0x004FE4A0`, from `char_add_item`), items on the ground (function
+  154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
+- The functions most called at a scene's start: 188, 183, 84, 262,
   273, 80, 263. 188 loads a character's script
   (`SILVER\CHARS\<name>\<name>.SCT`) and 183 an animation
   (`SILVER\CHARS\ANIMS\...`); 6 and 84 call the 3D code at

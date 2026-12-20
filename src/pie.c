@@ -1,0 +1,703 @@
+/*
+ * pie.c - what the characters carry (pie.h).
+ */
+
+#include <stdio.h>
+#include <string.h>
+
+#include "items.h"
+#include "pie.h"
+#include "script.h"
+
+/* The object (object.c). */
+#define OBJECT_SIZE 0x27C
+#define OBJECT_MAGIC 0x05464563u
+#define OBJECT_FLAGS 0x20
+#define OBJECT_NAME 0x24
+#define OBJECT_NAME_SIZE 40             /* with its NUL: "Object Name '%s' Too Long" */
+#define OBJECT_FLAG_HERO 0x4u
+#define OBJECT_RANGED_COUNT 0xD0        /* a character's: its items that shoot (0x0044E62D) */
+
+/* An item object's fields (silver.exe 0x004F3C70 item_new). */
+#define ITEM_OBJECT_FLAGS_NEW 0x80u
+#define ITEM_OBJECT_IN_PIE 0x400u       /* in a pie (0x0044E5B1) */
+#define ITEM_OBJECT_SECOND 0x10C        /* the item object it comes with */
+#define ITEM_OBJECT_OWNER 0x118         /* its character; 0 for the party's */
+#define ITEM_OBJECT_ENTRY 0xE4          /* its entry in the item table */
+#define ITEM_OBJECT_154 0x154           /* 1 when made; not known */
+#define ITEM_OBJECT_158 0x158           /* 1 when made; not known */
+#define ITEM_OBJECT_STATS 0x15C         /* a ranged weapon's statistics, three times */
+#define ITEM_OBJECT_STATS_2 0x160
+#define ITEM_OBJECT_STATS_3 0x164
+#define ITEM_OBJECT_STATE 0x16C         /* engine function 6's third argument, and flags */
+#define ITEM_OBJECT_STATE_SECOND 0x40u  /* it has a second item object */
+#define ITEM_OBJECT_STATE_SHOOTS 0x1u   /* counts in its character's +0xD0 */
+
+/* Items that stack: one object, and the entry counts them
+ * (0x0044E37D): their icons. */
+static const u32 STACKING_ICONS[] = { 0x3C, 0x192, 0x194, 0x196 };
+#define STACK_MAX 3                     /* 0x00451A76 */
+#define STACK_ROW 16                    /* SCRIPT_VAR_STACK_ROWS: icon, statistics, scale, - */
+#define STACK_ROW_ICON 0
+#define STACK_ROW_STATS 4
+#define STACK_ROW_SCALE 8
+
+#define ITEM_INDEX_MAX 0x7B             /* NUM_ITEM_INDEX */
+#define THREE 3                         /* ITEM_FLAG_THREE: how many the party gets */
+
+/* SCRIPT_VAR_START_ITEMS: {index, flags}, until an index of -1. */
+#define START_ITEM 8
+#define START_ITEM_FLAGS 4
+#define START_ITEM_DROPPED 0x1u         /* "Can't Set Item Drop Flag In Global Inventory." */
+#define START_ITEM_SKIPPED 0x20u        /* skipped unless the engine's 0x00562D74 is set */
+#define START_END 0xFFFFFFFFu
+
+/* SCRIPT_VAR_WATCHED_COUNTERS: the counters at these offsets. */
+#define WATCHED_1 0x0C
+#define WATCHED_2 0x2C
+/* An item's counter (ITEM_COUNTER): {most, now, how many it gives}. */
+#define COUNTER_MOST 0
+#define COUNTER_NOW 4
+#define COUNTER_GIVES 8
+
+/* The nodes' names (0x004504C0), and the octants that lead to a node
+ * with their icons (0x0044DFE4). */
+static const char *const NODE_TOKENS[PIE_NODES] = {
+    "MAIN", "INVENT", "INV_ORBS", "RANGED", "MAGICAL", "BACKPACK",
+    "SHIELDS", "SWORDS", "SPECIALS", "POTIONS", "FOOD", "KEYS"
+};
+static const struct { int node, octant, child; u32 icon; } LINKS[] = {
+    { PIE_MAIN, 0, PIE_FOOD, 0xA2 },
+    { PIE_MAIN, 1, PIE_INV_ORBS, 0x02 },
+    { PIE_MAIN, 2, PIE_RANGED, 0x04 },
+    { PIE_MAIN, 3, PIE_MAGICAL, 0x06 },
+    { PIE_MAIN, 4, PIE_BACKPACK, 0x08 },
+    { PIE_MAIN, 5, PIE_SHIELDS, 0x0A },
+    { PIE_MAIN, 6, PIE_SWORDS, 0x0C },
+    { PIE_MAIN, 7, PIE_SPECIALS, 0x0E },
+    { PIE_BACKPACK, 1, PIE_POTIONS, 0xA0 },
+    { PIE_BACKPACK, 0, PIE_INVENT, 0x00 },  /* and a handler, 0x004511DC */
+    { PIE_BACKPACK, 2, PIE_KEYS, 0xAA }
+};
+#define LINK_COUNT ((int)(sizeof(LINKS) / sizeof(LINKS[0])))
+
+#define NO_CHILD (-1)
+#define NO_ICON 0xFFFFFFFFu
+
+struct octant {                         /* 0x3C bytes in the original */
+    int child;                          /* +4: the node it leads to, or NO_CHILD */
+    u32 icon;                           /* +8 */
+    int count;                          /* +0xC: items in it */
+    u32 items[PIE_OCTANT_ITEMS];        /* +0x10 */
+    int total;                          /* +0x34: items ever put in it */
+};
+
+struct node {                           /* 0x1F0 bytes */
+    int used;                           /* +8: octants leading on, and items put */
+    struct octant octants[PIE_OCTANTS]; /* +0x10 */
+};
+
+struct pie {
+    u32 owner;                          /* 0 for the global pie */
+    int in_use;
+    struct node nodes[PIE_NODES];
+};
+
+#define PIES_MAX 64                     /* ours: the characters with a pie at once */
+#define ITEM_OBJECTS_MAX 1024           /* ours */
+
+static struct pie s_global;
+static struct pie s_pies[PIES_MAX];
+static u32 s_item_objects[ITEM_OBJECTS_MAX];
+
+#define NATIVE_ADD_ITEM 6               /* 0x004E3A50 script_add_item_to_char_inventory */
+#define NATIVE_ITEM_IN_GLOBAL 48        /* 0x0050358C item_in_global_inventory */
+
+static u32 get(u32 address)
+{
+    const u8 *p = script_memory(address, 4);
+
+    return p != NULL ? rd_u32(p) : 0;
+}
+
+static void put(u32 address, u32 value)
+{
+    u8 *p = script_memory(address, 4);
+
+    if (p != NULL) {
+        wr_u32(p, value);
+    }
+}
+
+static int is_hero(u32 object)
+{
+    return object != 0 && (get(object + OBJECT_FLAGS) & OBJECT_FLAG_HERO) != 0;
+}
+
+/* silver.exe 0x0044EA1C pie_node_init (and 0x0044EAD8 for INVENT, the
+ * same but for its octants' unused back pointers). */
+static void node_init(struct node *n)
+{
+    int i;
+
+    memset(n, 0, sizeof(*n));
+    for (i = 0; i < PIE_OCTANTS; i++) {
+        n->octants[i].child = NO_CHILD;
+        n->octants[i].icon = NO_ICON;
+    }
+}
+
+/* silver.exe 0x0044DFE4 pie_new, after the global pie: the nodes, the
+ * octants that lead on (0x0044EB98 pie_link), and the icons of the
+ * octants items have their place in (0x0044E2BC pie_icons). */
+static void pie_init(struct pie *p, u32 owner)
+{
+    int i;
+
+    memset(p, 0, sizeof(*p));
+    p->owner = owner;
+    p->in_use = 1;
+    for (i = 0; i < PIE_NODES; i++) {
+        node_init(&p->nodes[i]);
+    }
+    for (i = 0; i < LINK_COUNT; i++) {
+        struct octant *o = &p->nodes[LINKS[i].node].octants[LINKS[i].octant];
+
+        o->icon = LINKS[i].icon;
+        o->child = LINKS[i].child;
+        p->nodes[LINKS[i].node].used++;
+    }
+    for (i = 0; i < items_count(); i++) {
+        const u8 *e = script_memory(items_entry(i), ITEM_ENTRY);
+        u32 place = rd_u32(e + ITEM_PLACE);
+        int node = (int)(place >> 16);
+
+        /* +0x36, the icon's high half, is 0 for all of them. */
+        if (place < ITEM_PLACE_FIXED_BELOW && node < PIE_NODES && rd_u32(e + ITEM_ICON) <= 0xFFFFu) {
+            p->nodes[node].octants[place & 7].icon = rd_u32(e + ITEM_ICON);
+        }
+    }
+}
+
+/* A character's pie: the global one for the party (0x0044DFE4 gives it
+ * to the heroes); made when first wanted. NULL when there is no room. */
+static struct pie *pie_of(u32 owner, int make)
+{
+    struct pie *free_pie = NULL;
+    int i;
+
+    if (owner == 0 || is_hero(owner)) {
+        return &s_global;
+    }
+    for (i = 0; i < PIES_MAX; i++) {
+        if (s_pies[i].in_use && s_pies[i].owner == owner) {
+            return &s_pies[i];
+        }
+        if (!s_pies[i].in_use && free_pie == NULL) {
+            free_pie = &s_pies[i];
+        }
+    }
+    if (!make || free_pie == NULL) {
+        return NULL;
+    }
+    pie_init(free_pie, owner);
+    return free_pie;
+}
+
+/* silver.exe 0x005036E4 item_place: an item's place, its dynamic ones
+ * made a first octant. */
+static int item_place(u32 entry, int *node, int *octant)
+{
+    u32 place = get(entry + ITEM_PLACE);
+
+    if (place == ITEM_PLACE_KEYS) {
+        place = (u32)PIE_KEYS << 16;
+    } else if (place == ITEM_PLACE_BACKPACK) {
+        place = (u32)PIE_BACKPACK << 16 | 3;
+    } else if (place >= ITEM_PLACE_FIXED_BELOW) {
+        slv_log("Illegal Type in 'item_in_chars_inventory'\n");
+        return -1;
+    }
+    *node = (int)(place >> 16);
+    *octant = (int)(place & 7);
+    if (*node >= PIE_NODES) {
+        return -1;
+    }
+    return place == get(entry + ITEM_PLACE);    /* 1: a fixed place */
+}
+
+static u32 entry_of(u32 item)
+{
+    return get(item + ITEM_OBJECT_ENTRY);
+}
+
+/* silver.exe 0x00450744: the place in an octant of an item of `entry`. */
+static int octant_has(const struct octant *o, u32 entry)
+{
+    int i;
+
+    for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+        if (o->items[i] != 0 && entry_of(o->items[i]) == entry) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* A dynamic place's octant: the first empty one, else the first holding
+ * the same item before it, from the first octant on (0x0044E46C). -1
+ * when every one is full. */
+static int find_octant(const struct node *n, int first, u32 entry)
+{
+    int empty = -1, same = -1, i;
+
+    for (i = first; i < PIE_OCTANTS; i++) {
+        const struct octant *o = &n->octants[i];
+
+        if (o->count == PIE_OCTANT_ITEMS) {
+            continue;
+        }
+        if (o->count == 0) {
+            if (empty < 0) {
+                empty = i;
+            }
+        } else if (octant_has(o, entry)) {
+            same = i;
+            break;
+        }
+    }
+    return empty >= 0 ? empty : same;
+}
+
+static void forget_item_object(u32 item)
+{
+    int i;
+
+    for (i = 0; i < ITEM_OBJECTS_MAX; i++) {
+        if (s_item_objects[i] == item) {
+            s_item_objects[i] = 0;
+            script_heap_free(item);
+        }
+    }
+}
+
+/* silver.exe 0x004F3C70 item_new_one. Not done: 0x004F3F20 and
+ * 0x004F4DB8, which set +0x168 and more. */
+static u32 item_new_one(int index)
+{
+    u32 entry = items_entry(index), item;
+    u8 *o;
+    int i;
+
+    for (i = 0; i < ITEM_OBJECTS_MAX && s_item_objects[i] != 0; i++) {
+    }
+    if (entry == 0 || i == ITEM_OBJECTS_MAX || (item = script_heap_new(OBJECT_SIZE)) == 0) {
+        return 0;
+    }
+    s_item_objects[i] = item;
+    o = script_memory(item, OBJECT_SIZE);
+    wr_u32(o, OBJECT_MAGIC);
+    wr_u32(o + OBJECT_FLAGS, ITEM_OBJECT_FLAGS_NEW);
+    snprintf((char *)o + OBJECT_NAME, OBJECT_NAME_SIZE, "%s", items_shown(index));
+    wr_u32(o + ITEM_OBJECT_ENTRY, entry);
+    wr_u32(o + ITEM_OBJECT_154, 1);
+    wr_u32(o + ITEM_OBJECT_158, 1);
+    if (get(entry + ITEM_KIND) == ITEM_KIND_RANGED) {
+        u32 stats = get(entry + ITEM_STATS);
+
+        wr_u32(o + ITEM_OBJECT_STATS, stats);
+        wr_u32(o + ITEM_OBJECT_STATS_2, stats);
+        wr_u32(o + ITEM_OBJECT_STATS_3, stats);
+    }
+    return item;
+}
+
+/* silver.exe 0x004F3C08 item_new: with its second object when its entry
+ * says so. */
+static u32 item_new(int index, u32 state)
+{
+    u32 item = item_new_one(index), entry = items_entry(index);
+
+    if (item == 0) {
+        return 0;
+    }
+    put(item + ITEM_OBJECT_STATE, state);
+    if (get(entry + ITEM_SECOND) != 0) {
+        put(item + ITEM_OBJECT_SECOND, item_new_one(index));
+        put(item + ITEM_OBJECT_STATE, get(item + ITEM_OBJECT_STATE) | ITEM_OBJECT_STATE_SECOND);
+    }
+    return item;
+}
+
+/* silver.exe 0x004F4F98 item_free, the item and its second object. */
+static void item_free(u32 item)
+{
+    u32 second = get(item + ITEM_OBJECT_SECOND);
+
+    if (second != 0) {
+        forget_item_object(second);
+    }
+    forget_item_object(item);
+}
+
+static int is_stacking(u32 entry)
+{
+    u32 icon = get(entry + ITEM_ICON);
+    size_t i;
+
+    for (i = 0; i < sizeof(STACKING_ICONS) / sizeof(STACKING_ICONS[0]); i++) {
+        if (icon == STACKING_ICONS[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x00451A5C item_stack_update: a stacking item's icon,
+ * statistics and scale from how many there are, at most three. */
+static void stack_update(u32 item)
+{
+    u32 entry = entry_of(item), row;
+    s32 count = (s32)get(entry + ITEM_STACKED);
+
+    if (count > STACK_MAX) {
+        put(entry + ITEM_STACKED, STACK_MAX);
+        return;
+    }
+    row = (u32)script_variable(SCRIPT_VAR_STACK_ROWS) + (u32)(count - 1) * STACK_ROW;
+    put(entry + ITEM_STATS, get(row + STACK_ROW_STATS));
+    put(entry + ITEM_ICON, get(row + STACK_ROW_ICON));
+    put(entry + ITEM_STACK_SCALE, get(row + STACK_ROW_SCALE));
+}
+
+/* silver.exe 0x00451984: an item object of the same entry in the
+ * octant `item` has its place in. */
+static u32 find_same(u32 owner, u32 item)
+{
+    struct pie *p = pie_of(owner, 1);
+    int node, octant, i;
+
+    if (p == NULL || item_place(entry_of(item), &node, &octant) < 0) {
+        return 0;
+    }
+    for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+        u32 other = p->nodes[node].octants[octant].items[i];
+
+        if (other != 0 && entry_of(other) == entry_of(item)) {
+            return other;
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x0044E34C pie_add_item: puts an item object in its
+ * owner's pie. The item it ends as (a stacking item joins the one
+ * there), or 0 where the original stops. */
+static u32 pie_add_item(u32 item, u32 owner)
+{
+    u32 entry = entry_of(item), counter = get(entry + ITEM_COUNTER);
+    struct pie *p = pie_of(owner, 1);
+    struct octant *o;
+    int node, octant, fixed, i;
+
+    if (p == NULL) {
+        slv_log("pie: no room for %s's pie\n", (const char *)script_memory(owner + OBJECT_NAME, 1));
+        return 0;
+    }
+    if (is_stacking(entry)) {
+        u32 same = find_same(owner, item);
+
+        if (same != 0) {
+            item_free(item);
+            put(entry + ITEM_STACKED, get(entry + ITEM_STACKED) + 1);
+            stack_update(same);
+            return same;
+        }
+        stack_update(item);
+    }
+    fixed = item_place(entry, &node, &octant);
+    if (fixed < 0) {
+        return 0;
+    }
+    if (!fixed) {
+        octant = find_octant(&p->nodes[node], octant, entry);
+        if (octant < 0) {
+            slv_log("No Dynamic Pie Slots Free.\n");
+            return 0;
+        }
+    }
+    if (node == PIE_MAIN) {
+        slv_log("Can't Add Item To Root Menu Of Pie.\n");
+        return 0;
+    }
+    o = &p->nodes[node].octants[octant];
+    if (o->child != NO_CHILD) {
+        slv_log("Trying To Add Item To a Parent Octant %d of '%s'\n", octant, NODE_TOKENS[node]);
+        return 0;
+    }
+    for (i = 0; i < PIE_OCTANT_ITEMS && o->items[i] != 0; i++) {
+    }
+    if (i == PIE_OCTANT_ITEMS) {
+        slv_log("Too Many Items In Pie Segment.\n");
+        return 0;
+    }
+    o->items[i] = item;
+    o->count++;
+    o->total++;
+    p->nodes[node].used++;
+    put(item + OBJECT_FLAGS, get(item + OBJECT_FLAGS) | ITEM_OBJECT_IN_PIE);
+    /* The original marks the second object only for kind 2 (+0x14); none has one. */
+    put(item + ITEM_OBJECT_OWNER, is_hero(owner) ? 0 : owner);
+    if (owner != 0 && ((get(item + ITEM_OBJECT_STATE) & ITEM_OBJECT_STATE_SHOOTS)
+                       || get(entry + ITEM_KIND) == ITEM_KIND_RANGED)) {
+        put(owner + OBJECT_RANGED_COUNT, get(owner + OBJECT_RANGED_COUNT) + 1);
+    }
+    if (p == &s_global && counter != 0) {
+        u32 watched = (u32)script_variable(SCRIPT_VAR_WATCHED_COUNTERS);
+
+        if (counter == get(watched + WATCHED_1)) {
+            put((u32)script_variable(SCRIPT_VAR_GOT_COUNTER_1), 1);
+        } else if (counter == get(watched + WATCHED_2)) {
+            put((u32)script_variable(SCRIPT_VAR_GOT_COUNTER_2), 1);
+        }
+    }
+    return item;
+}
+
+/* silver.exe 0x00451AE8 pie_item_count: the items in an owner's octant
+ * for item `index`: of its entry, or with the same name shown. */
+static int item_count(u32 owner, int index)
+{
+    u32 entry = items_entry(index);
+    struct pie *p = pie_of(owner, 1);
+    int node, octant, i, n = 0;
+
+    if (p == NULL || entry == 0 || item_place(entry, &node, &octant) < 0) {
+        return 0;
+    }
+    for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+        u32 item = p->nodes[node].octants[octant].items[i];
+
+        if (item != 0 && (entry_of(item) == entry
+                          || strcmp(items_shown(items_index(entry_of(item))), items_shown(index)) == 0)) {
+            n++;
+        }
+    }
+    return n;
+}
+
+/* silver.exe 0x004E407C counter_add: up to its most. */
+static void counter_add(u32 counter, s32 n)
+{
+    s32 now = (s32)get(counter + COUNTER_NOW) + n, most = (s32)get(counter + COUNTER_MOST);
+
+    put(counter + COUNTER_NOW, (u32)(now > most ? most : now));
+}
+
+/* silver.exe 0x004E3CA8 char_add_item: a new item object of item
+ * `index` in the owner's pie (0: the party's); the party gets three of
+ * an ITEM_FLAG_THREE item and never more. Not done: equipping it
+ * (0x005024A8, 0x005058C8, 0x00501788, 0x004FE4A0). */
+static u32 char_add_item(u32 owner, int index, u32 state, int equip)
+{
+    u32 entry = items_entry(index), counter, item, flags;
+    int party = owner == 0 || is_hero(owner), threes;
+
+    if (index < 0 || index >= ITEM_INDEX_MAX || entry == 0) {
+        slv_log("Ensure Failed. (index < NUM_ITEM_INDEX)\n");
+        return 0;
+    }
+    flags = get(entry + ITEM_FLAGS);
+    if (flags & ITEM_FLAG_NOT_EQUIPPED) {
+        equip = 0;
+    }
+    counter = owner == 0 ? get(entry + ITEM_COUNTER) : 0;
+    threes = party && (flags & ITEM_FLAG_THREE) && get(entry + ITEM_KIND) != ITEM_KIND_SCROLL;
+    if (threes && item_count(owner, index) >= THREE) {
+        return 0;
+    }
+    item = pie_add_item(item_new(index, state), owner);
+    if (item == 0) {
+        return 0;
+    }
+    if (counter != 0 && (s32)get(counter + COUNTER_NOW) < (s32)get(counter + COUNTER_GIVES)) {
+        counter_add(counter, (s32)get(counter + COUNTER_GIVES));
+    }
+    if (threes && item_count(owner, index) == 1) {
+        pie_add_item(item_new(index, 0), owner);
+        pie_add_item(item_new(index, 0), owner);
+    }
+    if (equip && owner != 0) {
+        slv_log("pie: equipping %s is not done\n", items_name(index));
+    }
+    return item;
+}
+
+/* Engine function 6 (silver.exe 0x004E3A50
+ * script_add_item_to_char_inventory): f6(character, item, state,
+ * equip), the item object. Not done: when a hero's backpack or keys
+ * are full, the original drops the first named item there (0x005003B4,
+ * 0x00500D94) to make room. */
+static s32 native_add_item(s32 owner, s32 index, s32 state, s32 equip)
+{
+    u32 item = char_add_item((u32)owner, (int)index, (u32)state, (int)equip);
+
+    if (item == 0) {
+        slv_log("'script_add_item_to_char_inventory' Trying To Return NULL (%s)\n", items_name((int)index));
+    }
+    return (s32)item;
+}
+
+u32 pie_item_in_global(int index)
+{
+    u32 entry = items_entry(index);
+    int node, octant, fixed, last, i;
+
+    if (entry == 0 || index >= ITEM_INDEX_MAX) {
+        slv_log("Passed 'item_in_global_inventory' An Item Index > NUM_ITEM_INDEX\n");
+        return 0;
+    }
+    fixed = item_place(entry, &node, &octant);
+    if (fixed < 0) {
+        return 0;
+    }
+    last = fixed ? octant : PIE_OCTANTS - 1;
+    for (; octant <= last; octant++) {
+        for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+            u32 item = s_global.nodes[node].octants[octant].items[i];
+
+            if (item != 0 && entry_of(item) == entry) {
+                return item;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Engine function 48 (silver.exe 0x0050358C item_in_global_inventory):
+ * f48(item). */
+static s32 native_item_in_global(s32 index, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    return (s32)pie_item_in_global((int)index);
+}
+
+/* silver.exe 0x004E39C0 pie_start_items. Every item of the CD's list
+ * is START_ITEM_SKIPPED: the party starts with nothing, unless `all`
+ * (the engine's 0x00562D74, set by something not found yet). */
+static void start_items(int all)
+{
+    u32 at = (u32)script_variable(SCRIPT_VAR_START_ITEMS);
+
+    while (at != 0 && get(at) != START_END) {
+        u32 flags = get(at + START_ITEM_FLAGS);
+
+        if (flags & START_ITEM_DROPPED) {
+            slv_log("Can't Set Item Drop Flag In Global Inventory.\n");
+        } else if (all || !(flags & START_ITEM_SKIPPED)) {
+            char_add_item(0, (int)get(at), 0, 0);
+        }
+        at += START_ITEM;
+    }
+}
+
+void pie_free_all(void)
+{
+    int i;
+
+    for (i = 0; i < ITEM_OBJECTS_MAX; i++) {
+        if (s_item_objects[i] != 0) {
+            script_heap_free(s_item_objects[i]);
+            s_item_objects[i] = 0;
+        }
+    }
+    memset(&s_global, 0, sizeof(s_global));
+    memset(s_pies, 0, sizeof(s_pies));
+    script_set_native(NATIVE_ADD_ITEM, NULL);
+    script_set_native(NATIVE_ITEM_IN_GLOBAL, NULL);
+}
+
+static void new_game(int all)
+{
+    pie_free_all();
+    pie_init(&s_global, 0);
+    script_set_native(NATIVE_ADD_ITEM, native_add_item);
+    script_set_native(NATIVE_ITEM_IN_GLOBAL, native_item_in_global);
+    start_items(all);
+}
+
+void pie_new_game(void)
+{
+    new_game(0);
+}
+
+void pie_forget(u32 owner)
+{
+    int i, n, o, k;
+
+    for (i = 0; i < PIES_MAX; i++) {
+        struct pie *p = &s_pies[i];
+
+        if (!p->in_use || p->owner != owner) {
+            continue;
+        }
+        for (n = 0; n < PIE_NODES; n++) {
+            for (o = 0; o < PIE_OCTANTS; o++) {
+                for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                    if (p->nodes[n].octants[o].items[k] != 0) {
+                        item_free(p->nodes[n].octants[o].items[k]);
+                    }
+                }
+            }
+        }
+        memset(p, 0, sizeof(*p));
+    }
+}
+
+int pie_octant(u32 owner, int node, int octant, u32 items[PIE_OCTANT_ITEMS])
+{
+    struct pie *p = pie_of(owner, 0);
+
+    if (p == NULL || !p->in_use || node < 0 || node >= PIE_NODES || octant < 0 || octant >= PIE_OCTANTS) {
+        return 0;
+    }
+    memcpy(items, p->nodes[node].octants[octant].items, sizeof(p->nodes[node].octants[octant].items));
+    return 1;
+}
+
+const char *pie_node_token(int node)
+{
+    return node >= 0 && node < PIE_NODES ? NODE_TOKENS[node] : "";
+}
+
+void pie_check(void)
+{
+    int n, o, k, items = 0;
+
+    new_game(0);
+    for (n = 0; n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            items += s_global.nodes[n].octants[o].count;
+        }
+    }
+    printf("the party starts with %d items\n", items);
+    items = 0;
+    new_game(1);
+    for (n = 0; n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            const struct octant *oc = &s_global.nodes[n].octants[o];
+
+            for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                if (oc->items[k] != 0) {
+                    printf("party: %s octant %d: %s\n", NODE_TOKENS[n], o,
+                           items_name(items_index(entry_of(oc->items[k]))));
+                    items++;
+                }
+            }
+        }
+    }
+    printf("with the whole start list (0x00562D74 set): %d items\n", items);
+    pie_free_all();
+}

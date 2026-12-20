@@ -97,10 +97,17 @@ enum {
     SCRIPT_VAR_LEVELS = 26,         /* 0x0069166C: the level table (levels.sct) */
     SCRIPT_VAR_TICKS = 29,          /* 0x00691654: one more each tick (0x00444FF7); the scripts reset it */
     SCRIPT_VAR_CHARACTERS = 33,     /* 0x005D3AEC: the character table (charstat.sct) */
+    SCRIPT_VAR_ITEMS = 34,          /* 0x00691A08: the item table (weapons.sct) */
+    SCRIPT_VAR_ITEM_COUNT = 35,     /* 0x00691A04: its entries, counted by the engine */
     SCRIPT_VAR_OBJECT = 37,         /* 0x00691A28: the running object, the fields' base */
+    SCRIPT_VAR_START_ITEMS = 49,    /* 0x00565E48: the party's first items, {index, flags} to -1 (weapons.sct) */
+    SCRIPT_VAR_WATCHED_COUNTERS = 50,   /* 0x00691A00: two item counters, +0xC and +0x2C (weapons.sct) */
+    SCRIPT_VAR_STACK_ROWS = 63,     /* 0x005D75E0: a stacking item's icon, statistics and scale by count (weapons.sct) */
     SCRIPT_VAR_TEMPLATES = 70,      /* 0x0068D370: the character templates (chartemp.sct) */
     SCRIPT_VAR_MENU_PAGE = 85,      /* 0x00692FBC */
-    SCRIPT_VAR_SOUND_STOP_NOW = 86  /* 0x0055D02C: 1 makes f89 cut a sound, not fade it */
+    SCRIPT_VAR_SOUND_STOP_NOW = 86, /* 0x0055D02C: 1 makes f89 cut a sound, not fade it */
+    SCRIPT_VAR_GOT_COUNTER_1 = 94,  /* 0x0069349C: a flag's address, set when the party gets +0xC's item */
+    SCRIPT_VAR_GOT_COUNTER_2 = 95   /* 0x006934A0: the same for +0x2C */
 };
 
 /* Engine functions the scripts call (silver.exe's table index). */

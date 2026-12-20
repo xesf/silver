@@ -76,6 +76,8 @@ check: $(TARGET)
 	    test $$status -eq 0 -a $$bad -eq 0
 	@./$(TARGET) --texts
 	@./$(TARGET) --scripts > $(BUILD)/scripts.txt
+	@./$(TARGET) --items > $(BUILD)/items.txt; status=$$?; \
+	    grep "items$$" $(BUILD)/items.txt; test $$status -eq 0
 	@./$(TARGET) --scene-scripts > $(BUILD)/scene-scripts.txt; status=$$?; \
 	    head -1 $(BUILD)/scene-scripts.txt; grep "^[0-9]* doors" $(BUILD)/scene-scripts.txt; test $$status -eq 0
 	@./$(TARGET) --script=levels/verdante/DOCKSIDE/DOCKSIDE.SCT > $(BUILD)/dockside.txt

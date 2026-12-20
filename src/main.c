@@ -15,6 +15,7 @@
 #include "silver.h"
 #include "dialog.h"
 #include "game.h"
+#include "items.h"
 #include "movieview.h"
 #include "script.h"
 #include "scriptview.h"
@@ -53,6 +54,7 @@ static void usage(void)
            "  --texts            read every text file (.eng)\n"
            "  --scripts          load and decode every script (.SCT)\n"
            "  --scene-scripts    enter every scene and run its script's start\n"
+           "  --items            list the item table (chars/items/weapons.SCT)\n"
            "  --sounds           decode every sound (.wav), check the sound events\n"
            "                     and the music table\n"
            "  --floor            in the viewer: a character at each door\n"
@@ -125,6 +127,8 @@ int main(int argc, char **argv)
             return model_check() ? 0 : 1;
         } else if (strcmp(argv[i], "--anims") == 0) {
             return anim_check() ? 0 : 1;
+        } else if (strcmp(argv[i], "--items") == 0) {
+            return items_check();
         } else if (strcmp(argv[i], "--scripts") == 0) {
             scripts = 1;
         } else if (strcmp(argv[i], "--texts") == 0) {

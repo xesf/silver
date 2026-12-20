@@ -8,8 +8,10 @@
 #include "charanim.h"
 #include "control.h"
 #include "dialog.h"
+#include "items.h"
 #include "movement.h"
 #include "object.h"
+#include "pie.h"
 #include "scenemap.h"
 #include "script.h"
 
@@ -236,6 +238,7 @@ static void object_free(struct object *o)
     s_list_count[o->list]--;
     charanim_forget((int)(o - s_objects));
     movement_forget((int)(o - s_objects));
+    pie_forget(o->address);
     memset(o, 0, sizeof(*o));
 }
 
@@ -649,6 +652,13 @@ int object_load_globals(void)
     for (i = 0; i < GLOBAL_SCRIPT_COUNT && ok; i++) {
         ok = script_run(&s_globals[i], 0);
     }
+    /* 0x00445E5D, then 0x0044D5D0's pie. */
+    if (ok && !items_load()) {
+        ok = 0;
+    }
+    if (ok) {
+        pie_new_game();
+    }
     script_set_native(NATIVE_NEW_CHARACTER, native_new_character);
     script_set_native(NATIVE_NEW_FROM_TEMPLATE, native_new_from_template);
     script_set_native(NATIVE_FIND_CHARACTER, native_find_character);
@@ -723,6 +733,8 @@ void object_shutdown(void)
     int i;
 
     object_free_all();
+    pie_free_all();
+    items_free();
     if (s_globals_loaded) {
         for (i = 0; i < GLOBAL_SCRIPT_COUNT; i++) {
             if (s_globals[i].bytes != NULL) {

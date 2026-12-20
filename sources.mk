@@ -17,6 +17,8 @@ ENGINE_SRC := \
 	src/font.c \
 	src/menu.c \
 	src/object.c \
+	src/items.c \
+	src/pie.c \
 	src/sceneanim.c \
 	src/sfx.c \
 	src/stream.c \
