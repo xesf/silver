@@ -613,13 +613,71 @@ object in the character's part +0x70 by the entry's +0x14 (1: +0xE4;
 calls a routine for each kind, and the model in the hand comes after
 (`0x004FE4A0`).
 
+## The characters' AI
+
+`ai_init` (`0x0048BF5C`) fills a new character's part +0xD8 (0xA44
+bytes): word 0 is 1 (the AI runs), and from +0x44 come 14 records of
+0xB0 bytes, copied from a template (`0x005637A4`), one per behaviour:
+its routine (+0), running (+4), its state (+8: 0 to start, 0xFFFF
+asks it to stop), a word engine function 260 sets (+0xC, 2 at first),
+20 parameters (+0x10) and 20 more for its next start (+0x60, taken by
+`ai_take_pending` `0x0048C918`). It then adds `ai_tick` (`0x0048D920`)
+to the object's timed events (`event_add` `0x00447F4C`: each tick, at
+priority 500; `events_run` `0x00447D94` runs them before the objects'
+updates). The scene's own object runs its script's entry 1 the same
+way, at priority 0 (`0x004BC4F8`).
+
+`ai_tick` does nothing when +0x18 has bit 0x100 or `0x0056379C` is set;
++0x18 bit 0x200000 stops every behaviour (unless +0x18 bit 0x2000000
+or +0x1C bit 8). A character in state 9 (+0x14) runs only behaviours 0
+and 11. Otherwise each running behaviour runs in turn, while none sets
+the block's +0x40. The block's +0x24 is the behaviour running.
+
+| Address | Name | What |
+|---|---|---|
+| `0x0048CF24`, `0x0048D2A4` | `ai_start`, `ai_start_mask` | functions 79 and 80: a behaviour not running runs at once |
+| `0x0048D564`, `0x0048D3F8` | `ai_stop`, `ai_stop_mask` | functions 70 and 71: one last run in state 0xFFFF |
+| `0x0048D778` | `ai_clear` | function 72: none running, no last run |
+| `0x00491810`, `0x004919F0` | `ai_pause`, `ai_resume` | functions 1 and 2, the paused mask at +0x3C |
+| `0x0048C5F0` | `ai_set_param` | function 262: to +0x60 before the first run, else +0x10 |
+| `0x0048CBF4`, `0x0048CD8C`, `0x0048C984` | `ai_state`, `ai_running`, `ai_set_level` | functions 101, 167, 260 |
+| `0x004A8BE0`, `0x004A8C48`, `0x004A984C` | `ai_set_list`, `ai_restart_list`, `ai_list_ended` | functions 263, 277, 166 |
+
+The routines: 0 `0x0049A1E4`, 1 `0x0049C1C4`, 2 `0x0048DB54`, 3
+`0x004B1210`, 4 `0x0040DCB0`, 5 `0x004A85A0`, 6 `0x00495A60`, 7
+`0x00495D40`, 8 `0x0049F86C`, 9 `0x004AFD50`, 10 `0x0049B3F0`, 11
+`0x0049CC80`, 12 `0x004A7FA0`, 13 `ai_list_behaviour` (`0x004A8DE4`,
+in `ai_scrpt.c`). Behaviour 13 plays a list of actions in the script's
+data (function 263, parameter 0): a kind and its arguments, kind 8
+the end; `0x00565884` gives each of the 39 kinds a start, a tick and
+its argument count. State 0 takes the list, 1 starts the action, 2
+ticks it until it moves to the next (`ai_action_next` `0x004AC4E8`);
+3 .. 19 are talks between two characters (action 9).
+`ai_list_prepare` (`0x004A94E0`) turns the animations' names (actions
+3 and 28) into handles when the list is set, and a list with action 27
+gives +0x1C the flags 0x0A007010 (the old ones kept at part +0x80's
++0x130).
+
+The actions: 0 walk to x y z (functions 24, 37), 1 / 2 turn to an
+object / a point (until state 13), 3 an animation until another plays,
+4 wait for a word to be set, 5 wait n ticks, 7 the list again, 8 end,
+9 a talk, 10 / 13 fly (197, 198), 11 wait at random, 14 / 15
+functions 34 / 32, 16 set a word, 17 walk to one of a table of points
+(at random or in turn), 21 / 22 equip / take off, 23 / 36 cast / shoot
+at the nearest, 24 / 25 / 26 functions 80 / 71 / 260, 29 walk to an
+object (25), 30 function 81, 32 75, 33 236, 34 a sound (149), 35 a
+timed event, 37 pick up an item, 38 an item. `src/ai.c` does all but
+6, 9, 12, 13, 18 .. 23, 27, 28, 31, 35 .. 38.
+`--scene-scripts` plays every scene two seconds and lists the
+behaviours and actions asked for that are not done.
+
 ## Next
 
 - Taking off an item (`0x005058C8`) and the model in the hand
   (`0x004FE4A0`), items on the ground (function
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
-- The functions most called at a scene's start: 84, 262, 80, 263.
-  84 calls the 3D code at `0x005003B4` ..
+- The AI's behaviours 0, 1, 7 and the others (`0x005637A4`), and
+  the list's talks (action 9, states 3 .. 19).
 - Sound: pan through the scene's camera, function 149 (a character's
   own sounds), the menu's sounds, the dialogue's speech, Ogg Vorbis for
   the Steam release.

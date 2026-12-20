@@ -1188,6 +1188,20 @@ int script_check_all(void)
     return total > 0 && damaged == 0 ? 0 : 1;
 }
 
+s32 script_call(int id, s32 a, s32 b, s32 c, s32 d)
+{
+    if (id < 0 || id >= SCRIPT_NATIVE_COUNT) {
+        return 0;
+    }
+    if (s_natives[id] == NULL) {
+        if (s_native_missing[id]++ == 0) {
+            slv_log("engine function %d not done yet (called by the engine)\n", id);
+        }
+        return 0;
+    }
+    return s_natives[id](a, b, c, d);
+}
+
 u32 script_native_missing(int id)
 {
     return id >= 0 && id < SCRIPT_NATIVE_COUNT ? s_native_missing[id] : 0;

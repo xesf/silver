@@ -83,6 +83,7 @@ install. To use another folder, give `--data=<folder>` or set
 ./silver --new-game                    # skip the menu: a new game's first scene
 ./silver --new-game --ticks=700 --shot=g.ppm  # the first scene 10 seconds in
 ./silver --new-game --subtitles        # the conversations' text with their speech
+./silver --new-game --scene=VERDANTE/SubArch  # the game in a scene, once the hero is made
 ./silver --viewer                      # the scene viewer, first scene
 ./silver --scene=haven/PATH            # the scene viewer at a scene
 ./silver --scene=haven/PATH --aspect=16:9

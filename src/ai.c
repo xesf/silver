@@ -1,0 +1,1113 @@
+/*
+ * ai.c - what the characters do on their own (ai.h).
+ */
+
+#include <stdio.h>
+#include <string.h>
+
+#include "ai.h"
+#include "charanim.h"
+#include "clock.h"
+#include "movement.h"
+#include "object.h"
+#include "script.h"
+
+/* The object (object.c). */
+#define OBJECT_SIZE 0x27C
+#define OBJECT_MAGIC 0x05464563u
+#define OBJECT_STATE 0x14               /* 9: only behaviours 0 and 11 run (0x0048DA99) */
+#define OBJECT_STATE_9 9
+#define OBJECT_FLAGS_18 0x18
+#define OBJECT_FLAGS_1C 0x1C
+#define OBJECT_FLAGS 0x20
+#define OBJECT_NAME 0x24
+#define OBJECT_PART_80 0x80
+#define OBJECT_PART_D8 0xD8             /* the AI block */
+#define OBJECT_PART_D8_SIZE 0xA44
+
+/* Flags the runner reads (0x0048DA3B): +0x18 bit 0x100 keeps the AI
+ * still; +0x18 bit 0x200000 stops every behaviour unless +0x18 bit
+ * 0x2000000 or +0x1C bit 8 is set. Their meaning is not known yet. */
+#define FLAGS_18_AI_HELD 0x100u
+#define FLAGS_18_AI_STOP 0x200000u
+#define FLAGS_18_AI_KEEP 0x2000000u
+#define FLAGS_1C_AI_KEEP 0x8u
+
+/* f263 with a list holding action 27 (0x004A8C1F): part +0x80's +0x130
+ * keeps +0x1C and +0x1C takes these flags. */
+#define PART_80_SAVED_1C 0x130
+#define FLAGS_1C_ACTION_27 0x0A007010u
+
+/* The AI block (silver.exe 0x0048BF5C ai_init). */
+#define AI_ON 0x00                      /* 1: the behaviours run */
+#define AI_CURRENT 0x24                 /* the behaviour running now */
+#define AI_VARIANT 0x38                 /* behaviour 2's routine, engine function 83 */
+#define AI_PAUSED 0x3C                  /* the behaviours engine function 1 paused */
+#define AI_BREAK 0x40                   /* set by a behaviour: no more this tick */
+#define AI_RECORDS 0x44
+#define AI_A2C 0xA2C                    /* 0 at first; not read yet */
+#define AI_A30 0xA30                    /* 0 at first; not read yet */
+
+#define AI_BEHAVIOURS 14
+#define AI_RECORD_SIZE 0xB0
+#define AI_PARAMS 20
+
+/* A behaviour's record. */
+#define REC_ROUTINE 0x00                /* the original's routine; ours keeps 0 */
+#define REC_RUNNING 0x04
+#define REC_STATE 0x08                  /* 0 to start; 0xFFFF tells it to stop */
+#define REC_LEVEL 0x0C                  /* engine function 260; 2 at first */
+#define REC_PARAMS 0x10                 /* 20 words */
+#define REC_PENDING 0x60                /* 20 words: the next start's */
+#define REC_LEVEL_FIRST 2
+#define STATE_STOPPING 0xFFFFu
+
+/* Behaviour 13's record: the parameters it uses. */
+#define REC13_LIST REC_PARAMS           /* the list (parameter 0) */
+#define REC13_ACTION 0x14               /* the action now */
+#define REC13_WAIT 0x18                 /* a countdown */
+#define REC13_OTHER 0x1C                /* the character it talks with */
+#define REC13_COUNT 0x20
+#define REC13_POINT 0x24                /* action 17's last point; -1 at the start */
+#define REC13_ANIM 0x2C                 /* action 3's animation; 0 at the start */
+
+#define BEHAVIOUR_LIST 13               /* plays the script's action list */
+
+/* Behaviour 13's states (0x004A8D94). */
+enum {
+    LIST_TAKE,                          /* takes the list */
+    LIST_START,                         /* starts the action */
+    LIST_TICK                           /* waits for it to end */
+    /* 3 .. 19: talking with another character, not done */
+};
+
+/* The actions (0x00565884): the arguments each takes. */
+#define ACTION_KINDS 39
+#define ACTION_WALK 0                   /* x y z */
+#define ACTION_FACE_OBJECT 1            /* the address of a variable holding it */
+#define ACTION_FACE_POINT 2             /* x y z */
+#define ACTION_ANIM 3                   /* the name's address, the handle (set by f263) */
+#define ACTION_WAIT_WORD 4              /* until the word at the address is set */
+#define ACTION_WAIT 5                   /* ticks */
+#define ACTION_6 6                      /* its argument turned into +8 at f263 (0x004A96E0) */
+#define ACTION_AGAIN 7                  /* the list from its start */
+#define ACTION_END 8                    /* the list's end */
+#define ACTION_FLY 10                   /* x y z */
+#define ACTION_WAIT_RANDOM 11           /* from, to */
+#define ACTION_F34 14
+#define ACTION_F32 15
+#define ACTION_SET_WORD 16              /* address, value */
+#define ACTION_WALK_TABLE 17            /* count, table, in turn */
+#define ACTION_START_MASK 24
+#define ACTION_STOP_MASK 25
+#define ACTION_SET_LEVEL 26
+#define ACTION_27 27                    /* changes the object's flags at f263 (0x004A94E0) */
+#define ACTION_ANIM_28 28               /* an animation's name turned into +0xC at f263 */
+#define ACTION_WALK_TO_OBJECT 29        /* the address of a variable holding it */
+#define ACTION_F81 30
+#define ACTION_F75 32
+#define ACTION_F236 33
+#define ACTION_SOUND 34                 /* engine function 149 */
+#define ACTION_ANIM_HANDLE 2            /* action 3's argument */
+#define ACTION_28_HANDLE 3              /* action 28's */
+static const u8 ACTION_ARGS[ACTION_KINDS] = {
+    3, 1, 3, 2, 1, 1, 2, 0, 0, 1, 3, 2, 1, 3, 0, 0, 2, 3, 1, 0,
+    0, 1, 1, 0, 1, 1, 2, 0, 3, 1, 1, 3, 2, 4, 2, 0, 0, 1, 1
+};
+
+/* Engine functions. */
+#define NATIVE_PAUSE 1                  /* 0x00491810 */
+#define NATIVE_RESUME 2                 /* 0x004919F0 */
+#define NATIVE_STOP 70                  /* 0x0048D564 */
+#define NATIVE_STOP_MASK 71             /* 0x0048D3F8 */
+#define NATIVE_CLEAR 72                 /* 0x0048D778 */
+#define NATIVE_START 79                 /* 0x0048CF24 */
+#define NATIVE_START_MASK 80            /* 0x0048D2A4 */
+#define NATIVE_STATE 101                /* 0x0048CBF4 */
+#define NATIVE_LIST_ENDED 166           /* 0x004A984C */
+#define NATIVE_RUNNING 167              /* 0x0048CD8C */
+#define NATIVE_SET_LEVEL 260            /* 0x0048C984 */
+#define NATIVE_SET_PARAM 262            /* 0x0048C5F0 */
+#define NATIVE_SET_LIST 263             /* 0x004A8BE0 */
+#define NATIVE_RESTART_LIST 277         /* 0x004A8C48 */
+
+/* Engine functions the actions call. */
+#define NATIVE_WALK_TO 24               /* 0x0042E5BC */
+#define NATIVE_WALK_TO_OBJECT 25        /* 0x0042E350 */
+#define NATIVE_32 32                    /* 0x004307B0 */
+#define NATIVE_34 34                    /* 0x004308E0 */
+#define NATIVE_ARRIVED 37               /* 0x0042FFCC */
+#define NATIVE_FACE_POINT 54            /* 0x0042EDCC */
+#define NATIVE_75 75                    /* 0x0042DDE8 */
+#define NATIVE_81 81                    /* 0x0048DFC0 */
+#define NATIVE_ANIM_CHANGED 92          /* 0x0043112C */
+#define NATIVE_SOUND 149                /* 0x00411AEC sfx_play_override */
+#define NATIVE_ANIM_LOAD 183            /* 0x004BC654 */
+#define NATIVE_FLY_START 197            /* 0x00487F08 */
+#define NATIVE_FLY_TO 198               /* 0x00488080 */
+#define NATIVE_236 236                  /* 0x00436B18 */
+#define NATIVE_ANIM_PLAY 300            /* 0x0043794C */
+
+#define AI_OBJECTS_MAX 512
+#define LIST_ACTIONS_MAX 4096           /* ours: a list without its end */
+
+typedef void (*behaviour_fn)(u32 object);
+
+/* The objects with an AI, in the order they were made (the original's
+ * timed events, 0x00447F4C). */
+static u32 s_objects[AI_OBJECTS_MAX];
+static int s_count;
+static u32 s_missing[AI_BEHAVIOURS];
+static u32 s_action_missing[ACTION_KINDS];
+
+static u32 rd(u32 address)
+{
+    return rd_u32(script_memory(address, 4));
+}
+
+static void wr(u32 address, u32 value)
+{
+    wr_u32(script_memory(address, 4), value);
+}
+
+static u32 block_of(u32 object)
+{
+    return rd(object + OBJECT_PART_D8);
+}
+
+static u32 record_of(u32 object, int fn)
+{
+    return block_of(object) + AI_RECORDS + (u32)fn * AI_RECORD_SIZE;
+}
+
+/* The checks every AI engine function makes first. */
+static int valid(u32 object)
+{
+    const u8 *o;
+
+    if (object == 0) {
+        slv_log("Accessing NULL Object\n");
+        return 0;
+    }
+    o = script_memory(object, OBJECT_SIZE);
+    if (rd_u32(o) != OBJECT_MAGIC) {
+        slv_log("Missing 'OBJECT_IDENTIFIER'\n");
+        return 0;
+    }
+    return block_of(object) != 0;
+}
+
+static int valid_fn(s32 fn)
+{
+    if (fn < 0 || fn >= AI_BEHAVIOURS) {
+        slv_log("Ensure Failed. (ai_func >= 0 && ai_func < NUM_AI_FUNCS)\n");
+        return 0;
+    }
+    return 1;
+}
+
+static const char *name_of(u32 object)
+{
+    return (const char *)script_memory(object + OBJECT_NAME, 1);
+}
+
+/* silver.exe 0x0048C918: the parameters set for the next start become
+ * the behaviour's. */
+static void take_pending(u32 record)
+{
+    int i;
+
+    for (i = 0; i < AI_PARAMS; i++) {
+        u32 v = rd(record + REC_PENDING + 4 * (u32)i);
+
+        if (v != 0) {
+            wr(record + REC_PARAMS + 4 * (u32)i, v);
+        }
+    }
+}
+
+/* ---- behaviour 13: the action list (ai_scrpt.c) ---- */
+
+static u32 action_size(u32 action)
+{
+    u32 kind = rd(action);
+
+    if (kind >= ACTION_KINDS) {
+        slv_log("Ensure Failed. (instruction_p->type < NUM_AI_INSTRUCTIONS)\n");
+        return 4;
+    }
+    return 4 + 4 * (u32)ACTION_ARGS[kind];
+}
+
+/* An action not done yet: logged once, it never ends. */
+static int action_missing(u32 object, u32 action)
+{
+    u32 kind = rd(action);
+
+    if (kind < ACTION_KINDS && s_action_missing[kind]++ == 0) {
+        slv_log("ai: %s: action %u not done yet\n", name_of(object), (unsigned)kind);
+    }
+    return 0;
+}
+
+/* The next action (0x004AC4E8: most kinds' tick). */
+static int action_next(u32 object, u32 action)
+{
+    u32 record = record_of(object, BEHAVIOUR_LIST);
+
+    wr(record + REC13_ACTION, action + action_size(action));
+    return 1;
+}
+
+static u32 arg(u32 action, int n)
+{
+    return rd(action + 4 * (u32)n);
+}
+
+/* 0x004AAE04: the start of the actions that only tick. */
+static int action_start_none(u32 object, u32 action)
+{
+    (void)object;
+    (void)action;
+    return 1;
+}
+
+/* silver.exe 0x004A9DC8: walks to a point (0x0042E720, engine function
+ * 24). */
+static int action_walk(u32 object, u32 action)
+{
+    script_call(NATIVE_WALK_TO, (s32)object, (s32)arg(action, 1), (s32)arg(action, 2), (s32)arg(action, 3));
+    return 1;
+}
+
+/* silver.exe 0x004A9F6C: on when it has arrived (engine function 37).
+ * Not done: a character in state 13 whose walk was cut (part +0x7C's
+ * +0x40's +4) starts its walk again. */
+static int action_walk_tick(u32 object, u32 action)
+{
+    if (script_call(NATIVE_ARRIVED, (s32)object, 0, 0, 0)) {
+        return action_next(object, action);
+    }
+    return 0;
+}
+
+/* silver.exe 0x004AA4D8: turns toward the object a variable holds. The
+ * original turns (0x00448658 with 0x004CCF34) and goes on in state 13
+ * (0x004AA6C4); here the turn is at once (engine function 54). */
+static int action_face_object(u32 object, u32 action)
+{
+    struct object_view v;
+    u32 target = rd(arg(action, 1));
+
+    if (target != 0 && object_view(object_index(target), &v)) {
+        movement_face(object_index(object), v.position);
+    }
+    return 1;
+}
+
+/* silver.exe 0x004AA880: turns toward a point. */
+static int action_face_point(u32 object, u32 action)
+{
+    script_call(NATIVE_FACE_POINT, (s32)object, (s32)arg(action, 1), (s32)arg(action, 2), (s32)arg(action, 3));
+    return 1;
+}
+
+/* silver.exe 0x004AAA54: plays an animation (engine function 300), its
+ * handle taken when the list was set. */
+static int action_anim(u32 object, u32 action)
+{
+    u32 handle = arg(action, ACTION_ANIM_HANDLE);
+
+    script_call(NATIVE_ANIM_PLAY, (s32)object, (s32)handle, 0, 0);
+    wr(record_of(object, BEHAVIOUR_LIST) + REC13_ANIM, handle);
+    return 1;
+}
+
+/* silver.exe 0x004AAC08: on when the object plays another animation:
+ * one that does not loop has ended (engine function 92 too). */
+static int action_anim_tick(u32 object, u32 action)
+{
+    u32 started = rd(record_of(object, BEHAVIOUR_LIST) + REC13_ANIM);
+    int other = (u32)charanim_handle(object_index(object)) != started;
+
+    if (script_call(NATIVE_ANIM_CHANGED, (s32)object, 0, 0, 0) || other) {
+        return action_next(object, action);
+    }
+    return 0;
+}
+
+/* silver.exe 0x004AAE2C: on when the word at the address is set. */
+static int action_wait_word_tick(u32 object, u32 action)
+{
+    if (rd(arg(action, 1)) != 0) {
+        return action_next(object, action);
+    }
+    return 0;
+}
+
+/* silver.exe 0x004AAFF0: waits so many ticks. */
+static int action_wait(u32 object, u32 action)
+{
+    wr(record_of(object, BEHAVIOUR_LIST) + REC13_WAIT, arg(action, 1));
+    return 1;
+}
+
+/* silver.exe 0x004ABC60: waits from the first to the second count of
+ * ticks, at random. */
+static int action_wait_random(u32 object, u32 action)
+{
+    s32 ticks = clock_random_range((s32)arg(action, 1), (s32)arg(action, 2) + 1);
+
+    wr(record_of(object, BEHAVIOUR_LIST) + REC13_WAIT, (u32)ticks);
+    return 1;
+}
+
+/* silver.exe 0x004AB194. */
+static int action_wait_tick(u32 object, u32 action)
+{
+    u32 record = record_of(object, BEHAVIOUR_LIST);
+    u32 left = rd(record + REC13_WAIT) - 1;
+
+    wr(record + REC13_WAIT, left);
+    if (left == 0) {
+        return action_next(object, action);
+    }
+    return 0;
+}
+
+/* silver.exe 0x004AB4F8: the list again from its start. */
+static int action_again_tick(u32 object, u32 action)
+{
+    u32 record = record_of(object, BEHAVIOUR_LIST);
+
+    (void)action;
+    wr(record + REC13_ACTION, rd(record + REC13_LIST));
+    return 1;
+}
+
+/* silver.exe 0x004AB69C: the list's end stays the action. */
+static int action_end_tick(u32 object, u32 action)
+{
+    (void)object;
+    (void)action;
+    return 0;
+}
+
+/* silver.exe 0x004AA168: flies to a point (engine functions 197 and
+ * 198). */
+static int action_fly(u32 object, u32 action)
+{
+    script_call(NATIVE_FLY_START, (s32)object, 0, 0, 0);
+    script_call(NATIVE_FLY_TO, (s32)object, 0, (s32)(action + 4), 0);
+    return 1;
+}
+
+/* silver.exe 0x004AC1A8 and 0x004AC348: engine functions 34 and 32 on
+ * the object. */
+static int action_f34(u32 object, u32 action)
+{
+    (void)action;
+    script_call(NATIVE_34, (s32)object, 0, 0, 0);
+    return 1;
+}
+
+static int action_f32(u32 object, u32 action)
+{
+    (void)action;
+    script_call(NATIVE_32, (s32)object, 0, 0, 0);
+    return 1;
+}
+
+/* silver.exe 0x004AC690: sets the word at an address. */
+static int action_set_word(u32 object, u32 action)
+{
+    (void)object;
+    wr(arg(action, 1), arg(action, 2));
+    return 1;
+}
+
+/* silver.exe 0x004AC844: walks to one of a table of points (count,
+ * table of x y z, in turn when the third argument is set, else at
+ * random). */
+static int action_walk_table(u32 object, u32 action)
+{
+    u32 record = record_of(object, BEHAVIOUR_LIST);
+    s32 count = (s32)arg(action, 1);
+    s32 i;
+    u32 point;
+
+    if (count <= 0) {
+        return 1;
+    }
+    if (arg(action, 3) == 0) {
+        i = clock_random_range(0, count);
+    } else {
+        i = ((s32)rd(record + REC13_POINT) + 1) % count;
+    }
+    wr(record + REC13_POINT, (u32)i);
+    point = arg(action, 2) + 12 * (u32)i;
+    script_call(NATIVE_WALK_TO, (s32)object, (s32)rd(point), (s32)rd(point + 4), (s32)rd(point + 8));
+    return 1;
+}
+
+/* silver.exe 0x004ADB94, 0x004ADD38, 0x004ADEDC: behaviours started,
+ * stopped, their word set (engine functions 80, 71, 260). */
+static int action_start_mask(u32 object, u32 action)
+{
+    script_call(NATIVE_START_MASK, (s32)object, (s32)arg(action, 1), 0, 0);
+    return 1;
+}
+
+static int action_stop_mask(u32 object, u32 action)
+{
+    script_call(NATIVE_STOP_MASK, (s32)object, (s32)arg(action, 1), 0, 0);
+    return 1;
+}
+
+static int action_set_level(u32 object, u32 action)
+{
+    script_call(NATIVE_SET_LEVEL, (s32)object, (s32)arg(action, 1), (s32)arg(action, 2), 0);
+    return 1;
+}
+
+/* silver.exe 0x004AE838: walks to the object a variable holds (engine
+ * function 25). */
+static int action_walk_to_object(u32 object, u32 action)
+{
+    script_call(NATIVE_WALK_TO_OBJECT, (s32)object, (s32)rd(arg(action, 1)), 0, 0);
+    return 1;
+}
+
+/* silver.exe 0x004AE9E4, 0x004AEF28, 0x004AF0D0, 0x004AF284: engine
+ * functions 81, 75, 236 and 149 (a sound). */
+static int action_f81(u32 object, u32 action)
+{
+    script_call(NATIVE_81, (s32)object, (s32)arg(action, 1), 0, 0);
+    return 1;
+}
+
+static int action_f75(u32 object, u32 action)
+{
+    (void)object;
+    script_call(NATIVE_75, (s32)arg(action, 1), (s32)arg(action, 2), 0, 0);
+    return 1;
+}
+
+static int action_f236(u32 object, u32 action)
+{
+    (void)object;
+    script_call(NATIVE_236, (s32)arg(action, 1), (s32)arg(action, 2), (s32)arg(action, 3), (s32)arg(action, 4));
+    return 1;
+}
+
+static int action_sound(u32 object, u32 action)
+{
+    script_call(NATIVE_SOUND, (s32)object, (s32)arg(action, 1), (s32)arg(action, 2), 0);
+    return 1;
+}
+
+typedef int (*action_fn)(u32 object, u32 action);
+
+/* The actions done (0x00565884); the others log once and never end. */
+static const struct {
+    u32 kind;
+    action_fn start;
+    action_fn tick;
+} ACTIONS[] = {
+    { ACTION_WALK, action_walk, action_walk_tick },
+    { ACTION_FACE_OBJECT, action_face_object, action_next },
+    { ACTION_FACE_POINT, action_face_point, action_next },
+    { ACTION_ANIM, action_anim, action_anim_tick },
+    { ACTION_WAIT_WORD, action_start_none, action_wait_word_tick },
+    { ACTION_WAIT, action_wait, action_wait_tick },
+    { ACTION_AGAIN, action_start_none, action_again_tick },
+    { ACTION_END, action_start_none, action_end_tick },
+    { ACTION_FLY, action_fly, action_walk_tick },
+    { ACTION_WAIT_RANDOM, action_wait_random, action_wait_tick },
+    { ACTION_F34, action_f34, action_next },
+    { ACTION_F32, action_f32, action_next },
+    { ACTION_SET_WORD, action_set_word, action_next },
+    { ACTION_WALK_TABLE, action_walk_table, action_walk_tick },
+    { ACTION_START_MASK, action_start_mask, action_next },
+    { ACTION_STOP_MASK, action_stop_mask, action_next },
+    { ACTION_SET_LEVEL, action_set_level, action_next },
+    { ACTION_WALK_TO_OBJECT, action_walk_to_object, action_walk_tick },
+    { ACTION_F81, action_f81, action_next },
+    { ACTION_F75, action_f75, action_next },
+    { ACTION_F236, action_f236, action_next },
+    { ACTION_SOUND, action_sound, action_next }
+};
+#define ACTION_DONE_COUNT ((int)(sizeof(ACTIONS) / sizeof(ACTIONS[0])))
+
+struct action {
+    action_fn start;
+    action_fn tick;
+};
+
+static struct action action_of(u32 kind)
+{
+    struct action a;
+    int i;
+
+    a.start = action_missing;
+    a.tick = action_next;
+    for (i = 0; i < ACTION_DONE_COUNT; i++) {
+        if (ACTIONS[i].kind == kind) {
+            a.start = ACTIONS[i].start;
+            a.tick = ACTIONS[i].tick;
+        }
+    }
+    return a;
+}
+
+/* silver.exe 0x004A8DE4: behaviour 13. Not done: states 3 .. 19, the
+ * talks between two characters, and the selected hero's interruption
+ * (0x004A9474). */
+static void behaviour_list(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_LIST);
+    u32 state = rd(record + REC_STATE);
+    u32 action;
+    struct action a;
+
+    switch (state) {
+    case LIST_TAKE:
+        if (rd(record + REC13_LIST) != 0) {
+            wr(record + REC13_POINT, 0xFFFFFFFFu);
+            wr(record + REC13_ANIM, 0);
+            wr(record + REC13_ACTION, rd(record + REC13_LIST));
+            wr(record + REC_STATE, LIST_START);
+        }
+        take_pending(record);
+        break;
+    case LIST_START:
+        action = rd(record + REC13_ACTION);
+        if (action == 0) {
+            slv_log("Ensure Failed. (instruction_p != NULL)\n");
+            break;
+        }
+        a = action_of(rd(action));
+        if (a.start(object, action) && rd(record + REC_STATE) == LIST_START) {
+            wr(record + REC_STATE, LIST_TICK);
+        }
+        break;
+    case LIST_TICK:
+        action = rd(record + REC13_ACTION);
+        if (action == 0) {
+            slv_log("Ensure Failed. (instruction_p != NULL)\n");
+            break;
+        }
+        a = action_of(rd(action));
+        if (a.tick(object, action)) {
+            wr(record + REC_STATE, LIST_START);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+/* ---- the behaviours ---- */
+
+/* A behaviour not done yet. */
+static void behaviour_missing(u32 object)
+{
+    u32 fn = rd(block_of(object) + AI_CURRENT);
+
+    if (fn < AI_BEHAVIOURS && s_missing[fn]++ == 0) {
+        slv_log("ai: %s: behaviour %u not done yet\n", name_of(object), (unsigned)fn);
+    }
+}
+
+/* The routines (0x005637A4): 0 0x0049A1E4, 1 0x0049C1C4, 2 0x0048DB54,
+ * 3 0x004B1210, 4 0x0040DCB0, 5 0x004A85A0, 6 0x00495A60,
+ * 7 0x00495D40, 8 0x0049F86C, 9 0x004AFD50, 10 0x0049B3F0,
+ * 11 0x0049CC80, 12 0x004A7FA0, 13 0x004A8DE4. */
+static void run_behaviour(u32 object, int fn)
+{
+    wr(block_of(object) + AI_CURRENT, (u32)fn);
+    if (fn == BEHAVIOUR_LIST) {
+        behaviour_list(object);
+    } else {
+        behaviour_missing(object);
+    }
+}
+
+/* silver.exe 0x0048BF5C ai_init. The original also adds the runner to
+ * the object's timed events, each tick at priority 500. */
+void ai_init(u32 object)
+{
+    u32 block = block_of(object);
+    int fn;
+
+    if (block == 0) {
+        return;
+    }
+    memset(script_memory(block, OBJECT_PART_D8_SIZE), 0, OBJECT_PART_D8_SIZE);
+    for (fn = 0; fn < AI_BEHAVIOURS; fn++) {
+        wr(record_of(object, fn) + REC_LEVEL, REC_LEVEL_FIRST);
+    }
+    wr(block + AI_ON, 1);
+    wr(block + AI_A2C, 0);
+    wr(block + AI_A30, 0);
+    ai_forget(object);
+    if (s_count < AI_OBJECTS_MAX) {
+        s_objects[s_count++] = object;
+    }
+}
+
+void ai_forget(u32 object)
+{
+    int i, j = 0;
+
+    for (i = 0; i < s_count; i++) {
+        if (s_objects[i] != object) {
+            s_objects[j++] = s_objects[i];
+        }
+    }
+    s_count = j;
+}
+
+void ai_forget_all(void)
+{
+    s_count = 0;
+}
+
+/* silver.exe 0x0048D564: stops a behaviour, which runs once more with
+ * its state STATE_STOPPING to clean up; if it leaves that state, it is
+ * no longer paused either. */
+static void stop(u32 object, int fn)
+{
+    u32 record = record_of(object, fn);
+
+    if (rd(record + REC_RUNNING) == 0) {
+        return;
+    }
+    wr(record + REC_RUNNING, 0);
+    wr(record + REC_STATE, STATE_STOPPING);
+    run_behaviour(object, fn);
+    if (rd(record + REC_STATE) == STATE_STOPPING) {
+        u32 block = block_of(object);
+
+        wr(block + AI_PAUSED, rd(block + AI_PAUSED) & ~(1u << fn));
+    }
+}
+
+/* silver.exe 0x0048D3F8. */
+static void stop_mask(u32 object, u32 mask)
+{
+    int fn;
+
+    for (fn = 0; fn < AI_BEHAVIOURS; fn++) {
+        if (mask & (1u << fn)) {
+            stop(object, fn);
+        }
+    }
+}
+
+/* silver.exe 0x0048CF24: starts a behaviour that is not running. */
+static void start(u32 object, int fn)
+{
+    u32 record = record_of(object, fn);
+
+    if (rd(record + REC_RUNNING) == 0) {
+        wr(record + REC_RUNNING, 1);
+        run_behaviour(object, fn);
+    }
+}
+
+/* silver.exe 0x0048D920 ai_tick. Not done: the AI's debug display of
+ * the object at 0x00562C98 (0x0048BCAC). */
+static void tick_object(u32 object)
+{
+    const u8 *o = script_memory(object, OBJECT_SIZE);
+    u32 flags18 = rd_u32(o + OBJECT_FLAGS_18);
+    u32 flags1c = rd_u32(o + OBJECT_FLAGS_1C);
+    u32 block = block_of(object);
+    int fn;
+
+    if (block == 0 || (flags18 & FLAGS_18_AI_HELD)) {
+        return;
+    }
+    wr(block + AI_BREAK, 0);
+    if ((flags18 & FLAGS_18_AI_STOP) && !(flags1c & FLAGS_1C_AI_KEEP) && !(flags18 & FLAGS_18_AI_KEEP)) {
+        stop_mask(object, 0xFFFFFFFFu);
+    }
+    if (rd_u32(o + OBJECT_STATE) == OBJECT_STATE_9) {
+        run_behaviour(object, 0);
+        run_behaviour(object, 11);
+        return;
+    }
+    if (rd(block + AI_ON) == 0) {
+        return;
+    }
+    for (fn = 0; fn < AI_BEHAVIOURS && rd(block + AI_BREAK) == 0; fn++) {
+        if (rd(record_of(object, fn) + REC_RUNNING) != 0) {
+            run_behaviour(object, fn);
+        }
+    }
+}
+
+void ai_tick(void)
+{
+    u32 objects[AI_OBJECTS_MAX];
+    int i, n = s_count;
+
+    /* A behaviour may free or make characters: run over a copy. */
+    memcpy(objects, s_objects, sizeof(objects[0]) * (size_t)n);
+    for (i = 0; i < n; i++) {
+        int j, alive = 0;
+
+        for (j = 0; j < s_count && !alive; j++) {
+            alive = s_objects[j] == objects[i];
+        }
+        if (alive) {
+            tick_object(objects[i]);
+        }
+    }
+}
+
+/* ---- engine functions ---- */
+
+/* Engine function 79 (silver.exe 0x0048CF24): f79(object, behaviour). */
+static s32 native_start(s32 object, s32 fn, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (valid((u32)object) && valid_fn(fn)) {
+        start((u32)object, (int)fn);
+    }
+    return 0;
+}
+
+/* Engine function 80 (silver.exe 0x0048D2A4): f80(object, mask). */
+static s32 native_start_mask(s32 object, s32 mask, s32 c, s32 d)
+{
+    int fn;
+
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    for (fn = 0; fn < AI_BEHAVIOURS; fn++) {
+        if ((u32)mask & (1u << fn)) {
+            start((u32)object, fn);
+        }
+    }
+    return 0;
+}
+
+/* Engine function 70 (silver.exe 0x0048D564): f70(object, behaviour). */
+static s32 native_stop(s32 object, s32 fn, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (valid((u32)object) && valid_fn(fn)) {
+        stop((u32)object, (int)fn);
+    }
+    return 0;
+}
+
+/* Engine function 71 (silver.exe 0x0048D3F8): f71(object, mask). */
+static s32 native_stop_mask(s32 object, s32 mask, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (valid((u32)object)) {
+        stop_mask((u32)object, (u32)mask);
+    }
+    return 0;
+}
+
+/* Engine function 72 (silver.exe 0x0048D778): f72(object), every
+ * behaviour no longer running, without its last run. */
+static s32 native_clear(s32 object, s32 b, s32 c, s32 d)
+{
+    int fn;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    for (fn = 0; fn < AI_BEHAVIOURS; fn++) {
+        wr(record_of((u32)object, fn) + REC_RUNNING, 0);
+    }
+    return 0;
+}
+
+/* Engine function 1 (silver.exe 0x00491810): f1(object, mask) pauses
+ * the running behaviours of the mask; engine function 2 resumes them. */
+static s32 native_pause(s32 object, s32 mask, s32 c, s32 d)
+{
+    u32 block, m = (u32)mask;
+    int fn;
+
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    block = block_of((u32)object);
+    if (rd(block + AI_PAUSED) != 0) {
+        slv_log("ai: %s: paused again before a resume\n", name_of((u32)object));
+    }
+    for (fn = 0; fn < AI_BEHAVIOURS; fn++) {
+        u32 bit = 1u << fn;
+        u32 record = record_of((u32)object, fn);
+
+        if (!(m & bit)) {
+            continue;
+        }
+        if (rd(record + REC_RUNNING) != 0) {
+            wr(record + REC_RUNNING, 0);
+        } else {
+            m &= ~bit;
+        }
+    }
+    wr(block + AI_PAUSED, rd(block + AI_PAUSED) | m);
+    return 0;
+}
+
+/* Engine function 2 (silver.exe 0x004919F0): f2(object). Each paused
+ * behaviour runs again; one that had not started (state 0) and is
+ * behaviour 4 takes behaviour 2's variant again (0x0048D0E8, engine
+ * function 83, not done). */
+static s32 native_resume(s32 object, s32 b, s32 c, s32 d)
+{
+    u32 block;
+    int fn;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    block = block_of((u32)object);
+    for (fn = 0; fn < AI_BEHAVIOURS; fn++) {
+        u32 record = record_of((u32)object, fn);
+
+        if (!(rd(block + AI_PAUSED) & (1u << fn)) || rd(record + REC_RUNNING) != 0) {
+            continue;
+        }
+        wr(record + REC_RUNNING, 1);
+        if (rd(record + REC_STATE) == 0 && fn == 4) {
+            slv_log("ai: %s: behaviour 2's variant again is not done\n", name_of((u32)object));
+        }
+    }
+    wr(block + AI_PAUSED, 0);
+    return 0;
+}
+
+/* Engine function 101 (silver.exe 0x0048CBF4): f101(object, behaviour),
+ * its state. */
+static s32 native_state(s32 object, s32 fn, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (!valid((u32)object) || !valid_fn(fn)) {
+        return 0;
+    }
+    return (s32)rd(record_of((u32)object, (int)fn) + REC_STATE);
+}
+
+/* Engine function 167 (silver.exe 0x0048CD8C): f167(object, behaviour),
+ * whether it runs. */
+static s32 native_running(s32 object, s32 fn, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (!valid((u32)object) || !valid_fn(fn)) {
+        return 0;
+    }
+    return (s32)rd(record_of((u32)object, (int)fn) + REC_RUNNING);
+}
+
+/* Engine function 260 (silver.exe 0x0048C984): f260(object, behaviour,
+ * value). */
+static s32 native_set_level(s32 object, s32 fn, s32 value, s32 d)
+{
+    (void)d;
+    if (valid((u32)object) && valid_fn(fn)) {
+        wr(record_of((u32)object, (int)fn) + REC_LEVEL, (u32)value);
+    }
+    return 0;
+}
+
+/* Engine function 262 (silver.exe 0x0048C5F0): f262(object, behaviour,
+ * parameter, value). A behaviour that has not run takes it now, one
+ * that has at its next start. */
+static s32 native_set_param(s32 object, s32 fn, s32 slot, s32 value)
+{
+    u32 record;
+
+    if (!valid((u32)object) || !valid_fn(fn)) {
+        return 0;
+    }
+    if (slot < 0 || slot >= AI_PARAMS) {
+        slv_log("Ensure Failed. (param >= 0 && param < NUM_AI_PARAMS)\n");
+        return 0;
+    }
+    record = record_of((u32)object, (int)fn);
+    if (rd(record + REC_RUNNING) == 0 && rd(record + REC_STATE) == 0) {
+        wr(record + REC_PENDING + 4 * (u32)slot, (u32)value);
+    } else {
+        wr(record + REC_PARAMS + 4 * (u32)slot, (u32)value);
+    }
+    return 0;
+}
+
+/* silver.exe 0x004A94E0: readies a list, turning the animations' names
+ * (actions 3 and 28) into handles (engine function 183); whether it
+ * holds action 27. Not done: action 6's argument (0x004A96E0). */
+static int list_prepare(u32 list)
+{
+    u32 action = list;
+    int n, has_27 = 0;
+
+    for (n = 0; n < LIST_ACTIONS_MAX; n++) {
+        u32 kind = rd(action);
+
+        if (kind == ACTION_END) {
+            break;
+        }
+        if (kind >= ACTION_KINDS) {
+            slv_log("ai: a list's action %u is unknown\n", (unsigned)kind);
+            break;
+        }
+        if (kind == ACTION_ANIM) {
+            wr(action + 4 * ACTION_ANIM_HANDLE, (u32)script_call(NATIVE_ANIM_LOAD, (s32)arg(action, 1), 0, 0, 0));
+        } else if (kind == ACTION_ANIM_28) {
+            wr(action + 4 * ACTION_28_HANDLE, (u32)script_call(NATIVE_ANIM_LOAD, (s32)arg(action, 1), 0, 0, 0));
+        } else if (kind == ACTION_27) {
+            has_27 = 1;
+        }
+        action += action_size(action);
+    }
+    return has_27;
+}
+
+/* silver.exe 0x004A8BE0: behaviour 13's list. */
+static void set_list(u32 object, u32 list)
+{
+    u32 record = record_of(object, BEHAVIOUR_LIST);
+
+    wr(record + REC13_LIST, list);
+    if (list != 0 && list_prepare(list)) {
+        u32 part80 = rd(object + OBJECT_PART_80);
+        u32 flags = rd(object + OBJECT_FLAGS_1C);
+
+        if (part80 != 0) {
+            wr(part80 + PART_80_SAVED_1C, flags);
+        }
+        wr(object + OBJECT_FLAGS_1C, flags | FLAGS_1C_ACTION_27);
+    }
+}
+
+/* Engine function 263 (silver.exe 0x004A8BE0): f263(object, list). */
+static s32 native_set_list(s32 object, s32 list, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (valid((u32)object)) {
+        set_list((u32)object, (u32)list);
+    }
+    return 0;
+}
+
+/* Engine function 277 (silver.exe 0x004A8C48): f277(object, list), the
+ * list from its start. */
+static s32 native_restart_list(s32 object, s32 list, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (valid((u32)object)) {
+        wr(record_of((u32)object, BEHAVIOUR_LIST) + REC_STATE, LIST_TAKE);
+        set_list((u32)object, (u32)list);
+    }
+    return 0;
+}
+
+/* Engine function 166 (silver.exe 0x004A984C): f166(object), 1 when its
+ * list is at its end. */
+static s32 native_list_ended(s32 object, s32 b, s32 c, s32 d)
+{
+    u32 action;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    action = rd(record_of((u32)object, BEHAVIOUR_LIST) + REC13_ACTION);
+    return action != 0 && rd(action) == ACTION_END;
+}
+
+static const struct {
+    int id;
+    script_native_fn fn;
+} NATIVES[] = {
+    { NATIVE_PAUSE, native_pause },
+    { NATIVE_RESUME, native_resume },
+    { NATIVE_STOP, native_stop },
+    { NATIVE_STOP_MASK, native_stop_mask },
+    { NATIVE_CLEAR, native_clear },
+    { NATIVE_START, native_start },
+    { NATIVE_START_MASK, native_start_mask },
+    { NATIVE_STATE, native_state },
+    { NATIVE_LIST_ENDED, native_list_ended },
+    { NATIVE_RUNNING, native_running },
+    { NATIVE_SET_LEVEL, native_set_level },
+    { NATIVE_SET_PARAM, native_set_param },
+    { NATIVE_SET_LIST, native_set_list },
+    { NATIVE_RESTART_LIST, native_restart_list }
+};
+#define NATIVE_COUNT ((int)(sizeof(NATIVES) / sizeof(NATIVES[0])))
+
+void ai_print_missing(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < AI_BEHAVIOURS; i++) {
+        n += s_missing[i] != 0;
+    }
+    printf("%d AI behaviours not done:", n);
+    for (i = 0; i < AI_BEHAVIOURS; i++) {
+        if (s_missing[i] != 0) {
+            printf("  %d x%u", i, (unsigned)s_missing[i]);
+        }
+    }
+    for (i = n = 0; i < ACTION_KINDS; i++) {
+        n += s_action_missing[i] != 0;
+    }
+    printf("\n%d list actions not done:", n);
+    for (i = 0; i < ACTION_KINDS; i++) {
+        if (s_action_missing[i] != 0) {
+            printf("  %d x%u", i, (unsigned)s_action_missing[i]);
+        }
+    }
+    printf("\n");
+}
+
+void ai_init_natives(void)
+{
+    int i;
+
+    for (i = 0; i < NATIVE_COUNT; i++) {
+        script_set_native(NATIVES[i].id, NATIVES[i].fn);
+    }
+}
+
+void ai_free_natives(void)
+{
+    int i;
+
+    for (i = 0; i < NATIVE_COUNT; i++) {
+        script_set_native(NATIVES[i].id, NULL);
+    }
+    s_count = 0;
+}

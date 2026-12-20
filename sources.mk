@@ -17,6 +17,7 @@ ENGINE_SRC := \
 	src/font.c \
 	src/menu.c \
 	src/object.c \
+	src/ai.c \
 	src/items.c \
 	src/pie.c \
 	src/sceneanim.c \

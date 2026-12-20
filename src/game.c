@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ai.h"
 #include "background.h"
 #include "banks.h"
 #include "clock.h"
@@ -294,6 +295,12 @@ static void play_close(void)
 /* silver.exe 0x00445D50 game_new_init, the parts done: the scripts that
  * load the sprite banks and the level table, and the start
  * (0x004466F4) into the level and scene variables. */
+/* The scene where a new game makes DAVID, the first hero. */
+#define START_HERO_LEVEL "VERDANTE"
+#define START_HERO_SCENE "Davhouse"
+
+static const char *g_start_scene;   /* game_options.scene */
+
 static enum game_state game_new(void)
 {
     play_close();
@@ -310,6 +317,20 @@ static enum game_state game_new(void)
         return GAME_STATE_MAIN_MENU;
     }
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
+    if (g_start_scene != NULL) {
+        /* Ours, for testing: the hero is made in Davhouse, as in a new
+         * game, then the game goes on to the scene asked for. */
+        const char *slash = strchr(g_start_scene, '/');
+
+        if (slash == NULL || !level_find(START_HERO_LEVEL, START_HERO_SCENE, &play.level, &play.scene)) {
+            slv_log("--scene: give LEVEL/SCENE\n");
+        } else {
+            snprintf(play.exit.level, sizeof(play.exit.level), "%.*s", (int)(slash - g_start_scene),
+                     g_start_scene);
+            snprintf(play.exit.scene, sizeof(play.exit.scene), "%s", slash + 1);
+            play.exit.pending = 1;
+        }
+    }
     script_set_variable(SCRIPT_VAR_LEVEL, play.level);
     script_set_variable(SCRIPT_VAR_SCENE, play.scene);
     return GAME_STATE_IN_GAME;
@@ -469,10 +490,12 @@ static void play_door_exit(void)
 /* silver.exe 0x00444D3C state_in_game, one logic tick: the objects'
  * updates (0x004479DC: the scene's object runs its script's entry 1,
  * 0x004BC8B4 object_run_script; the characters move), then the clock
- * and the tick counters. Not done: 0x00447D94 before them, and the
- * counter at 0x00562CA0. */
+ * and the tick counters. Before them the objects' timed events
+ * (0x00447D94): here the characters' AI (ai_tick). Not done: the other
+ * timed events, and the counter at 0x00562CA0. */
 static void play_tick(void)
 {
+    ai_tick();
     if (play.script_loaded && !play.script_stopped) {
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_OBJECT);
     }
@@ -531,9 +554,11 @@ static void print_missing_natives(void)
     printf("\n");
 }
 
-/* The scene where the game makes DAVID, the first hero. */
-#define CHECK_PARTY_LEVEL "VERDANTE"
-#define CHECK_PARTY_SCENE "Davhouse"
+/* How long the check plays each scene: two seconds. */
+#define CHECK_TICKS 140
+
+#define CHECK_PARTY_LEVEL START_HERO_LEVEL
+#define CHECK_PARTY_SCENE START_HERO_SCENE
 
 /* Enters a scene and leaves it; 0 when it does not load. Counts it. */
 /* The doors the check saw: each scene's letters, and where each leads. */
@@ -616,10 +641,15 @@ static int check_doors(void)
 
 static int check_scene(int level, int scene, int *no_script, int *stopped)
 {
+    int t;
+
     script_set_variable(SCRIPT_VAR_LEVEL, level);
     script_set_variable(SCRIPT_VAR_SCENE, scene);
     if (!play_enter_scene()) {
         return 0;
+    }
+    for (t = 0; t < CHECK_TICKS && !play.exit.pending; t++) {
+        play_tick();
     }
     check_note_doors(level, scene);
     *no_script += !play.script_loaded;
@@ -663,10 +693,11 @@ int game_check_scenes(void)
             }
         }
     }
-    printf("%d scenes: %d not in the data, %d do not load, %d without a script, %d starts stopped"
-           " (%d after %s, which makes the hero)\n",
-           scenes, absent, failed, no_script, stopped, party_stopped, CHECK_PARTY_SCENE);
+    printf("%d scenes: %d not in the data, %d do not load, %d without a script, %d scripts stopped"
+           " in their start or first %d ticks (%d after %s, which makes the hero)\n",
+           scenes, absent, failed, no_script, stopped, CHECK_TICKS, party_stopped, CHECK_PARTY_SCENE);
     print_missing_natives();
+    ai_print_missing();
     check_doors();
     play_close();
     return failed != 0;
@@ -800,6 +831,7 @@ static void game_state_step(void)
 int game_run(const struct game_options *opt)
 {
     memset(&g, 0, sizeof(g));
+    g_start_scene = opt->scene;
     g.state = opt->new_game ? GAME_STATE_NEW_GAME : GAME_STATE_MAIN_MENU;
     g.running = 1;
 

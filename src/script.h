@@ -195,6 +195,11 @@ void script_heap_free(u32 address);
 /* Gives an engine function to the scripts. */
 void script_set_native(int id, script_native_fn fn);
 
+/* Calls engine function `id` as the engine does: the original's own
+ * routines call some of the engine functions directly. One not done
+ * is counted as the scripts' calls are. */
+s32 script_call(int id, s32 a, s32 b, s32 c, s32 d);
+
 /* How many times the scripts called engine function `id` while it was
  * not done. */
 u32 script_native_missing(int id);

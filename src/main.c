@@ -42,7 +42,8 @@ static void usage(void)
            "  --new-game         start a new game, not at the main menu\n"
            "  --subtitles        show the conversations' text with their speech\n"
            "  --viewer           the scene viewer instead of the game\n"
-           "  --scene=<name>     the scene viewer at a scene, e.g. haven/PATH\n"
+           "  --scene=<name>     the scene viewer at a scene, e.g. haven/PATH; with\n"
+           "                     --new-game the game there, once Davhouse made the hero\n"
            "  --aspect=<shape>   16:10 (default), 16:9 or 4:3\n"
            "  --letterbox        start in the original 4:3 view\n"
            "  --shot=<file.ppm>  write one frame (the menu, or with --scene a scene) and quit\n"
@@ -198,7 +199,7 @@ int main(int argc, char **argv)
         return spriteview_sheet(bank, opt.shot);
     }
     screen_init(aspect, letterbox);
-    if (viewer || opt.scene != NULL) {
+    if (viewer || (opt.scene != NULL && !new_game)) {
         return viewer_run(&opt);
     }
     {
@@ -208,6 +209,7 @@ int main(int argc, char **argv)
         game.shot = opt.shot;
         game.new_game = new_game;
         game.shot_ticks = ticks;
+        game.scene = opt.scene;
         return game_run(&game);
     }
 }

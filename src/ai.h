@@ -1,0 +1,48 @@
+/*
+ * ai.h - what the characters do on their own (silver.exe's ai.c and
+ * ai_scrpt.c).
+ *
+ * A character's part +0xD8 is its AI block (0xA44 bytes). After 0x44
+ * bytes of its own it holds 14 records of 0xB0 bytes, one per
+ * behaviour, each a routine (0x005637A4, the template ai_init copies)
+ * and its state: running (+4), its state (+8), a word the scripts set
+ * (+0xC, 2 at first, engine function 260), 20 parameters (+0x10) and
+ * the 20 they will take at the next start (+0x60, engine function
+ * 262). The scripts start behaviours (engine functions 79 and 80) and
+ * stop them (70, 71, 72; 1 and 2 pause and resume). Every logic tick
+ * the AI runner (0x0048D920) runs each running behaviour in turn.
+ *
+ * Behaviour 13 plays a list of actions the script hands it (engine
+ * function 263): each a kind word and its arguments (0x00565884: a
+ * start and a tick routine and the argument count, for 39 kinds),
+ * kind 8 ending the list.
+ */
+
+#ifndef SLV_AI_H
+#define SLV_AI_H
+
+#include "silver.h"
+
+/* silver.exe 0x0048BF5C ai_init: a new character's AI block. */
+void ai_init(u32 object);
+
+/* The character at this address was freed. */
+void ai_forget(u32 object);
+
+/* The characters of the scene left. */
+void ai_forget_all(void);
+
+/* One logic tick: every character's AI, in the order they were made. */
+void ai_tick(void);
+
+/* Prints the behaviours and actions the characters asked for that are
+ * not done, and how often. */
+void ai_print_missing(void);
+
+/* Gives the scripts the AI's engine functions. */
+void ai_init_natives(void);
+
+/* Takes them back. */
+void ai_free_natives(void);
+
+#endif

@@ -8,6 +8,7 @@
 #include "charanim.h"
 #include "control.h"
 #include "dialog.h"
+#include "ai.h"
 #include "items.h"
 #include "movement.h"
 #include "object.h"
@@ -243,6 +244,7 @@ static void object_free(struct object *o)
     charanim_forget((int)(o - s_objects));
     movement_forget((int)(o - s_objects));
     pie_forget(o->address);
+    ai_forget(o->address);
     memset(o, 0, sizeof(*o));
 }
 
@@ -403,6 +405,7 @@ static s32 new_character(const char *given)
         }
         wr_u32(script_memory(o->address + PARTS[i][0], 4), o->parts[i]);
     }
+    ai_init(o->address);                /* 0x004C4ACE */
     object = script_memory(o->address, OBJECT_SIZE);
     wr_u32(object, OBJECT_MAGIC);
     wr_u32(object + OBJECT_ID, ((u32)(index + 1) << 16) + (u32)instance);
@@ -730,6 +733,7 @@ int object_load_globals(void)
     script_set_native(NATIVE_NEW_BY_NAME, native_new_by_name);
     charanim_init_natives();
     movement_init_natives();
+    ai_init_natives();
     dialog_init_natives();
     control_init_natives();
     return ok;
@@ -820,6 +824,7 @@ void object_shutdown(void)
     script_set_native(NATIVE_FIRST_SELECTED, NULL);
     script_set_native(NATIVE_PRELOAD_CHARACTER, NULL);
     script_set_native(NATIVE_NEW_BY_NAME, NULL);
+    ai_free_natives();
     s_map = NULL;
 }
 

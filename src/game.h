@@ -23,12 +23,14 @@ struct game_options {
     const char *shot;   /* write a frame to this PPM, no window */
     int new_game;       /* start a new game, not at the main menu */
     int shot_ticks;     /* with shot: this many logic ticks more first */
+    const char *scene;  /* with new_game: go on to this LEVEL/SCENE once the hero is made */
 };
 
 /* Runs the game from the main menu until the player quits. */
 int game_run(const struct game_options *opt);
 
-/* Enters every scene of levels.sct and runs its script's start; prints
+/* Enters every scene of levels.sct, runs its script's start and plays
+ * it two seconds; prints
  * what stopped and the engine functions the scripts wait for. 0 when
  * every scene loads. */
 int game_check_scenes(void);
