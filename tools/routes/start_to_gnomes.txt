@@ -6,10 +6,11 @@
 # EASTOWER, MIDDLE, GNOLIB1 (the imps off their perch), GNOSNAKE,
 # GNOLIB2, the library areas, TELEROOM, GNOLAST (the ice wand) and the
 # teleporter back to the outer gate, Fuge at the entrance and the
-# flight to GNOSTAIR. The heal orders stand in
+# flight to GNOSTAIR, the courtyard, GOTOLIFT and the lift down to
+# BOILAREA. The heal orders stand in
 # for the potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=252000
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=278000
 10000 door C
 11000 use TREASURE
 12500 pickup
@@ -540,5 +541,63 @@
 249000 where
 249100 walk -2100 1007 -1500
 251000 where
-254000 where
-257000 where
+252500 fight
+253000 heal
+253500 fight
+254000 heal
+254500 where
+254600 door C
+256000 where
+256100 fight
+256400 heal
+256600 fight
+256900 heal
+257100 fight
+257400 heal
+257600 fight
+257900 heal
+258100 fight
+258400 heal
+258600 fight
+258900 heal
+259100 fight
+259400 heal
+259600 fight
+259900 heal
+260100 fight
+260400 heal
+260600 fight
+260900 heal
+261100 fight
+261400 heal
+261600 fight
+261900 heal
+262100 fight
+262400 heal
+262600 fight
+262900 heal
+263100 where
+263200 door A
+265200 fight
+265500 heal
+265700 fight
+266000 heal
+266200 fight
+266500 heal
+266700 fight
+267000 heal
+267200 fight
+267500 heal
+267700 fight
+268000 heal
+268200 fight
+268500 heal
+268700 fight
+269000 heal
+269200 where
+269300 door B
+271200 where
+271300 walk -1400 5955 -700
+273000 where
+275000 where
+278000 where

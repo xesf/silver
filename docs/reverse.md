@@ -1570,3 +1570,5 @@ that walked its AI list to the end goes on (`0x00511710`).
 - `char_fade_away` (`0x00509020`, engine function 245 `0x004E3078`):
   `0x00509084` makes the character a plain object, `0x005091F0` the
   effect that fades its model.
+- Ours: a dying character cannot be sent walking, so its death plays to
+  the end (the COURTYRD imps were walked again by the scene's script).

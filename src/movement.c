@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "findpath.h"
 #include "movement.h"
+#include "combat.h"
 #include "player.h"
 #include "object.h"
 #include "script.h"
@@ -158,7 +159,8 @@ int movement_walk_to(int object, const float target[3])
     struct mover *m;
     int walk;
 
-    if (object < 0 || object >= OBJECT_VIEW_MAX || s_map == NULL || !object_view(object, &v)) {
+    if (object < 0 || object >= OBJECT_VIEW_MAX || s_map == NULL || !object_view(object, &v)
+        || combat_dying(object)) {     /* ours: its death plays to the end */
         return 0;
     }
     m = &s_movers[object];
