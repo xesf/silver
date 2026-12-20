@@ -284,7 +284,9 @@ static struct {
         char level[32], scene[32];
         int placed;
         float position[3];      /* 0x00693644 */
+        int fade;               /* ticks of the fade out still to run (0x00692248) */
     } exit;
+    int enter_act;              /* 0x00565D0C: the act the next scene starts in, 0 its own */
     int arrival_door;           /* 0x0056B7C4: the door the party came in by */
     int arrival_kind;           /* ARRIVED_: how (0x00693618 as the scene was entered) */
     int had_scene;              /* 0x005956A0 is not -1: a scene before this one */
@@ -304,6 +306,7 @@ static void set_bright_palette(void);
 #define BRIGHTNESS_ONE 65536.0f /* 0x00579E84: f243's 1.0 */
 #define COLOUR_MOST 255.0f      /* 0x00575450 */
 #define NO_DOOR (-1)
+#define EXIT_FADE_STEPS 0x41    /* 0x0050A6D7: f230's fade to black; ours, a step a tick */
 enum { ARRIVED_START, ARRIVED_BY_DOOR, ARRIVED_BY_SCRIPT };  /* 0x00693618's 0, 1, others */
 
 /* Engine function 78 (silver.exe 0x00478080 scene_depth_use_extra):
@@ -450,7 +453,29 @@ static int play_enter_scene(void)
     snprintf(name, sizeof(name), "levels/%s/%s/%s.SCT", level, scene, scene);
     play.script_loaded = script_load(&play.script, name);
     history_enter_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BC083 */
+    script_set_variable(SCRIPT_VAR_TICKS, 0);   /* 0x004BC111 */
     control_set(CONTROL_USER);          /* 0x004BC120 (0x0044DF18), before the script's start */
+    if (play.script_loaded && play.enter_act != 0) {
+        /* silver.exe 0x004BBDC4: to start in act n, the scene's act
+         * goes 1, 2, ... n, its script's leave entry run at each but the
+         * last; its +0x2C is kept as it was. */
+        u32 entry = level_scene_entry(play.level, play.scene);
+        u8 *e = entry != 0 ? script_memory(entry, SCENE_ENTRY_SIZE) : NULL;
+        u32 kept = e != NULL ? rd_u32(e + SCENE_ENTRY_OVERRIDE_ACT) : 0;
+
+        for (i = 1; e != NULL; i++) {
+            wr_u32(e + SCENE_ENTRY_ACT, (u32)i);
+            if (i == play.enter_act) {
+                break;
+            }
+            script_run(&play.script, SCENE_ENTRY_LEAVE);
+            e = script_memory(entry, SCENE_ENTRY_SIZE);
+        }
+        if (e != NULL) {
+            wr_u32(e + SCENE_ENTRY_OVERRIDE_ACT, kept);
+        }
+    }
+    play.enter_act = 0;
     if (play.script_loaded) {
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_START);
     } else {
@@ -470,10 +495,9 @@ static int play_enter_scene(void)
 }
 
 /* Engine function 230 (silver.exe 0x004BAC00 script_exit_scene):
- * f230(level, scene, position, state) leaves for the scene by its
- * names, the heroes at the position (three words). The original also
- * sets the control mode 0, and runs the new scene's script to the state
- * (0x00565D0C, scene_enter 0x004BBDC4) when it is above 1; not done. */
+ * f230(level, scene, position, act) leaves for the scene by its names,
+ * the heroes at the position (three words), the control mode 0; the new
+ * scene starts in the act (0x00565D0C, play_enter_scene). */
 static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state)
 {
     const char *level_name_p = script_string((u32)level);
@@ -481,7 +505,7 @@ static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state)
     const u8 *at = position != 0 ? script_memory((u32)position, 12) : NULL;
     int i;
 
-    (void)state;
+    play.enter_act = (int)state;
     if (level_name_p == NULL || scene_name_p == NULL) {
         slv_log("f230: no scene name\n");
         return 0;
@@ -497,6 +521,7 @@ static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state)
     }
     play.exit.pending = 1;
     play.exit.by_door = 0;
+    play.exit.fade = EXIT_FADE_STEPS;   /* 0x0050A6C4 */
     control_set(0);
     return 0;
 }
@@ -880,6 +905,9 @@ static enum game_state in_game_tick(void)
         if (gameover_tick()) {
             return GAME_STATE_LEAVE_GAME;
         }
+        if (play.exit.fade > 0 && --play.exit.fade > 0) {
+            continue;                   /* 0x00445261: the change waits for the fade */
+        }
         if (play.exit.pending && !play_take_exit()) {
             return GAME_STATE_LEAVE_GAME;
         }
@@ -917,7 +945,7 @@ static enum game_state in_game_tick(void)
         textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
     piemenu_draw();
-    if (play.brightness_changed && !gameover_active()) {
+    if ((play.brightness_changed || play.exit.fade > 0) && !gameover_active()) {
         set_bright_palette();           /* 0x00444E4F */
     }
     if (gameover_active()) {
@@ -940,6 +968,10 @@ static void set_bright_palette(void)
 
     for (i = 0; i < 768; i++) {
         float v = (float)play.background.palette[i] * play.brightness;
+
+        if (play.exit.fade > 0) {
+            v = v * (float)play.exit.fade / (float)EXIT_FADE_STEPS;
+        }
 
         out[i] = (u8)(v > COLOUR_MOST ? COLOUR_MOST : v);
     }

@@ -174,6 +174,7 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_ARRIVED 37           /* 0x0042FFCC, movement.c */
 #define NATIVE_STAND 95             /* 0x004C45B0 */
 #define NATIVE_REMOVE_CHARACTER 178 /* 0x00430FE0 */
+#define NATIVE_FADE_AWAY 245        /* 0x004E3078 (char.c) */
 #define NATIVE_IN_STATE_55 55       /* 0x00430518, the same test as 56 */
 #define NATIVE_SET_SIDE 15          /* 0x00435254 */
 #define NATIVE_SET_LEVEL 266        /* 0x004C38CC */
@@ -1698,6 +1699,24 @@ static s32 native_remove_character(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* Engine function 245 (silver.exe 0x004E3078 char.c, its work in
+ * 0x00509020 char_fade_away): f245(character), the character stops
+ * being one (0x00509084: its parts let go, 0x004C6B08, its flags 2) and
+ * an effect (0x005091F0) fades its model out over 60 ticks. Ours
+ * removes it as engine function 178 does; the fade is not done. */
+static s32 native_fade_away(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_FADE_AWAY);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (o != NULL) {
+        object_remove((int)(o - s_objects));
+    }
+    return 0;
+}
+
 void object_remove(int index)
 {
     struct object *o = index >= 0 && index < OBJECTS_MAX ? &s_objects[index] : NULL;
@@ -1897,6 +1916,7 @@ static const struct {
     { NATIVE_SET_SIDE, native_set_side },
     { NATIVE_SET_LEVEL, native_set_level },
     { NATIVE_REMOVE_CHARACTER, native_remove_character },
+    { NATIVE_FADE_AWAY, native_fade_away },
     { NATIVE_HERO_PAST_LINE, native_hero_past_line },
     { NATIVE_HEROES_ARRIVED, native_heroes_arrived },
     { NATIVE_FIRST_HERO, native_first_hero },

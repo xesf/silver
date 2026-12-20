@@ -39,6 +39,11 @@
 #define NATIVE_AIM_AT 30            /* 0x00491338 (ai.c) */
 #define NATIVE_DROP_DOWN 41         /* 0x004E1770 (char.c) */
 #define NATIVE_PATH_MODE 271        /* 0x00488E64 (findpath.c) */
+#define NATIVE_WALK_NEAR 35         /* 0x00434D24 (dialog.c) */
+#define NEAR_SPREAD 2.0f            /* 0x0057E7A0 */
+#define NEAR_PROBE_ABOVE 250.0f     /* 0x0057E7A4 */
+#define NEAR_TURN_STEP 30.0         /* 0x00486FDF: 0x1E00 of 0x16800, in degrees */
+#define NEAR_TURNS 12
 #define MOVE_PATH 0x40              /* movement +0x40: its path record */
 #define PATH_MODE 0x08              /* the path record's +0x08, engine function 271's */
 #define FLAGS_18_DROPPED 0x08800000u /* +0x1A |= 0x880 (0x004E18B4) */
@@ -552,6 +557,54 @@ static s32 native_walk_to_character(s32 object, s32 other, s32 c, s32 d)
     return 0;
 }
 
+/* Engine function 35 (silver.exe 0x00434D24 dialog.c, its work in
+ * 0x00486E78 char_walk_near): f35(object, other, distance), the object
+ * walks to a place on the far side of the other from it, the distance
+ * times two away, the place turned on round the other by 30 degrees
+ * till the other sees it clear (0x00484094; ours, a way found to it) and
+ * it has a floor (0x004DDC38, from 250 above). 1 when it found one. */
+static s32 native_walk_near(s32 object, s32 other, s32 distance, s32 d)
+{
+    static struct findpath path;    /* ours: not on the stack, it is large */
+    struct object_view a, b;
+    int i = object_index((u32)object), j = object_index((u32)other), k;
+    float n[3], off[3];
+
+    (void)d;
+    if (i < 0 || j < 0 || !object_view(i, &a) || !object_view(j, &b)) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_WALK_NEAR);
+        return 0;
+    }
+    for (k = 0; k < 3; k++) {
+        n[k] = b.position[k] - a.position[k];
+    }
+    normalise(n);
+    off[0] = -n[0] * (float)distance * NEAR_SPREAD;
+    off[1] = -n[1] + NEAR_PROBE_ABOVE;
+    off[2] = -n[2] * (float)distance * NEAR_SPREAD;
+    for (k = 0; k < NEAR_TURNS && s_map != NULL; k++) {
+        double t = NEAR_TURN_STEP * 3.14159265358979 / 180.0;
+        float spot[3], x;
+        int zone;
+
+        spot[0] = b.position[0] + off[0];
+        spot[1] = b.position[1] + off[1];
+        spot[2] = b.position[2] + off[2];
+        zone = scenemap_zone_below(s_map, spot[0], spot[1], spot[2], 0);
+        if (zone >= 0) {
+            spot[1] = scenemap_floor(s_map, zone, spot[0], spot[2]);
+            if (findpath_find(s_map, b.position, spot, &path)) {
+                movement_walk_to(i, spot);
+                return 1;
+            }
+        }
+        x = off[0];
+        off[0] = (float)(x * cos(t) + off[2] * sin(t));
+        off[2] = (float)(off[2] * cos(t) - x * sin(t));
+    }
+    return 0;
+}
+
 /* silver.exe 0x0042FFCC: f37(object), 1 when it is not walking. */
 static s32 native_arrived(s32 object, s32 b, s32 c, s32 d)
 {
@@ -1045,5 +1098,6 @@ void movement_init_natives(void)
     script_set_native(NATIVE_WALK_STATE_1, native_walk_state_1);
     script_set_native(NATIVE_FLY_TO, native_fly_to);
     script_set_native(NATIVE_WALK_TO_CHARACTER, native_walk_to_character);
+    script_set_native(NATIVE_WALK_NEAR, native_walk_near);
     script_set_native(NATIVE_WALK_OUT, native_walk_out);
 }

@@ -1558,3 +1558,15 @@ that walked its AI list to the end goes on (`0x00511710`).
   world's list: an item joins it when made or put down (`0x004FF224`,
   its node at +0x104) and leaves when picked up (`0x004F5A85`); ours
   skips those in a pie. A falling item finds its floor by height too.
+- Entering a scene sets variable 29 (the tick count) to 0
+  (`0x004BC111`), before the script starts.
+- Engine function 230's fourth argument is the act the new scene starts
+  in (`0x00565D0C`): `scene_enter` (`0x004BBDC4`) sets the act to 1, 2,
+  ... running the leave entry at each but the last, and keeps +0x2C.
+  It also starts a fade to black of 0x41 steps (`0x0050A6C4`,
+  `0x0050A6F0`); the main loop changes the scene only when the fade is
+  over (`0x00445261`, `0x00692248`), so the old scene runs on meanwhile.
+- `char_walk_near` (`0x00486E78`, engine function 35 `0x00434D24`).
+- `char_fade_away` (`0x00509020`, engine function 245 `0x004E3078`):
+  `0x00509084` makes the character a plain object, `0x005091F0` the
+  effect that fades its model.
