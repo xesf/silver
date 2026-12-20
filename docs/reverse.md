@@ -1171,3 +1171,26 @@ then `0x004E9978` each tick: its colours pulsing).
 - The Steam release's `.smg` videos.
 - The type 1 sprite blitter (blending through `alphamap.SCT`?).
 - `.SCT` files: `sprites.SCT` starts with a table of bank names.
+
+## Particle effects
+
+Engine function 244 (`particle_new_effect` `0x00415010`) takes a name,
+a place (three ints, or 0), a target (three ints, or 0) and a number,
+and starts the effect whose name the given one begins with, tried in
+this order: FIRE `0x00415450`, FHOLEUP `0x00416EC0`, FHOLE `0x00416C7C`,
+SPARK `0x00415670`, CHIM `0x004158A8`, SJET `0x00415AE4`, DRIP
+`0x00415D38`, TEST `0x004160A0`, ROCKFALL `0x00416298`, TOMB
+`0x00416440`, MUSHGEN `0x00416A64`, MUSHACT `0x00416678`, MUSH
+`0x0041687C`, RAIN `0x004170D4`, MRAIN `0x004175AC`, SNOW `0x00417368`,
+WISP `0x00417840`, ORACLE `0x00419744`, SILVORB `0x00417A98`,
+EARTHTRAIL `0x00418528`, NEMDAVE `0x00419028`, WOLFSMOKE `0x004194D8`
+(an unknown name gives 0). Each makes a parent in the object pool
+(`particle_new_parent` `0x00456694`: the object identifier, +0x20
+`0x100`), copies its name to +0x24 (at most 0x28 bytes), its place to
++0x130 as floats, and sets its emitter: +0x110 a byte, 1 while it
+emits, +0xB4 particles to make (-1 for ever), +0x118 and +0x11C
+callbacks, then `0x00447F4C` with the particle callback. Engine
+function 303 (`particle_stop` `0x0045E154`) clears +0x110 and +0xB4.
+Ours makes the parent and keeps the place, target and number (in
+fields of ours) so the scripts' handles work; the emitters and the
+particles are not done.

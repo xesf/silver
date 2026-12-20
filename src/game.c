@@ -18,6 +18,7 @@
 #include "gameover.h"
 #include "generate.h"
 #include "history.h"
+#include "particle.h"
 #include "input.h"
 #include "level.h"
 #include "menu.h"
@@ -316,6 +317,7 @@ static void play_close(void)
     sfx_shutdown();
     object_shutdown();
     history_free();
+    particle_free();
     level_free_tables();
     banks_free_all();
     memset(&play, 0, sizeof(play));
@@ -348,6 +350,7 @@ static enum game_state game_new(void)
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     history_new_game();
+    particle_init_natives();
     play.arrival_door = 0;              /* 0x004BA3D6 */
     play.arrival_kind = ARRIVED_START;
     play.had_scene = 0;                 /* 0x00445E08 */
@@ -582,6 +585,7 @@ static void play_leave_scene(void)
     history_leave_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BB607 */
     combat_leave_scene();
     generate_leave_scene();
+    particle_leave_scene();
     treasure_leave_scene();
     ground_leave_scene();
     object_leave_scene();
@@ -745,6 +749,7 @@ int game_check_scenes(void)
         return 1;
     }
     history_new_game();
+    particle_init_natives();
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
     for (level = 0; level < level_count(); level++) {

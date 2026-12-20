@@ -84,6 +84,14 @@ static inline void wr_u32(u8 *p, u32 v)
     p[3] = (u8)(v >> 24);
 }
 
+static inline void wr_f32(u8 *p, float f)
+{
+    u32 v;
+
+    memcpy(&v, &f, sizeof(v));
+    wr_u32(p, v);
+}
+
 static inline void wr_s32(u8 *p, s32 v)
 {
     wr_u32(p, (u32)v);
