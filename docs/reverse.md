@@ -671,18 +671,57 @@ timed event, 37 pick up an item, 38 an item. `src/ai.c` does all but
 `--scene-scripts` plays every scene two seconds and lists the
 behaviours and actions asked for that are not done.
 
+A character's state (+0x14) starts as the place word. `init_character`
+(`0x004C4C92`) keeps it at +0x60 and calls a start routine by it
+(`0x00565D74`; 0 or 20 and up: "Illegal Character Init State"): 1 ..
+10 and 13 `char_start_stand` (`0x004C4F84`), 16 `char_start_hover`
+(`0x004C4D78`, the gulls: +0x22 bit 4, the flier's flag, and +0x19
+bit 8), 11, 12, 15 `0x00541CA4`, 14 `0x00541A80`, 17 `0x005422EC`,
+18 `0x004C51B8`, 19 `0x0053DBB0`. Both starts add events at priorities
+180 and 220 (and 190 when standing), and at 200 the state routine, `char_stand`
+(`0x004C73A0`) or `char_hover` (`0x004C7DC4`), which set the state to
+13 (standing). `event_set_routine` (`0x00448658`) changes the routine
+of the object's event at a priority: the states' routines go through
+it.
+
+Waypoints (`waypoint.c`): function 63 (`waypoints_clear`
+`0x005087B0`) empties the room's list (`0x00691D90`, 20 at most, 0x14
+bytes: x y z as floats, the zone, a word; the count at `0x00691F20`),
+function 8 (`waypoint_add` `0x005087D4`) adds x y z, function 16
+(`char_use_waypoint` `0x00508A60`) gives a character one of them, up to
+12 (the AI block's +0x9F4 count, +0x9FC indices). Behaviour 10
+(`ai_waypoints` `0x0049B3F0`) goes between them: state 0 takes the
+parameters, 1 waits for state 13 and picks the next
+(`ai_waypoint_pick` `0x0049B290`, by parameter 0: 1 the nearest by
+findpath, 2 the second, 3 in turn, 4 at random, 5 near the block's
++0x9E4 object), then a flier flies there (function 198) and another
+walks (`char_walk_to_waypoint` `0x0050891C`, which takes the place in
+the character's list as the room's index), 2 waits to arrive
+(`char_arrived` `0x0047B400`, as function 37). Only mode 3 is in the
+scripts (Courtyrd's imps, Dockside's gulls).
+
+Flying: function 197 (`native_fly_clear` `0x00487F08`) drops the
+flight's points (the movement part's +0x40 +0x68) and 198
+(`native_fly_to` `0x00488080`) adds one. `move_fly_tick`
+(`0x004883DC`) steers: the speed is the movement part's +0xF4 (the
+character script's `o5.0xF4`, 8 for a gull) by half a step by the
+model's +0x5C (1.0); the velocity (+0x58) turns 0.45 of the way to
+the point each step (0.65 for character 0xB4) and is held to the
+speed; a point is passed within 12 speeds (1.5 times that after 60
+steps), the last reached within 4 speeds, or nearer as it gets old
+when within five times the stats' +0x34. Ours does all but the
+limited turn of the model and facing the +0x9E4 object.
+
 ## Next
 
 - Taking off an item (`0x005058C8`) and the model in the hand
   (`0x004FE4A0`), items on the ground (function
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
-- The characters' state (+0x14, its routine set by `0x00448658`): the
-  behaviours and the list's turns wait for state 13 (standing); 9 runs
-  only behaviours 0 and 11. Then the behaviours: 1 (groups,
-  `0x0049C1C4`), 0 (`0x0049A1E4`), 10 (flying between the points at
-  `0x00691D90`, `0x0049B290`), 7 (combat: `0x00495F70`, `0x00497C90`,
-  `0x00497344`, `0x004963A8`), and the list's talks (action 9, states
-  3 .. 19).
+- The characters' states past standing: walking, turning, the start
+  routines 11 .. 19 (`init_character`). Then the behaviours: 1 (groups,
+  `0x0049C1C4`), 0 (`0x0049A1E4`), 10's modes 1 and 5, 7 (combat:
+  `0x00495F70`, `0x00497C90`, `0x00497344`, `0x004963A8`), and the
+  list's talks (action 9, states 3 .. 19).
 - Sound: pan through the scene's camera, function 149 (a character's
   own sounds), the menu's sounds, the dialogue's speech, Ogg Vorbis for
   the Steam release.

@@ -21,6 +21,8 @@
 #define OBJECT_FLAGS_1C 0x1C
 #define OBJECT_FLAGS 0x20
 #define OBJECT_NAME 0x24
+#define OBJECT_STANDING 13              /* +0x14 of a character standing (0x004C73A0) */
+#define FLAGS_FLIES 0x40000u            /* +0x20 (+0x22 bit 4): behaviour 10 flies it (0x0049B5AB) */
 #define OBJECT_PART_80 0x80
 #define OBJECT_PART_D8 0xD8             /* the AI block */
 #define OBJECT_PART_D8_SIZE 0xA44
@@ -45,6 +47,11 @@
 #define AI_PAUSED 0x3C                  /* the behaviours engine function 1 paused */
 #define AI_BREAK 0x40                   /* set by a behaviour: no more this tick */
 #define AI_RECORDS 0x44
+#define AI_WAYPOINTS_TARGET 0x9E4      /* an object; behaviour 10's mode 5 */
+#define AI_WAYPOINTS 0x9F4              /* how many of the room's waypoints it uses */
+#define AI_WAYPOINT_GOING 0x9F8         /* the room waypoint it walks to */
+#define AI_WAYPOINT_LIST 0x9FC          /* their indices in the room's */
+#define AI_WAYPOINTS_MAX 12
 #define AI_A2C 0xA2C                    /* 0 at first; not read yet */
 #define AI_A30 0xA30                    /* 0 at first; not read yet */
 
@@ -71,6 +78,7 @@
 #define REC13_POINT 0x24                /* action 17's last point; -1 at the start */
 #define REC13_ANIM 0x2C                 /* action 3's animation; 0 at the start */
 
+#define BEHAVIOUR_WAYPOINTS 10          /* walks or flies between waypoints */
 #define BEHAVIOUR_LIST 13               /* plays the script's action list */
 
 /* Behaviour 13's states (0x004A8D94). */
@@ -115,6 +123,33 @@ static const u8 ACTION_ARGS[ACTION_KINDS] = {
     0, 1, 1, 0, 1, 1, 2, 0, 3, 1, 1, 3, 2, 4, 2, 0, 0, 1, 1
 };
 
+/* Behaviour 10's record (0x0049B3F0). */
+#define REC10_MODE REC_PARAMS           /* how it picks the next waypoint */
+#define REC10_GO_ON (REC_PARAMS + 4)    /* state 3 waits for it */
+#define REC10_POINT (REC_PARAMS + 0x10) /* the waypoint it picked, -1 at the start */
+
+/* Behaviour 10's states. */
+enum {
+    WAYPOINT_START,
+    WAYPOINT_PICK,                      /* when standing: picks one, goes there */
+    WAYPOINT_GOING,                     /* until it arrives */
+    WAYPOINT_WAIT_GO_ON,
+    WAYPOINT_WAIT_STANDING
+};
+
+/* How behaviour 10 picks (0x0049B290). */
+enum {
+    PICK_NEAREST = 1,                   /* 0x0049B12C: by findpath's length, not done */
+    PICK_FIRST = 2,                     /* 0x0049B254: always 1 */
+    PICK_IN_TURN = 3,
+    PICK_RANDOM = 4,
+    PICK_NEAR_TARGET = 5                /* near AI_WAYPOINTS_TARGET, not done */
+};
+
+/* The room's waypoints (waypoint.c, 0x00691D90: x y z as floats, the
+ * zone, a word; 0x00691F20 the count). */
+#define WAYPOINTS_MAX 20
+
 /* Engine functions. */
 #define NATIVE_PAUSE 1                  /* 0x00491810 */
 #define NATIVE_RESUME 2                 /* 0x004919F0 */
@@ -130,6 +165,9 @@ static const u8 ACTION_ARGS[ACTION_KINDS] = {
 #define NATIVE_SET_PARAM 262            /* 0x0048C5F0 */
 #define NATIVE_SET_LIST 263             /* 0x004A8BE0 */
 #define NATIVE_RESTART_LIST 277         /* 0x004A8C48 */
+#define NATIVE_WAYPOINT_ADD 8           /* 0x005087D4 */
+#define NATIVE_WAYPOINT_USE 16          /* 0x00508A60 char_use_waypoint */
+#define NATIVE_WAYPOINTS_CLEAR 63       /* 0x005087B0 */
 
 /* Engine functions the actions call. */
 #define NATIVE_WALK_TO 24               /* 0x0042E5BC */
@@ -159,6 +197,9 @@ static u32 s_objects[AI_OBJECTS_MAX];
 static int s_count;
 static u32 s_missing[AI_BEHAVIOURS];
 static u32 s_action_missing[ACTION_KINDS];
+static s32 s_waypoint[WAYPOINTS_MAX][3];
+static int s_waypoints;
+static u32 s_pick_missing;
 
 static u32 rd(u32 address)
 {
@@ -607,6 +648,186 @@ static void behaviour_list(u32 object)
     }
 }
 
+/* ---- behaviour 10: between waypoints (waypoint.c) ---- */
+
+/* silver.exe 0x0049B290: picks the next waypoint into REC10_POINT; 0
+ * when there is none. Modes 3, 4: a place in the character's list,
+ * which 0x0050891C then takes as a room waypoint's index (so does the
+ * original, unless the character flies). */
+static int waypoint_pick(u32 object, u32 mode)
+{
+    u32 block = block_of(object);
+    u32 record = record_of(object, BEHAVIOUR_WAYPOINTS);
+    s32 was = (s32)rd(record + REC10_POINT);
+    s32 count = (s32)rd(block + AI_WAYPOINTS);
+    s32 i;
+
+    switch (mode) {
+    case PICK_FIRST:
+        wr(record + REC10_POINT, 1);
+        return 1;
+    case PICK_IN_TURN:
+        if (count == 0) {
+            slv_log("ai: %s: no waypoints\n", name_of(object));
+            return 0;
+        }
+        wr(record + REC10_POINT, (u32)((was + 1) % count));
+        return 1;
+    case PICK_RANDOM:
+        do {
+            i = clock_random_range(0, count + 1);
+        } while (i == was && count > 0);
+        wr(record + REC10_POINT, (u32)i);
+        return 1;
+    case PICK_NEAREST:
+    case PICK_NEAR_TARGET:
+        if (s_pick_missing++ == 0) {
+            slv_log("ai: %s: waypoint mode %u not done yet\n", name_of(object), (unsigned)mode);
+        }
+        return 0;
+    default:
+        return 1;
+    }
+}
+
+/* silver.exe 0x0050891C: walks to a room waypoint. */
+static void waypoint_walk(u32 object, s32 index)
+{
+    wr(block_of(object) + AI_WAYPOINT_GOING, (u32)index);
+    if (index < 0 || index >= s_waypoints) {
+        slv_log("ai: %s: no waypoint %d\n", name_of(object), (int)index);
+        return;
+    }
+    script_call(NATIVE_WALK_TO, (s32)object, s_waypoint[index][0], s_waypoint[index][1],
+                s_waypoint[index][2]);
+}
+
+/* silver.exe 0x0049B5B1: a flier flies to its list's waypoint (engine
+ * function 198, rounded to whole units). */
+static void waypoint_fly(u32 object, s32 place)
+{
+    u32 block = block_of(object);
+    s32 index;
+    float at[3];
+
+    if (place < 0 || place >= AI_WAYPOINTS_MAX) {
+        slv_log("ai: %s: no waypoint %d\n", name_of(object), (int)place);
+        return;
+    }
+    index = (s32)rd(block + AI_WAYPOINT_LIST + 4 * (u32)place);
+    if (index < 0 || index >= s_waypoints) {
+        slv_log("ai: %s: no waypoint %d\n", name_of(object), (int)index);
+        return;
+    }
+    at[0] = (float)s_waypoint[index][0];
+    at[1] = (float)s_waypoint[index][1];
+    at[2] = (float)s_waypoint[index][2];
+    movement_fly_to(object_index(object), at);
+}
+
+/* silver.exe 0x0049B3F0: behaviour 10. */
+static void behaviour_waypoints(u32 object)
+{
+    u32 block = block_of(object);
+    u32 record = record_of(object, BEHAVIOUR_WAYPOINTS);
+    int standing = rd(object + OBJECT_STATE) == OBJECT_STANDING;
+
+    switch (rd(record + REC_STATE)) {
+    case WAYPOINT_START:
+        wr(record + REC10_POINT, 0xFFFFFFFFu);
+        take_pending(record);
+        wr(record + REC_STATE, WAYPOINT_PICK);
+        break;
+    case WAYPOINT_PICK:
+        if (!standing || !waypoint_pick(object, rd(record + REC10_MODE))) {
+            break;
+        }
+        if (rd(object + OBJECT_FLAGS) & FLAGS_FLIES) {
+            waypoint_fly(object, (s32)rd(record + REC10_POINT));
+        } else {
+            waypoint_walk(object, (s32)rd(record + REC10_POINT));
+        }
+        wr(record + REC_STATE, WAYPOINT_GOING);
+        wr(block + AI_BREAK, 1);
+        break;
+    case WAYPOINT_GOING:
+        /* 0x0047B400: as engine function 37 */
+        if (script_call(NATIVE_ARRIVED, (s32)object, 0, 0, 0)) {
+            wr(record + REC_STATE, WAYPOINT_PICK);
+            wr(block + AI_BREAK, 1);
+        }
+        break;
+    case WAYPOINT_WAIT_GO_ON:
+        if (rd(record + REC10_GO_ON) != 0) {
+            wr(record + REC_STATE, WAYPOINT_PICK);
+            wr(block + AI_BREAK, 1);
+        }
+        break;
+    case WAYPOINT_WAIT_STANDING:
+        if (standing) {
+            wr(record + REC_STATE, WAYPOINT_PICK);
+            wr(block + AI_BREAK, 1);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+/* silver.exe 0x005087B0: f63(), the room has no waypoints. */
+static s32 native_waypoints_clear(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    s_waypoints = 0;
+    return 0;
+}
+
+/* silver.exe 0x005087D4: f8(x, y, z) adds a waypoint to the room. The
+ * original also keeps its zone (0x004DDC38); ours finds it on the walk. */
+static s32 native_waypoint_add(s32 x, s32 y, s32 z, s32 d)
+{
+    (void)d;
+    if (s_waypoints >= WAYPOINTS_MAX) {
+        slv_log("f8: more than %d waypoints\n", WAYPOINTS_MAX);
+        return 0;
+    }
+    s_waypoint[s_waypoints][0] = x;
+    s_waypoint[s_waypoints][1] = y;
+    s_waypoint[s_waypoints][2] = z;
+    s_waypoints++;
+    return 0;
+}
+
+/* silver.exe 0x00508A60 char_use_waypoint: f16(object, index) gives a
+ * character one of the room's waypoints, up to AI_WAYPOINTS_MAX. */
+static s32 native_waypoint_use(s32 object, s32 index, s32 c, s32 d)
+{
+    u32 block;
+    u32 count;
+
+    (void)c;
+    (void)d;
+    if (!valid((u32)object)) {
+        return 0;
+    }
+    block = block_of((u32)object);
+    count = rd(block + AI_WAYPOINTS);
+    if (count >= AI_WAYPOINTS_MAX) {
+        return 0;
+    }
+    if (index > s_waypoints) {          /* the original lets index == count through */
+        slv_log("char_use_waypoint: waypoint index (%d) is greater than number of waypoints in room\n",
+                (int)index);
+        return 0;
+    }
+    wr(block + AI_WAYPOINT_LIST + 4 * count, (u32)index);
+    wr(block + AI_WAYPOINTS, count + 1);
+    return 0;
+}
+
 /* ---- the behaviours ---- */
 
 /* A behaviour not done yet. */
@@ -628,6 +849,8 @@ static void run_behaviour(u32 object, int fn)
     wr(block_of(object) + AI_CURRENT, (u32)fn);
     if (fn == BEHAVIOUR_LIST) {
         behaviour_list(object);
+    } else if (fn == BEHAVIOUR_WAYPOINTS) {
+        behaviour_waypoints(object);
     } else {
         behaviour_missing(object);
     }
@@ -1064,7 +1287,10 @@ static const struct {
     { NATIVE_SET_LEVEL, native_set_level },
     { NATIVE_SET_PARAM, native_set_param },
     { NATIVE_SET_LIST, native_set_list },
-    { NATIVE_RESTART_LIST, native_restart_list }
+    { NATIVE_RESTART_LIST, native_restart_list },
+    { NATIVE_WAYPOINTS_CLEAR, native_waypoints_clear },
+    { NATIVE_WAYPOINT_ADD, native_waypoint_add },
+    { NATIVE_WAYPOINT_USE, native_waypoint_use }
 };
 #define NATIVE_COUNT ((int)(sizeof(NATIVES) / sizeof(NATIVES[0])))
 

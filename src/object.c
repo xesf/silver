@@ -34,8 +34,10 @@ static const char *const GLOBAL_SCRIPTS[] = {
 #define OBJECT_MAGIC 0x05464563u
 #define OBJECT_ID 0x10          /* (table index + 1) << 16 | instance digit */
 #define OBJECT_INSTANCE_MASK 0xFFFFu
-#define OBJECT_PLACE_WORD 0x14  /* the place's word 0 */
+#define OBJECT_STATE 0x14       /* the place word, then its state (13 standing) */
+#define OBJECT_FLAGS_18 0x18
 #define OBJECT_FLAGS 0x20
+#define OBJECT_START_WORD 0x60  /* the place word it was made with (0x004C4C98) */
 #define OBJECT_NAME 0x24        /* the name as given, its kind letter first */
 #define OBJECT_NAME_SIZE 40     /* with its NUL */
 #define OBJECT_MODEL 0x64
@@ -55,6 +57,39 @@ static const u32 PARTS[][2] = {
     { OBJECT_PART_D8, 0xA44 }
 };
 #define PART_COUNT ((int)(sizeof(PARTS) / sizeof(PARTS[0])))
+
+/* The routine a character starts in, by its place word (0x00565D74,
+ * "Illegal Character Init State %d in 'init_character'" past 19). Both
+ * starts done put the character in state 13 (standing) at its first
+ * tick: 0x004C4F84's event 0x004C73A0, 0x004C4D78's 0x004C7DC4. */
+#define START_WORDS 20
+enum {
+    START_NONE,
+    START_STAND,                /* 0x004C4F84: 1 .. 10, 13 */
+    START_HOVER,                /* 0x004C4D78: 16, the fliers (gulls) */
+    START_541CA4,               /* 11, 12, 15: not done */
+    START_541A80,               /* 14: not done */
+    START_5422EC,               /* 17: not done */
+    START_4C51B8,               /* 18: not done */
+    START_53DBB0                /* 19: not done */
+};
+static const u8 START_OF_WORD[START_WORDS] = {
+    START_NONE, START_STAND, START_STAND, START_STAND, START_STAND, START_STAND,
+    START_STAND, START_STAND, START_STAND, START_STAND, START_STAND,
+    START_541CA4, START_541CA4, START_STAND, START_541A80, START_541CA4,
+    START_HOVER, START_5422EC, START_4C51B8, START_53DBB0
+};
+#define STATE_STANDING 13
+#define FLAG_FLIES 0x40000u     /* +0x22 bit 4: behaviour 10 flies it, it hovers */
+#define FLAGS_18_HOVER 0x800u   /* +0x19 bit 8, set by 0x004C4D78; not read yet */
+
+/* The model's +0x5C and +0x60, set by 0x004C36DC after the character's
+ * script: +0x5C scales a flier's speed (0x00488521), +0x60 is
+ * 0x005636C4's 0.5. */
+#define MODEL_5C 0x5C
+#define MODEL_5C_FIRST 1.0f
+#define MODEL_60 0x60
+#define MODEL_60_FIRST 0.5f
 
 /* The model's position: the place, as floats, twice (0x004BC474). */
 #define MODEL_POSITION 0x10
@@ -353,6 +388,37 @@ static u32 name_suffix(char *name, u32 flags)
     return more;
 }
 
+/* silver.exe 0x004C4C92: the character's start by its place word. Ours
+ * sets at once the state its first tick would. */
+static void start_state(u8 *object)
+{
+    u32 word = rd_u32(object + OBJECT_STATE);
+    int start = word < START_WORDS ? START_OF_WORD[word] : START_NONE;
+    static u32 s_not_done[START_WORDS];
+
+    wr_u32(object + OBJECT_START_WORD, word);
+    switch (start) {
+    case START_HOVER:
+        wr_u32(object + OBJECT_FLAGS, rd_u32(object + OBJECT_FLAGS) | FLAG_FLIES);
+        wr_u32(object + OBJECT_FLAGS_18, rd_u32(object + OBJECT_FLAGS_18) | FLAGS_18_HOVER);
+        wr_u32(object + OBJECT_STATE, STATE_STANDING);
+        break;
+    case START_STAND:
+        wr_u32(object + OBJECT_STATE, STATE_STANDING);
+        break;
+    case START_NONE:
+        slv_log("Illegal Character Init State %u in 'init_character' For '%s'\n", (unsigned)word,
+                (const char *)object + OBJECT_NAME);
+        break;
+    default:
+        if (s_not_done[word]++ == 0) {
+            slv_log("%s: start state %u not done yet\n", (const char *)object + OBJECT_NAME,
+                    (unsigned)word);
+        }
+        break;
+    }
+}
+
 /* silver.exe 0x004C4774 object_new_character: an object, its parts, its
  * script run, at the place. The object's address, or a NEW_ value. */
 static s32 new_character(const char *given)
@@ -419,12 +485,15 @@ static s32 new_character(const char *given)
         script_set_variable(SCRIPT_VAR_OBJECT, (s32)o->address);
         script_run(script, CHARACTER_ENTRY_SETUP);
     }
+    model = script_memory(o->parts[0], PARTS[0][1]);
+    put_float(model + MODEL_5C, MODEL_5C_FIRST);      /* 0x004C2E18 */
+    put_float(model + MODEL_60, MODEL_60_FIRST);
     pie_character_items(o->address);    /* 0x004C4BE3 */
 
     /* 0x004BC474: the place. */
     place = script_memory(s_place, PLACE_SIZE);
     model = script_memory(o->parts[0], PARTS[0][1]);
-    wr_u32(object + OBJECT_PLACE_WORD, rd_u32(place + PLACE_WORD));
+    wr_u32(object + OBJECT_STATE, rd_u32(place + PLACE_WORD));
     for (i = 0; i < 3; i++) {
         float f = (float)(s32)rd_u32(place + PLACE_X + 4 * (u32)i);
 
@@ -432,6 +501,7 @@ static s32 new_character(const char *given)
         put_float(model + MODEL_POSITION_2 + 4 * (u32)i, f);
     }
     o->angle = (float)(s32)rd_u32(place + PLACE_ANGLE);
+    start_state(object);
     if (flags & FLAG_HERO_BIT) {
         hero_add(o);
     }
@@ -863,6 +933,11 @@ void object_place_heroes(const float position[3])
             object_place(i, position, s_objects[i].angle);
         }
     }
+}
+
+u32 object_address(int index)
+{
+    return index >= 0 && index < OBJECTS_MAX ? s_objects[index].address : 0;
 }
 
 int object_index(u32 address)

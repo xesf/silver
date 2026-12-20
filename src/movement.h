@@ -16,6 +16,10 @@
  * chars/anims/WALK.ANM takes 221 units in its 30 frames, one frame a
  * clock unit (charanim.h), so 3.8 units a tick.
  *
+ * Fliers (engine functions 197, 198, 0x004883DC) steer toward each
+ * point in turn: each step the velocity turns 0.45 of the way toward it
+ * and is held to the speed (the movement part's +0xF4, by half a step).
+ *
  * Ours: the path (findpath.h); the walk is WALK.ANM for every character,
  * at its average speed; a turn is at once, where the original plays its
  * turning animations (gen_anim.sct: Stan90a, Stan180a ...); at the end
@@ -35,6 +39,13 @@ int movement_walk_to(int object, const float target[3]);
 
 /* Whether an object is walking. */
 int movement_walking(int object);
+
+/* An object flies on to a point after the ones it has (engine function
+ * 198). */
+void movement_fly_to(int object, const float point[3]);
+
+/* Whether an object is flying (engine function 198's points). */
+int movement_flying(int object);
 
 /* An object turns to face a point. */
 void movement_face(int object, const float point[3]);

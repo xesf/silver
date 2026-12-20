@@ -15,6 +15,38 @@
 #define NATIVE_WALK_TO 24           /* 0x0042E5BC */
 #define NATIVE_ARRIVED 37           /* 0x0042FFCC */
 #define NATIVE_FACE 54              /* 0x0042EDCC */
+#define NATIVE_FLY_CLEAR 197        /* 0x00487F08 */
+#define NATIVE_FLY_TO 198           /* 0x00488080 */
+
+/* What the flight reads of the object (silver.exe 0x004883DC). */
+#define OBJECT_ID 0x10
+#define OBJECT_MODEL 0x64
+#define OBJECT_STATS 0x6C
+#define OBJECT_MOVE 0x7C
+#define OBJECT_AI 0xD8
+#define ID_CHARACTER_SHIFT 16
+#define ID_B4 0xB4                  /* the character steering harder (templates' 180th) */
+#define MODEL_SPEED_SCALE 0x5C      /* 1.0 at first */
+#define STATS_34 0x34               /* o3.0x34: five times it is the landing's reach */
+#define STATS_34_REACH 5
+#define MOVE_FLY_SPEED 0xF4         /* o5.0xF4: units a step (gulls 8) */
+#define MOVE_FLY_FACING 0xFC        /* 0: along the way, 1, 2: along the flight */
+#define MOVE_FLY_FACING_STRAIGHT 2  /* and the last point flown straight */
+#define AI_MOVING 0x1C              /* set while it walks or flies */
+
+/* The flight's numbers (0x004883DC). */
+#define FLY_STEP 0.5f               /* 0x005636C4 */
+#define FLY_SPEED_NONE 8.0f         /* a speed of 0 */
+#define FLY_REACH 12.0f             /* 0x0057E7E8: a point is passed this many steps away */
+#define FLY_LATE 60.0f              /* a point this old ... */
+#define FLY_LATE_REACH 1.5f         /* 0x0057E7F0: ... reaches this much further */
+#define FLY_LAND_EARLY 1.5f         /* 0x0057E800 */
+#define FLY_LAND_FAR 4.0f           /* 0x0057E808 */
+#define FLY_LAND_TIME 10.0f         /* 0x0057E7FC */
+#define FLY_STALE 120.0f            /* a point this old: the flight points at it */
+#define FLY_TURN 0.45f              /* 0x0057E810: of the way added a step */
+#define FLY_TURN_B4 0.65f           /* 0x0057E818 */
+#define FLY_POINTS_MAX 32
 #define WALK_ANIM "WALK"            /* gen_anim.sct slot 2, "Walk" */
 #define ROOT_BONES_MAX 64
 #define DEGREES_A_RADIAN 57.29577951308232f
@@ -29,13 +61,24 @@ struct mover {
     int steering;                   /* walked by movement_steer */
 };
 
+/* A flight (the movement part's +0x40 +0x68 queue): points flown to in
+ * turn, each with its age in steps. */
+struct flier {
+    int count;
+    float point[FLY_POINTS_MAX][3];
+    float age;                      /* the first point's */
+    float velocity[3];              /* the movement part's +0x58 */
+};
+
 static const struct scenemap *s_map;
 static struct mover s_movers[OBJECT_VIEW_MAX];
+static struct flier s_fliers[OBJECT_VIEW_MAX];
 
 void movement_set_scene_map(const struct scenemap *map)
 {
     s_map = map;
     memset(s_movers, 0, sizeof(s_movers));
+    memset(s_fliers, 0, sizeof(s_fliers));
 }
 
 /* The heading of a direction on the floor, degrees (render3d_place:
@@ -115,6 +158,145 @@ static void arrive(int object, struct mover *m)
     }
 }
 
+
+static u32 word_at(u32 address)
+{
+    return rd_u32(script_memory(address, 4));
+}
+
+static float length(const float v[3])
+{
+    return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+}
+
+/* 0x0047605C: to length 1 (a zero vector stays). */
+static void normalise(float v[3])
+{
+    float l = length(v);
+
+    if (l > 0) {
+        v[0] /= l;
+        v[1] /= l;
+        v[2] /= l;
+    }
+}
+
+static void set_moving(u32 address, u32 moving)
+{
+    u32 ai = word_at(address + OBJECT_AI);
+
+    if (ai != 0) {
+        wr_u32(script_memory(ai + AI_MOVING, 4), moving);
+    }
+}
+
+/* The first point is passed: the next one starts young. */
+static void fly_pop(struct flier *f)
+{
+    f->count--;
+    memmove(f->point[0], f->point[1], sizeof(f->point[0]) * (size_t)f->count);
+    f->age = 0;
+}
+
+/* silver.exe 0x004883DC: a step of a flight toward its first point.
+ * Not done: turning by at most a step's turn (the model's own angle,
+ * 0x004DBCC8), facing the AI's target (+0x9E4) and the pitch. */
+static void fly_tick(int object, struct flier *f)
+{
+    u32 address = object_address(object);
+    u32 move = word_at(address + OBJECT_MOVE);
+    u32 model = word_at(address + OBJECT_MODEL);
+    int b4 = (word_at(address + OBJECT_ID) >> ID_CHARACTER_SHIFT) == ID_B4;
+    struct object_view v;
+    float speed, reach, land, d, to[3], way[3];
+    int last = f->count == 1, landed = 0;
+
+    if (!object_view(object, &v) || move == 0 || model == 0) {
+        f->count = 0;
+        return;
+    }
+    speed = (float)(s32)word_at(move + MOVE_FLY_SPEED) * FLY_STEP
+          * rd_f32(script_memory(model + MODEL_SPEED_SCALE, 4));
+    if (speed == 0) {
+        speed = FLY_SPEED_NONE;
+    }
+    reach = speed * FLY_REACH;
+    if (f->age > FLY_LATE) {
+        reach *= FLY_LATE_REACH;
+    }
+    memcpy(to, f->point[0], sizeof(to));
+    way[0] = to[0] - v.position[0];
+    way[1] = to[1] - v.position[1];
+    way[2] = to[2] - v.position[2];
+    d = length(way);
+    if (last) {
+        float near = (float)((s32)word_at(word_at(address + OBJECT_STATS) + STATS_34) * STATS_34_REACH);
+
+        if (near > d && !b4) {
+            float early = (float)(s32)(near / speed + FLY_LAND_TIME);
+
+            land = early < f->age ? speed * f->age : speed * FLY_LAND_EARLY;
+        } else {
+            land = speed * FLY_LAND_FAR;
+        }
+        if (d < land) {
+            landed = 1;
+            f->count = 0;
+            set_moving(address, 0);
+        } else {
+            f->age += FLY_STEP;
+        }
+    } else if (d < reach) {
+        fly_pop(f);
+    } else {
+        f->age += FLY_STEP;
+    }
+    if (landed) {
+        return;
+    }
+    normalise(way);
+    if (f->age > FLY_STALE) {
+        float l = length(f->velocity);
+
+        f->velocity[0] = way[0] * l;
+        f->velocity[1] = way[1] * l;
+        f->velocity[2] = way[2] * l;
+    }
+    way[0] *= b4 ? FLY_TURN_B4 : FLY_TURN;
+    way[1] *= b4 ? FLY_TURN_B4 : FLY_TURN;
+    way[2] *= b4 ? FLY_TURN_B4 : FLY_TURN;
+    if (word_at(move + MOVE_FLY_FACING) == MOVE_FLY_FACING_STRAIGHT && f->count == 1) {
+        memcpy(f->velocity, way, sizeof(way));
+        normalise(f->velocity);
+        f->velocity[0] *= speed;
+        f->velocity[1] *= speed;
+        f->velocity[2] *= speed;
+    } else {
+        f->velocity[0] += way[0];
+        f->velocity[1] += way[1];
+        f->velocity[2] += way[2];
+        if (length(f->velocity) > speed) {
+            normalise(f->velocity);
+            f->velocity[0] *= speed;
+            f->velocity[1] *= speed;
+            f->velocity[2] *= speed;
+        }
+    }
+    v.position[0] += f->velocity[0];
+    v.position[1] += f->velocity[1];
+    v.position[2] += f->velocity[2];
+    if (word_at(move + MOVE_FLY_FACING) == 0) {
+        object_place(object, v.position, heading(way[0], way[2]));
+    } else {
+        object_place(object, v.position, heading(f->velocity[0], f->velocity[2]));
+    }
+}
+
+int movement_flying(int object)
+{
+    return object >= 0 && object < OBJECT_VIEW_MAX && s_fliers[object].count > 0;
+}
+
 void movement_tick(void)
 {
     int i;
@@ -124,6 +306,9 @@ void movement_tick(void)
         struct object_view v;
         float left, angle;
 
+        if (s_fliers[i].count > 0) {
+            fly_tick(i, &s_fliers[i]);
+        }
         if (!m->walking) {
             continue;
         }
@@ -216,6 +401,7 @@ void movement_forget(int object)
     if (object >= 0 && object < OBJECT_VIEW_MAX) {
         s_movers[object].walking = 0;
         s_movers[object].steering = 0;
+        s_fliers[object].count = 0;
     }
 }
 
@@ -243,7 +429,68 @@ static s32 native_arrived(s32 object, s32 b, s32 c, s32 d)
     (void)b;
     (void)c;
     (void)d;
-    return !movement_walking(object_index((u32)object));
+    int i = object_index((u32)object);
+
+    return !movement_walking(i) && !movement_flying(i);
+}
+
+/* silver.exe 0x00487F08: f197(object), the flight's points are dropped
+ * and it stops (the movement's mode 3). */
+static s32 native_fly_clear(s32 object, s32 b, s32 c, s32 d)
+{
+    int i = object_index((u32)object);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (i < 0) {
+        slv_log("Accessing NULL Object (f197)\n");
+        return 0;
+    }
+    s_fliers[i].count = 0;
+    set_moving((u32)object, 0);
+    return 0;
+}
+
+/* silver.exe 0x00488080: f198(object, zone, &x y z) adds a point to the
+ * flight (the movement's mode 2). The zone is kept in the original
+ * (+0x14 of the point, the zone object's +0x28) and not read by the
+ * flight. */
+void movement_fly_to(int object, const float point[3])
+{
+    struct flier *f;
+
+    if (object < 0 || object >= OBJECT_VIEW_MAX) {
+        return;
+    }
+    f = &s_fliers[object];
+    if (f->count == 0) {
+        f->age = 0;
+    }
+    if (f->count >= FLY_POINTS_MAX) {
+        slv_log("f198: more than %d points\n", FLY_POINTS_MAX);
+        return;
+    }
+    memcpy(f->point[f->count], point, sizeof(f->point[0]));
+    f->count++;
+    set_moving(object_address(object), 1);
+}
+
+static s32 native_fly_to(s32 object, s32 zone, s32 point, s32 d)
+{
+    int i = object_index((u32)object);
+    const u8 *p = script_memory((u32)point, 12);
+    float at[3];
+
+    (void)zone;
+    (void)d;
+    if (i < 0 || p == NULL) {
+        slv_log("Accessing NULL Object (f198)\n");
+        return 0;
+    }
+    point_of((s32)rd_u32(p), (s32)rd_u32(p + 4), (s32)rd_u32(p + 8), at);
+    movement_fly_to(i, at);
+    return 0;
 }
 
 /* silver.exe 0x0042EDCC: f54(object, x, y, z). */
@@ -261,4 +508,6 @@ void movement_init_natives(void)
     script_set_native(NATIVE_WALK_TO, native_walk_to);
     script_set_native(NATIVE_ARRIVED, native_arrived);
     script_set_native(NATIVE_FACE, native_face);
+    script_set_native(NATIVE_FLY_CLEAR, native_fly_clear);
+    script_set_native(NATIVE_FLY_TO, native_fly_to);
 }

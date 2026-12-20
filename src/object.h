@@ -50,6 +50,9 @@ int object_view(int index, struct object_view *out);
 /* Moves an object: its model's position, and its facing (degrees). */
 void object_place(int index, const float position[3], float angle);
 
+/* The script address of the object at a pool index, or 0. */
+u32 object_address(int index);
+
 /* An object's pool index from its script address, or -1. */
 int object_index(u32 address);
 
