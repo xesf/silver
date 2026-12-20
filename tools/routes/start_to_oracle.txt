@@ -1,8 +1,9 @@
-# A new game from the start into Haven (H_ToRain): the training, the
-# grunts in Davhouse, Barabott, SubArch, Dockside, back to Barabott,
-# ExBarrac, Barrlink and Havenadd's gate. The heal orders stand in for
-# the potions a player drinks. Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_haven.txt --shot=build/haven.ppm --ticks=113500
+# A new game from the start to the Oracle and back out: the training, the
+# grunts in Davhouse, Barabott, SubArch, Dockside, Barabott again,
+# ExBarrac, Barrlink, Havenadd's gate, H_ToRain, the rebel camp (a talk
+# with Sekune), the Oracle. The heal orders stand in for the potions a
+# player drinks. Run (src/route.h):
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_oracle.txt --shot=build/oracle.ppm --ticks=158500
 10000 door C
 11000 use TREASURE
 12500 pickup
@@ -302,3 +303,23 @@
 107000 door A
 110000 where
 113000 where
+116000 where
+116100 door B
+119000 where
+119100 door C
+122000 where
+125000 where
+128000 where
+131000 where
+131050 use SEKUNE
+134000 where
+134100 door B
+137000 where
+137100 door A
+140000 where
+143000 where
+146000 where
+149000 where
+152000 where
+155000 where
+158000 where

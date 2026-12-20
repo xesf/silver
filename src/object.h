@@ -37,6 +37,8 @@
 #define OBJECT_PART_70 0x70     /* field kind 4 */
 #define OBJECT_PART_7C 0x7C     /* field kind 5: the movement */
 #define OBJECT_PART_80 0x80     /* field kind 6 */
+#define PART_80_TAG 0x44        /* engine function 268's name: the act a talk with it plays */
+#define OBJECT_TAG_SIZE 16
 #define OBJECT_DROP_COUNT 0xD0  /* its items that drop, and ranged weapons (0x0044E62D) */
 #define OBJECT_PART_D8 0xD8     /* field kind 10: the AI block */
 

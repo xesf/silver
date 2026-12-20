@@ -90,4 +90,12 @@ void dialog_set_subtitles(int on);
 /* Gives the scripts the conversation and timer functions. */
 void dialog_init_natives(void);
 
+/* silver.exe 0x0042D620: whether the hero can talk with the NPC (object
+ * addresses) now. */
+int dialog_can_talk(u32 npc, u32 hero);
+
+/* Starts their talk, as the player's (engine function 295 answers 1
+ * for the NPC). 0 when it cannot. */
+int dialog_talk(u32 npc, u32 hero);
+
 #endif

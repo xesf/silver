@@ -34,6 +34,10 @@
  * a character (0x0042DAC4, which also keeps it at 0x00592A80), 0 when
  * a script did (engine function 75). Ours: the player cannot yet. */
 static int s_by_player;
+static u32 s_talked_by;                 /* 0x00592A80: the hero who talked */
+#define SCRIPT_VAR_SHORT_NAMES 38       /* 0x005D3AE4: charstat.sct's pairs (short name, name), 0 ending */
+#define SHORT_NAME_PAIR 8
+#define TALK_NAME_SIZE 16               /* ours: two short names (0x0068D6F4) */
 #define SCRIPT_VAR_TIME 54              /* 0x00691658 */
 #define SCRIPT_VAR_TIME_2 91            /* the same address */
 #define COUNTER_HZ 1193182.0            /* the performance counter on Windows 9x */
@@ -539,22 +543,13 @@ static s32 native_talking_with(s32 object, s32 b, s32 c, s32 e)
     return object == script_variable(SCRIPT_VAR_TALKED_TO) && control_mode() == CONTROL_DIALOG && s_by_player;
 }
 
-/* Engine function 75 (silver.exe 0x0042DDE8, 0x0042DFA8
- * dialog_start_conversation): f75(name, second name). 0 when it cannot
+/* silver.exe 0x0042DFA8 dialog_start_conversation. 0 when it cannot
  * start (0x0042D98C). */
-static s32 native_conversation_start(s32 name_at, s32 second_at, s32 c, s32 e)
+static int start_conversation(const char *name, const char *second, int by_player)
 {
-    const char *name = script_string((u32)name_at);
-    const char *second = script_string((u32)second_at);
     struct conversation *conv;
     int index, at;
 
-    (void)c;
-    (void)e;
-    if (name == NULL || second == NULL) {
-        slv_log("f75: no names at 0x%x 0x%x\n", (unsigned)name_at, (unsigned)second_at);
-        return 0;
-    }
     if (!d.loaded) {
         slv_log("**** No Dialog File Loaded For This Scene ****\n");
         return 0;
@@ -569,7 +564,7 @@ static s32 native_conversation_start(s32 name_at, s32 second_at, s32 c, s32 e)
         return 0;
     }
     conv = &d.conversations[index];
-    s_by_player = 0;
+    s_by_player = by_player;
     if (conv->slots[conv->position].kind == SLOT_END) {
         slv_log("**** All Dialog Event Variations Played ****\n");
         return 0;
@@ -596,6 +591,96 @@ static s32 native_conversation_start(s32 name_at, s32 second_at, s32 c, s32 e)
     }
     control_set(CONTROL_DIALOG);
     slv_log("conversation %s %s: %s\n", name, second, d.text.sequences[d.playing].name);
+    return 1;
+}
+
+/* Engine function 75 (silver.exe 0x0042DDE8): f75(name, second name). */
+static s32 native_conversation_start(s32 name_at, s32 second_at, s32 c, s32 e)
+{
+    const char *name = script_string((u32)name_at);
+    const char *second = script_string((u32)second_at);
+
+    (void)c;
+    (void)e;
+    if (name == NULL || second == NULL) {
+        slv_log("f75: no names at 0x%x 0x%x\n", (unsigned)name_at, (unsigned)second_at);
+        return 0;
+    }
+    return start_conversation(name, second, 0);
+}
+
+static u32 word(u32 address)
+{
+    const u8 *p = script_memory(address, 4);
+
+    return p != NULL ? rd_u32(p) : 0;
+}
+
+/* silver.exe 0x00446E94: a character's short name (DVD for HDAVID):
+ * its name less the kind letter, in charstat.sct's pairs; NULL. */
+static const char *short_name(u32 object)
+{
+    const char *name = script_string(object + OBJECT_NAME);
+    u32 at = (u32)script_variable(SCRIPT_VAR_SHORT_NAMES);
+
+    if (name == NULL || name[0] == 0 || at == 0) {
+        return NULL;
+    }
+    for (;; at += SHORT_NAME_PAIR) {
+        u32 code = word(at);
+        const char *n;
+
+        if (code == 0) {
+            return NULL;
+        }
+        n = script_string(word(at + 4));
+        if (n != NULL && same(n, name + 1)) {
+            return script_string(code);
+        }
+    }
+}
+
+/* The conversation a hero's talk with an NPC plays: the hero's short
+ * name and the NPC's, and the NPC's act (part +0x80's PART_80_TAG). */
+static int talk_names(u32 npc, u32 hero, char name[TALK_NAME_SIZE], const char **act)
+{
+    const char *h = short_name(hero), *n = short_name(npc);
+    u32 part = word(npc + OBJECT_PART_80);
+
+    *act = part != 0 ? script_string(part + PART_80_TAG) : NULL;
+    if (h == NULL || n == NULL || *act == NULL) {
+        return 0;
+    }
+    snprintf(name, TALK_NAME_SIZE, "%s%s", h, n);
+    return 1;
+}
+
+/* silver.exe 0x0042D620: no conversation plays, no enemy is about, and
+ * the talk's conversation has an entry left. */
+int dialog_can_talk(u32 npc, u32 hero)
+{
+    char name[TALK_NAME_SIZE];
+    const char *act;
+    int index;
+
+    if (!d.loaded || d.playing >= 0 || object_enemy_count() != 0 || !talk_names(npc, hero, name, &act)) {
+        return 0;
+    }
+    index = find_conversation(name, act);
+    return index >= 0 && d.conversations[index].slots[d.conversations[index].position].kind != SLOT_END;
+}
+
+/* silver.exe 0x0042DB24 dialog_control_event, 0x0042DAC4: the talk's
+ * conversation, as the player's. */
+int dialog_talk(u32 npc, u32 hero)
+{
+    char name[TALK_NAME_SIZE];
+    const char *act;
+
+    if (!talk_names(npc, hero, name, &act) || !start_conversation(name, act, 1)) {
+        return 0;
+    }
+    s_talked_by = hero;
     return 1;
 }
 

@@ -1496,3 +1496,14 @@ that walked its AI list to the end goes on (`0x00511710`).
   `0x0053CD14`), 11 (`0x00536A28`, the inventory opened for the first
   hero as a lesson), 258 and 3 (`0x0051FB0C`, `0x005204CC`: the party's
   heroes, those left out kept at haven/h_camptp by `0x00520310`).
+- Talking (`0x004B3B88`, the click on a character with flags +0x22 bit
+  2): variable 32 the NPC; `0x0042D620` `dialog_can_talk` (no
+  conversation plays, the scene has its dialog, no enemy is about, and
+  the conversation is the hero's short name and the NPC's, e.g. DVDSEK,
+  with the NPC's part +0x80 +0x44 name, engine function 268's, as its
+  second name, an entry left); the short names are charstat.sct's
+  pairs at variable 38 (`0x005D3AE4`, `char_short_name` `0x00446E94`).
+  `0x00431CE4` walks the hero there; `0x004C92B7` stops it within 350
+  (`0x005837D4`), both face each other, and the NPC's event
+  `dialog_control_event` (`0x0042DB24`) starts it by `0x0042DAC4` with
+  `0x00592A84` set (engine function 295's "by the player").

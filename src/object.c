@@ -239,10 +239,9 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 /* Engine function 103's answer: one vector for every call (0x00592A48). */
 #define WHOLE_POSITION_SIZE 12
 
-/* Part +0x80's name engine function 268 sets: 15 letters, "NULL" when
- * none is given (0x0055FA8C). Read by: not traced yet. */
-#define PART_80_TAG 0x44
-#define TAG_SIZE 16
+/* Part +0x80's name engine function 268 sets (PART_80_TAG, object.h):
+ * 15 letters, "NULL" when none is given (0x0055FA8C). */
+#define TAG_SIZE OBJECT_TAG_SIZE
 #define TAG_NONE "NULL"
 
 /* Engine function 194: the scale in 16.16 (0x00579A54, 1 / 65536). */

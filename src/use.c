@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "dialog.h"
 #include "door.h"
 #include "ground.h"
 #include "items.h"
@@ -16,7 +17,8 @@
 #include "use.h"
 
 /* The aims (part +0x7C's +0x104). */
-enum aim { AIM_NONE = 0, AIM_PICK_UP = 5, AIM_UNLOCK = 6, AIM_OPEN = 7 };
+enum aim { AIM_NONE = 0, AIM_PICK_UP = 5, AIM_UNLOCK = 6, AIM_OPEN = 7, AIM_TALK = 8 };  /* AIM_TALK ours */
+#define TALK_REACH 350.0f           /* 0x005837D4: the hero talks from nearer than this */
 
 #define AIMS_MAX 8                  /* ours: the heroes */
 #define NATIVE_PICK_UP 202          /* 0x004F54F8 (items.c) */
@@ -145,7 +147,14 @@ int use_object(int hero, int object)
         return open(hero, object);
     }
     if (flags & OBJECT_FLAG_NPC) {
-        slv_log("use: talking to %s is not done yet\n", (const char *)script_memory(address + OBJECT_NAME, 1));
+        /* silver.exe 0x004B3C0F: talking, when the talk can be had
+         * (0x0042D620); 0x00431CE4 walks the hero there. */
+        struct object_view v;
+
+        if (!dialog_can_talk(address, object_address(hero)) || !object_view(object, &v)) {
+            return 0;
+        }
+        return walk_with(hero, v.position, AIM_TALK, object, -1, 0);
     } else if (flags & OBJECT_FLAG_ENEMY) {
         slv_log("use: attacking %s is not done yet\n", (const char *)script_memory(address + OBJECT_NAME, 1));
     }
@@ -277,6 +286,17 @@ static void arrived(struct aim_of *a)
     case AIM_UNLOCK:
         door_unlock(a->slot, a->hero, a->item);
         break;
+    case AIM_TALK:
+        /* silver.exe 0x004C92CB: both stand and face each other, and
+         * the NPC's event 0x0042DB24 starts the talk. */
+        address = object_address(a->object);
+        if (address != 0 && object_view(a->hero, &h) && object_view(a->object, &v)) {
+            object_stand(a->hero);
+            movement_face(a->hero, v.position);
+            movement_face(a->object, h.position);
+            dialog_talk(address, object_address(a->hero));
+        }
+        break;
     case AIM_NONE:
         break;
     }
@@ -295,12 +315,23 @@ void use_forget_target(int object)
     }
 }
 
+/* silver.exe 0x004C92B7: a talk's hero is near enough. */
+static int near_enough(const struct aim_of *a)
+{
+    struct object_view h, v;
+
+    return object_view(a->hero, &h) && object_view(a->object, &v) && flat_distance(h.position, v.position) <= TALK_REACH;
+}
+
 void use_tick(void)
 {
     int i;
 
     for (i = 0; s_ready && i < AIMS_MAX; i++) {
-        if (s_aims[i].hero >= 0 && !movement_walking(s_aims[i].hero)) {
+        if (s_aims[i].hero >= 0 && s_aims[i].aim == AIM_TALK && movement_walking(s_aims[i].hero)
+            && near_enough(&s_aims[i])) {
+            arrived(&s_aims[i]);
+        } else if (s_aims[i].hero >= 0 && !movement_walking(s_aims[i].hero)) {
             arrived(&s_aims[i]);
         }
     }
