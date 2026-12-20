@@ -725,7 +725,25 @@ clear the movement part's +0xA0 (a walk then goes through state 2's
 routine `0x004D32FC`, else state 1's). 19 and 47 (`0x004D5FA4`,
 `0x004D6AA0`) give a character the state routines `0x004D60D4` (26)
 and `0x004D6BD0` (37); 13 and 226 (`0x004350B0`, `0x00432A20`) start a
-move by kind toward a point (`0x004B656C`, a jump table): combat.
+move by kind toward a point: `0x004B656C` finds the character's
+animation for the kind (`0x0046E310`; none: an error naming the kind,
+the table at `0x004B66AC`), prepares it (`0x0048B920`), and leaves the
+move in part +0x70: +0xC0 the point, +0xCC the fourth argument, +0xD8
+the kind, +0xD4 1 (a move waits). The attack state's routine
+(`0x004D43CC`, state 4) and a few others (`0x004E5784`, `0x004F4AB4`,
+`0x0053DF9C`, `0x0053E10C`) take it: combat.
+
+The states' routines found so far, by the state they set: 1
+`0x004CC6FC`, `0x004E0F38`; 2 `0x004D32FC`, `0x0053C198`; 3
+`0x004D8DEC`, `0x004E2018`; 4 `0x004D43CC`; 5 `0x004C1F14`,
+`0x004D8A24`, `0x004E09F0`, `0x004E121C`, `0x004E14EC`; 6 `0x004DAC14`,
+`0x004E1614`, `0x004E4344`; 7 `0x004CDDE0`; 8 `0x004CD0A8`,
+`0x004CE0F0`, `0x004D16B4`, `0x004D1EA0`; 9 `0x004C7B08`, `0x004CCC3C`;
+11 `0x00541E08`; 12 and 15 `0x00541F4C`; 13 `char_stand`, `char_hover`
+and others that end a state; 19 `0x0053DE24`; 21 `0x00537544`; 22
+`0x0053798C`; 23 `0x004C53FC`; 24 `0x004E2280`; 25 `0x004D8F0C`; 26
+`0x004D60D4`, `0x004D6194`, `0x004D6384`, `0x004E29D8`; 27 `0x004DA110`,
+`0x0053E470`; 37 `0x004D6BD0`; 40 `0x004E4764`; 41 `0x004E4AC4`.
 
 Finding and testing characters: 105 and 22 (`0x0042FC84`,
 `0x0042FE58`) find a character by id in the hero, enemy, NPC and
@@ -758,6 +776,11 @@ started it, `0x0042DAC4`, and 0 when a script did, function 75).
 - Taking off an item (`0x005058C8`) and the model in the hand
   (`0x004FE4A0`), items on the ground (function
   154, `init_item_at_pos` `0x004F3730`), the pie on the screen.
+- Combat: the attack state (`0x004D43CC`) that takes function 13's
+  moves, the hits, the damage, the states a hit leads to; then the AI
+  that fights (behaviours 0, 1, 7, the sensing of `ai_sense.c` that
+  function 136 asks). Davhouse's first act needs it: the player fights
+  the template 98 character there.
 - The characters' states past standing: walking, turning, the start
   routines 11 .. 19 (`init_character`). Then the behaviours: 1 (groups,
   `0x0049C1C4`), 0 (`0x0049A1E4`), 10's modes 1 and 5, 7 (combat:

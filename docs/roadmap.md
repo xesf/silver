@@ -90,9 +90,11 @@ each tick, engine functions 1, 2, 70, 71, 72, 79, 80, 101, 166, 167,
 260, 262, 263, 277, behaviour 13's action lists (walking, turning,
 animations, waits) and behaviour 10 (the room's waypoints, engine
 functions 8, 16, 63), with flying (197, 198) and the characters'
-start states (standing, hovering); not yet the other 12 behaviours. Next: that scene's
-functions (106, 288, 13, 19, 47, 103, 53, 194, 95), the text box and
-the choices, the player's control, the interface.
+start states (standing, hovering); not yet the other 12 behaviours.
+The scene scripts' tests (finding characters, heroes past a line or
+near a point) and the small character functions run; 82 engine
+functions are still not done (`--scene-scripts` lists them). Next: combat (Davhouse's first act is a fight), the text box and the
+choices, the player's control, the interface.
 Result: Silver playable from start to end with the mouse, as the
 original.
 
