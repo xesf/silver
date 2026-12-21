@@ -13,6 +13,7 @@
 #include "util.h"
 #include "save.h"
 #include "script.h"
+#include "sfx.h"
 
 /* The object (object.c). */
 
@@ -359,7 +360,7 @@ static u32 item_new_one(int index)
     wr_u32(o + ITEM_OBJECT_ENTRY, entry);
     wr_u32(o + ITEM_OBJECT_154, 1);
     wr_u32(o + ITEM_OBJECT_158, 1);
-    if (get(entry + ITEM_KIND) == ITEM_KIND_RANGED) {
+    if (get(entry + ITEM_KIND) == ITEM_KIND_SHIELD) {
         u32 stats = get(entry + ITEM_STATS);
 
         wr_u32(o + ITEM_OBJECT_STATS, stats);
@@ -539,7 +540,7 @@ static u32 pie_add_item(u32 item, u32 owner)
     /* The original marks the second object only for kind 2 (+0x14); none has one. */
     put(item + ITEM_OBJECT_OWNER, is_hero(owner) ? 0 : owner);
     if (owner != 0 && ((get(item + ITEM_OBJECT_STATE) & ITEM_OBJECT_STATE_DROPS)
-                       || get(entry + ITEM_KIND) == ITEM_KIND_RANGED)) {
+                       || get(entry + ITEM_KIND) == ITEM_KIND_SHIELD)) {
         put(owner + OBJECT_DROP_COUNT, get(owner + OBJECT_DROP_COUNT) + 1);
     }
     if (p == &s_global && counter != 0) {
@@ -1387,7 +1388,7 @@ void pie_drop_all(u32 character)
                 float velocity[3];
 
                 if (items[k] == 0 || !((get(items[k] + ITEM_OBJECT_STATE) & ITEM_OBJECT_STATE_DROPS)
-                                       || get(entry_of(items[k]) + ITEM_KIND) == ITEM_KIND_RANGED)) {
+                                       || get(entry_of(items[k]) + ITEM_KIND) == ITEM_KIND_SHIELD)) {
                     continue;
                 }
                 velocity[0] = cosf(turn * DEGREES_RADIAN) * DROP_SPEED;
@@ -1669,7 +1670,7 @@ void pie_remove_item(u32 owner, u32 item)
                     oc->total--;
                 }
                 if (owner != 0 && ((get(item + ITEM_OBJECT_STATE) & ITEM_OBJECT_STATE_DROPS)
-                                   || get(entry_of(item) + ITEM_KIND) == ITEM_KIND_RANGED)) {
+                                   || get(entry_of(item) + ITEM_KIND) == ITEM_KIND_SHIELD)) {
                     put(owner + OBJECT_DROP_COUNT, get(owner + OBJECT_DROP_COUNT) - 1);
                 }
                 oc->items[k] = 0;
@@ -1689,8 +1690,7 @@ void pie_remove_item(u32 owner, u32 item)
 #define ITEM_INDEX_66 0x66              /* 0x0044F5C9: never readied; not known */
 #define PART_70_SWAPPING 0x118          /* the item being changed in the hand (0x004F9162) */
 #define PART_64_BC 0xBC                 /* nonzero: nothing is readied (0x0044F645); not known */
-#define FLAGS_18_10000000 0x10000000u   /* 0x0044F746: only kind 8 is readied; not known */
-#define ITEM_KIND_8 8
+#define FLAGS_18_10000000 0x10000000u   /* 0x0044F746: only food is readied; not known */
 /* Character states that ready nothing (0x0044F574). */
 #define STATE_6 6
 #define STATE_1E 0x1E
@@ -1832,9 +1832,78 @@ int pie_can_ready(u32 character, u32 item)
             return 0;
         }
     }
-    if ((get(character + OBJECT_FLAGS_18) & FLAGS_18_10000000) && get(entry + ITEM_KIND) != ITEM_KIND_8) {
+    if ((get(character + OBJECT_FLAGS_18) & FLAGS_18_10000000) && get(entry + ITEM_KIND) != ITEM_KIND_FOOD) {
         return 0;
     }
+    return 1;
+}
+
+/* What food and potions do (silver.exe 0x004F973C char_init_equip_left,
+ * kinds 8 and 4). */
+#define STATS_HIT_POINTS 0x1C           /* the character's statistics (OBJECT_STATS) */
+#define STATS_MAGIC_POINTS 0x20
+#define STATS_HIT_POINTS_MOST 0x24
+#define STATS_MAGIC_POINTS_MOST 0x28
+#define ITEM_EFFECT 0x34                /* the entry's: what it does, also its icon */
+#define ITEM_AMOUNT 0x50                /* the entry's: the hit points food gives */
+#define EFFECT_HEALTH 0xB0              /* potwhite, hit points to the most */
+#define EFFECT_MAGIC 0xB2               /* potblue, magic to the most */
+#define SOUND_EAT 0x58                  /* 0x00500CF7 */
+#define SOUND_DRINK 0xB4                /* 0x00524D46 */
+
+/* silver.exe 0x0048A0D8 char_heal (and 0x0048A1EC for the magic): n
+ * more, up to the most. */
+static void stat_add(u32 stats, u32 now, u32 most, s32 n)
+{
+    s32 v = (s32)get(stats + now) + n, top = (s32)get(stats + most);
+
+    put(stats + now, (u32)(v > top ? top : v < 0 ? 0 : v));
+}
+
+/* silver.exe 0x005008E8 (food) and 0x0052478C (a potion, its effect in
+ * 0x00524B54): refused when it would do nothing, else used up. Ours, as
+ * the original does in a fight: at once. Not done: out of a fight the
+ * eating (animation 0x78) and drinking (the bottle in the hand) that
+ * give it at their end, the floating amount (0x00524E58), and the
+ * potions that last a while (red, purple, black, the ethereal one:
+ * 0x00525A2C, 0x00525F24, 0x00526360). 1 when it was used. */
+static int use_up(u32 character, u32 item)
+{
+    u32 entry = entry_of(item), stats = get(character + OBJECT_STATS), effect = get(entry + ITEM_EFFECT);
+    u32 owner = get(item + ITEM_OBJECT_OWNER);
+    int sound;
+
+    if (stats == 0) {
+        return 0;
+    }
+    if (get(entry + ITEM_KIND) == ITEM_KIND_FOOD) {
+        if (get(stats + STATS_HIT_POINTS) == get(stats + STATS_HIT_POINTS_MOST)) {
+            return 0;
+        }
+        stat_add(stats, STATS_HIT_POINTS, STATS_HIT_POINTS_MOST, (s32)get(entry + ITEM_AMOUNT));
+        sound = SOUND_EAT;
+    } else if (effect == EFFECT_HEALTH) {
+        if ((s32)get(stats + STATS_HIT_POINTS) >= (s32)get(stats + STATS_HIT_POINTS_MOST)) {
+            return 0;
+        }
+        stat_add(stats, STATS_HIT_POINTS, STATS_HIT_POINTS_MOST, (s32)get(stats + STATS_HIT_POINTS_MOST));
+        sound = SOUND_DRINK;
+    } else if (effect == EFFECT_MAGIC) {
+        if ((s32)get(stats + STATS_MAGIC_POINTS) >= (s32)get(stats + STATS_MAGIC_POINTS_MOST)) {
+            return 0;
+        }
+        stat_add(stats, STATS_MAGIC_POINTS, STATS_MAGIC_POINTS_MOST, (s32)get(stats + STATS_MAGIC_POINTS_MOST));
+        sound = SOUND_DRINK;
+    } else {
+        slv_log("pie: the potion %s is not done\n", items_name(items_index(entry)));
+        return 0;
+    }
+    slv_log("pie: %s used up, hit points %d of %d, magic %d of %d\n", items_name(items_index(entry)),
+            (int)get(stats + STATS_HIT_POINTS), (int)get(stats + STATS_HIT_POINTS_MOST),
+            (int)get(stats + STATS_MAGIC_POINTS), (int)get(stats + STATS_MAGIC_POINTS_MOST));
+    pie_remove_item(owner, item);
+    item_free(item);
+    sfx_play(sound);                    /* the original places it at the character */
     return 1;
 }
 
@@ -1842,14 +1911,19 @@ int pie_can_ready(u32 character, u32 item)
  * its prof (the slot after its equipped slot), and the event 0x004F90FC
  * changes it in the hand through each prof's animations (0x004F9514,
  * 0x004F973C, 0x004F988C, 0x004F99FC). Ours, until those are done: it
- * is equipped at once, in place of what was there. */
+ * is equipped at once, in place of what was there; food and potions
+ * are used up (use_up). */
 int pie_ready(u32 character, u32 item)
 {
-    u32 slot = equipped_slot(get(entry_of(item) + ITEM_PROF), 1), part = get(character + OBJECT_PART_70), old;
+    u32 slot = equipped_slot(get(entry_of(item) + ITEM_PROF), 1), part = get(character + OBJECT_PART_70), old, kind;
 
     if (slot == 0 || part == 0) {
         slv_log("Illegal Item Prof In 'char_ready_item'\n");
         return 0;
+    }
+    kind = get(entry_of(item) + ITEM_KIND);
+    if (kind == ITEM_KIND_FOOD || kind == ITEM_KIND_POTION) {
+        return use_up(character, item);
     }
     old = get(part + slot);
     if (old == item) {

@@ -70,7 +70,10 @@ levels (the palace, Metalon, Deadgate and the end); the map screen and
 its travel (game state 11); the magic as the player
 casts it; the bosses' variants and behaviours still missing (variant
 16's fight, behaviour 7's level 2 tactics, a few others the log
-names); the potions and food; the model in the hand.
+names); the potions that last a while (red, purple, black, the
+ethereal one), and the eating and drinking animations (food, the health
+and magic potions are used up at once from the ring); the model in the
+hand's second object and scale.
 Result: Silver playable from start to end, as the original.
 
 ## 5. Sound and movies (most done)

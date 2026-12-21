@@ -878,6 +878,17 @@ void combat_heal(int index)
     }
 }
 
+void combat_hurt(int index, int n)
+{
+    u32 st = get(object_address(index) + OBJECT_STATS);
+    s32 hp;
+
+    if (st != 0) {
+        hp = (s32)get(st + STATS_HIT_POINTS) - n;
+        put(st + STATS_HIT_POINTS, (u32)(hp < 1 ? 1 : hp));
+    }
+}
+
 void combat_forget(int index)
 {
     if (index >= 0 && index < OBJECT_VIEW_MAX) {

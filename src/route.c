@@ -19,7 +19,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -95,6 +95,8 @@ int route_load(const char *path)
             o.kind = ORDER_GIVE;
         } else if (strcmp(word, "heal") == 0) {
             o.kind = ORDER_HEAL;
+        } else if (strcmp(word, "hurt") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
+            o.kind = ORDER_HURT;
         } else if (strcmp(word, "where") == 0) {
             o.kind = ORDER_WHERE;
         } else {
@@ -172,11 +174,14 @@ void route_tick(int tick)
             if (!piemenu_choose(o->letter)) {
                 slv_log("route: tick %d: octant %d not chosen\n", tick, o->letter);
             }
-        } else if (o->kind == ORDER_HEAL) {
+        } else if (o->kind == ORDER_HEAL || o->kind == ORDER_HURT) {
             int i, hero;
 
             for (i = 0; (hero = object_hero(i)) >= 0; i++) {
                 combat_heal(hero);
+                if (o->kind == ORDER_HURT) {
+                    combat_hurt(hero, o->letter);
+                }
             }
         } else if (o->kind == ORDER_GIVE) {
             int hero = object_first_selected();

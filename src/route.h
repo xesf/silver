@@ -18,6 +18,7 @@
  *   TICK answer 0|1     answers the question its box asks (it waits
  *                       for one): 0 no, 1 yes
  *   TICK heal           the heroes' hit points back to their most
+ *   TICK hurt N         the heroes' hit points N below their most
  *   TICK where          log the scene, the control mode and the hero
  *
  * TICK counts the logic ticks from the start of the run. An order

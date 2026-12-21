@@ -12,6 +12,7 @@
 #include "ground.h"
 #include "movement.h"
 #include "object.h"
+#include "items.h"
 #include "pie.h"
 #include "script.h"
 #include "util.h"
@@ -112,18 +113,18 @@ static int view_of(int index, struct object_view *v, char *name, size_t size)
 /* The items a character holds: each its own model (silver.exe 0x004F455C
  * item_body_new), its root bone hung from one of the holder's bones,
  * the latch point (0x004F51C8 item_latch). item_equip (0x004FE4A0)
- * latches a shield (kind 8) and the weapons held with proficiency 2
- * or 3 (0x004FA0A8 item_attach), each from the bone its entry's +0x18
- * names. Not done: a ranged weapon's own latch (0x004FC344), the
+ * latches, in the left slot, food being eaten (kind 8) and a shield
+ * (kind 3, through 0x004FC344), and the weapons held with proficiency
+ * 2 or 3 (0x004FA0A8 item_attach), each from the bone its entry's +0x18
+ * names. Not done: the
  * second object of proficiency 2 (+0x10C, from bone +0x1C) and the
  * latch's scale (1 from item_equip, 0 from 0x004F9FB1). */
-#define PART_70_SHIELD 0xE4         /* EQUIPPED_* of pie.c */
+#define PART_70_LEFT 0xE4           /* EQUIPPED_* of pie.c: a shield, or food being eaten */
 #define PART_70_WEAPON 0xF0
 #define ITEM_OBJECT_ENTRY 0xE4
 #define ENTRY_KIND 0x04
 #define ENTRY_PROF 0x14             /* how it is held */
 #define ENTRY_LATCH 0x18            /* the holder's bone */
-#define KIND_SHIELD 8
 #define PROF_TWO 2
 #define PROF_THREE 3
 
@@ -150,7 +151,7 @@ static void matrix_mul(render3d_matrix a, const render3d_matrix b, const render3
 static void draw_held(int index, const struct cast *holder, const float *place, const struct camera *cam,
                       struct render3d_target *target, int *x0, int *y0, int *x1, int *y1)
 {
-    static const u32 SLOTS[] = { PART_70_SHIELD, PART_70_WEAPON };
+    static const u32 SLOTS[] = { PART_70_LEFT, PART_70_WEAPON };
     u32 part = word(object_address(index) + OBJECT_PART_70);
     size_t s;
 
@@ -163,7 +164,7 @@ static void draw_held(int index, const struct cast *holder, const float *place, 
         struct cast *c;
 
         if (entry == 0 || model == NULL || bone < 0 || bone >= holder->model.bone_count
-            || !(kind == KIND_SHIELD || prof == PROF_TWO || prof == PROF_THREE)) {
+            || !(kind == ITEM_KIND_SHIELD || kind == ITEM_KIND_FOOD || prof == PROF_TWO || prof == PROF_THREE)) {
             continue;
         }
         snprintf(name, sizeof(name), ITEM_MODELS "%s", model);

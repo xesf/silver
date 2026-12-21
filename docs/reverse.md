@@ -608,15 +608,17 @@ item's +0x20 name (a first digit dropped) through `item_chr_load`
 `item_model_instance` (`0x0046D1A8`: `bones_create`,
 `bones_draw_items`) and a draw list entry (`0x0047817C`). A character's
 equipped items are its part +0x70's +0xE4, +0xF0 (the weapon), +0xFC
-and +0x108. `item_equip` (`0x004FE4A0`) latches a shield (kind 8) and,
+and +0x108. `item_equip` (`0x004FE4A0`) latches the left slot's item,
+food being eaten (kind 8) or a shield (kind 3, through `0x004FC344`), and,
 through `item_attach` (`0x004FA0A8`), a weapon held with proficiency
 (+0x14) 2 or 3: `item_latch` (`0x004F51C8`, "No Latch point!!!") hangs
 the item's root bone (an item's skeleton is template 1, two bones)
 from the holder's bone its entry's +0x18 names, with a scale (1 here).
 Proficiency 2 latches the item's second object (+0x10C) from bone
-+0x1C too; a ranged weapon has its own (`0x004FC344`). Ours draws the
-shield and weapon so (actors.c); not done: the second object, the
-ranged latch and the scale.
++0x1C too. Item kinds (+0x04): 2 a bow, 3 a shield, 4 a potion, 6
+magic, 8 food, 10 a scroll; an earlier note here took kind 3 for a
+ranged weapon and 8 for a shield. Ours draws the left slot and the
+weapon so (actors.c); not done: the second object and the scale.
 
 
 `items_load` (`0x004464F0`, from `game_new_init` after the character

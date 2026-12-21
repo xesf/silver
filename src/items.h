@@ -43,7 +43,12 @@
 #define ITEM_STACKED 0x54
 #define ITEM_STACK_SCALE 0x58
 
-#define ITEM_KIND_RANGED 3
+/* Item kinds (+0x04), as weapons.SCT gives them and char_init_equip_left
+ * (0x004F973C) and item_equip (0x004FE4A0) tell them apart. */
+#define ITEM_KIND_BOW 2
+#define ITEM_KIND_SHIELD 3
+#define ITEM_KIND_POTION 4
+#define ITEM_KIND_FOOD 8
 #define ITEM_KIND_SCROLL 10
 
 #define ITEM_FLAG_THREE 0x2000u     /* the party gets three, and has at most three */
