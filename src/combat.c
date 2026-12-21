@@ -808,7 +808,10 @@ static int stand_slot(int index)
 /* silver.exe 0x004C7798 char_stand's tick, the part done: a character
  * standing (state 13) whose animation has ended plays its stand
  * (0x004C759C) when another plays (0x004DCB70), magkbob with magic
- * readied (0x004C7932); a stand that loops plays on. Not done: the
+ * readied (0x004C7932); a stand that loops plays on. Not while it
+ * walks, on a path or steered by the stick or keys (ours: the steering
+ * is our own state, and a walk that loops has "ended" after its first
+ * round). Not done: the
  * fliers (0x004C7DC4), +0x10 0xC50000 (0x0053DE24), 0x0053B3A0 and
  * what follows 0x004C87A8. */
 static void stand_tick(int index)
@@ -818,7 +821,7 @@ static void stand_tick(int index)
     int handle;
 
     if (address == 0 || m->playing || m->dying || m->down || get(address + OBJECT_STATE) != OBJECT_STANDING
-        || !charanim_ended(index) || movement_walking(index) || movement_flying(index)
+        || !charanim_ended(index) || movement_holds_root(index) || movement_flying(index)
         || (handle = general_handle(index, stand_slot(index))) == 0 || handle == charanim_handle(index)) {
         return;
     }
