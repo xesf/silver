@@ -12,6 +12,8 @@
 #include "ground.h"
 #include "movement.h"
 #include "object.h"
+#include "pie.h"
+#include "script.h"
 #include "util.h"
 
 #define CAST_MAX 48                 /* characters loaded at once */
@@ -77,9 +79,11 @@ static int far_first(const void *a, const void *b)
     return x->depth < y->depth ? 1 : x->depth > y->depth ? -1 : 0;
 }
 
-static struct {
+struct box {
     int x0, y0, x1, y1;
-} s_drawn[DRAWN_MAX];
+};
+
+static struct box s_drawn[DRAWN_MAX];
 
 int actors_ground_drawn(int slot, int *x0, int *y0, int *x1, int *y1)
 {
@@ -103,6 +107,84 @@ static int view_of(int index, struct object_view *v, char *name, size_t size)
     v->angle = 0;
     v->hero = 0;
     return 1;
+}
+
+/* The items a character holds: each its own model (silver.exe 0x004F455C
+ * item_body_new), its root bone hung from one of the holder's bones,
+ * the latch point (0x004F51C8 item_latch). item_equip (0x004FE4A0)
+ * latches a shield (kind 8) and the weapons held with proficiency 2
+ * or 3 (0x004FA0A8 item_attach), each from the bone its entry's +0x18
+ * names. Not done: a ranged weapon's own latch (0x004FC344), the
+ * second object of proficiency 2 (+0x10C, from bone +0x1C) and the
+ * latch's scale (1 from item_equip, 0 from 0x004F9FB1). */
+#define PART_70_SHIELD 0xE4         /* EQUIPPED_* of pie.c */
+#define PART_70_WEAPON 0xF0
+#define ITEM_OBJECT_ENTRY 0xE4
+#define ENTRY_KIND 0x04
+#define ENTRY_PROF 0x14             /* how it is held */
+#define ENTRY_LATCH 0x18            /* the holder's bone */
+#define KIND_SHIELD 8
+#define PROF_TWO 2
+#define PROF_THREE 3
+
+static u32 word(u32 address)
+{
+    const u8 *p = address != 0 ? script_memory(address, 4) : NULL;
+
+    return p != NULL ? rd_u32(p) : 0;
+}
+
+/* a = b * c, as 3 x 4 matrices (ours). */
+static void matrix_mul(render3d_matrix a, const render3d_matrix b, const render3d_matrix c)
+{
+    int r, k;
+
+    for (r = 0; r < 3; r++) {
+        for (k = 0; k < 4; k++) {
+            a[r * 4 + k] = b[r * 4] * c[k] + b[r * 4 + 1] * c[4 + k] + b[r * 4 + 2] * c[8 + k]
+                           + (k == 3 ? b[r * 4 + 3] : 0.0f);
+        }
+    }
+}
+
+static void draw_held(int index, const struct cast *holder, const float *place, const struct camera *cam,
+                      struct render3d_target *target, int *x0, int *y0, int *x1, int *y1)
+{
+    static const u32 SLOTS[] = { PART_70_SHIELD, PART_70_WEAPON };
+    u32 part = word(object_address(index) + OBJECT_PART_70);
+    size_t s;
+
+    for (s = 0; part != 0 && s < sizeof(SLOTS) / sizeof(SLOTS[0]); s++) {
+        u32 item = word(part + SLOTS[s]), entry = word(item + ITEM_OBJECT_ENTRY);
+        u32 kind = word(entry + ENTRY_KIND), prof = word(entry + ENTRY_PROF);
+        int bone = (int)word(entry + ENTRY_LATCH), b;
+        const char *model = item != 0 ? pie_item_model(item) : NULL;
+        char name[NAME_SIZE];
+        struct cast *c;
+
+        if (entry == 0 || model == NULL || bone < 0 || bone >= holder->model.bone_count
+            || !(kind == KIND_SHIELD || prof == PROF_TWO || prof == PROF_THREE)) {
+            continue;
+        }
+        snprintf(name, sizeof(name), ITEM_MODELS "%s", model);
+        if ((c = cast_for(name)) == NULL) {
+            continue;
+        }
+        render3d_pose(&c->model, NULL, STANDING_FRAME, c->bones);
+        for (b = 0; b < c->model.bone_count; b++) {
+            render3d_matrix m;
+
+            matrix_mul(m, holder->bones[bone], c->bones[b]);
+            memcpy(c->bones[b], m, sizeof(m));
+        }
+        render3d_draw(&c->model, c->bones, place, cam, target);
+        if (target->drawn_x0 < target->drawn_x1) {
+            *x0 = SLV_MIN(*x0, target->drawn_x0);
+            *y0 = SLV_MIN(*y0, target->drawn_y0);
+            *x1 = SLV_MAX(*x1, target->drawn_x1);
+            *y1 = SLV_MAX(*y1, target->drawn_y1);
+        }
+    }
 }
 
 int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1)
@@ -168,6 +250,15 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         s_drawn[order[i].index].y0 = target->drawn_y0;
         s_drawn[order[i].index].x1 = target->drawn_x1;
         s_drawn[order[i].index].y1 = target->drawn_y1;
+        if (order[i].index < GROUND_FIRST) {
+            struct box *d = &s_drawn[order[i].index];
+
+            draw_held(order[i].index, c, place, cam, target, &d->x0, &d->y0, &d->x1, &d->y1);
+            target->drawn_x0 = d->x0;
+            target->drawn_y0 = d->y0;
+            target->drawn_x1 = d->x1;
+            target->drawn_y1 = d->y1;
+        }
         if (scene->depth != NULL) {
             scenedepth_cover(scene->depth, order[i].depth, scene->picture, scene->picture_width,
                              scene->picture_height, target->pixels, target->pitch, target->origin_x,
