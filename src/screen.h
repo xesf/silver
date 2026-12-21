@@ -5,10 +5,10 @@
  * is always 480 lines high, so the art keeps its pixel size, and its width
  * follows the output's shape:
  *
- *   4:3    640 x 480   a 4:3 display (handhelds such as the PSP or Vita
+ *   4:3    640 x 480   the default for now; a 4:3 display (handhelds such as the PSP or Vita
  *                      fill their own screen shape instead; see
  *                      docs/widescreen.md)
- *   16:10  768 x 480   the default on desktops and the Steam Deck
+ *   16:10  768 x 480   desktops and the Steam Deck
  *   16:9   854 x 480
  *
  * The toggle switches the view, never the output: the wide view uses the

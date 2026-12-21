@@ -27,8 +27,8 @@ docs/reverse.md and docs/formats.md first.
 - The engine sees only actions (`input.h`), never keys or pad buttons.
   Every feature must work with a gamepad or touch, with no emulated
   pointer (docs/controls.md).
-- The frame is 480 lines high, its width from the output (16:10 default,
-  16:9, 4:3); the toggle switches the view between wide and 4:3 with
+- The frame is 480 lines high, its width from the output (4:3 default for
+  now, 16:10, 16:9); the toggle switches the view between wide and 4:3 with
   bars, never the output. Fixed 640 x 480 screens draw at
   `g_screen.fixed_x`. Extension art holds only new pixels and ships
   apart (docs/widescreen.md).

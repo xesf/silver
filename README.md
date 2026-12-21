@@ -31,8 +31,9 @@ release.
   included (mouse gestures). Here the whole game also plays with a
   gamepad or a touch screen, with no emulated mouse pointer. See
   [docs/controls.md](docs/controls.md).
-- **Widescreen.** The game starts wide (16:10, or 16:9), and you can
-  switch to the original 4:3 picture, with black bars, while it runs.
+- **Widescreen.** For now the game starts in the original 4:3;
+  `--aspect=16:10` or `16:9` gives a wide output, where you can switch
+  to the 4:3 picture, with black bars, while it runs.
   Scrolling scenes show more of their background; fixed 640 x 480 scenes
   get extension art at the sides, shipped apart from the game data. See
   [docs/widescreen.md](docs/widescreen.md).

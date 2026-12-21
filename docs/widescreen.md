@@ -6,9 +6,9 @@ the output's shape:
 
 | Output | Frame | |
 |---|---|---|
-| 16:10 | 768 x 480 | the default on desktops and the Steam Deck |
+| 4:3 | 640 x 480 | the default for now, the original's |
+| 16:10 | 768 x 480 | `--aspect=16:10`; desktops and the Steam Deck, once the game plays through |
 | 16:9 | 854 x 480 | `--aspect=16:9`; Vita, PSP, most phones |
-| 4:3 | 640 x 480 | `--aspect=4:3`, a 4:3 display |
 
 On a wide output, the toggle (F2, R3) changes the view inside it, not
 the output's shape:

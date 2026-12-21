@@ -48,7 +48,7 @@ static void usage(void)
            "  --viewer           the scene viewer instead of the game\n"
            "  --scene=<name>     the scene viewer at a scene, e.g. haven/PATH; with\n"
            "                     --new-game the game there, once Davhouse made the hero\n"
-           "  --aspect=<shape>   16:10 (default), 16:9 or 4:3\n"
+           "  --aspect=<shape>   4:3 (default for now), 16:10 or 16:9\n"
            "  --letterbox        start in the original 4:3 view (the default for now)\n"
            "  --wide             start in the wide view\n"
            "  --shot=<file.ppm>  write one frame (the menu, or with --scene a scene) and quit\n"
@@ -86,7 +86,7 @@ static void usage(void)
 int main(int argc, char **argv)
 {
     struct viewer_options opt;
-    enum screen_aspect aspect = SCREEN_ASPECT_16_10;
+    enum screen_aspect aspect = SCREEN_ASPECT_4_3;    /* the original's, for now */
     int no_subtitles = 0;
     int letterbox = 1;                  /* ours, for now: the original's 4:3 view first (--wide) */
     int list = 0, banks = 0, movies = 0, texts = 0, scripts = 0, frame = 0, viewer = 0;
