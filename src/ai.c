@@ -15,9 +15,12 @@
 #include "generate.h"
 #include "movement.h"
 #include "object.h"
+#include "particle.h"
+#include "pie.h"
 #include "projectile.h"
 #include "save.h"
 #include "script.h"
+#include "sfx.h"
 #include "use.h"
 
 /* The object (object.h). */
@@ -31,6 +34,7 @@
 #define FLAGS_18_AI_HELD 0x100u
 #define FLAGS_18_AI_STOP 0x200000u
 #define FLAGS_18_AI_KEEP 0x2000000u
+#define FLAGS_18_ANIM_WAIT 0x8000000u   /* +0x1B bit 8: it waits for its animation (a template's sleeper, 0x0048DD62; the fire boss) */
 #define FLAGS_1C_AI_KEEP 0x8u
 
 /* f263 with a list holding action 27 (0x004A8C1F): part +0x80's +0x130
@@ -306,7 +310,7 @@ static int valid(u32 object)
         return 0;
     }
     o = script_memory(object, OBJECT_SIZE);
-    if (rd_u32(o) != OBJECT_MAGIC) {
+    if (o == NULL || rd_u32(o) != OBJECT_MAGIC) {     /* NULL: freed (ours; the original reads the freed slot) */
         slv_log("Missing 'OBJECT_IDENTIFIER'\n");
         return 0;
     }
@@ -1990,10 +1994,483 @@ static void variant_demon(u32 object)
     s_demon.frame_was = charanim_playing(self, &a, &s_demon.frame_was) ? s_demon.frame_was : -1.0f;
 }
 
+/* ---- variant 10: the fire boss (FFIREL in the Verdante Arena) ---- */
+
+/* silver.exe 0x0049D08C ai_variant_fire. It keeps to the holes the Arena's script gives
+ * it, sinks into one when its foe comes within 600, and rises from the
+ * hole nearest a hero, throwing two fireballs from each. As it loses
+ * each quarter of its hit points it wakes the fire sprites about it
+ * (0x0049E808) and throws at the points about its foe. */
+#define VARIANT_FIRE 10
+#define FIRE_NEAR 600.0f                /* 0x0049D3AC (0x44160000): nearer, it sinks */
+#define FIRE_PATIENCE_TICKS 0xB4        /* 0x0049D28F: state 2's ticks before it throws */
+#define FIRE_LOOK_TICKS 0x78            /* 0x0049D299: state 12's between looks for a hero */
+#define FIRE_HOLE_TICKS 0xB4            /* 0x0049D8A3, 0x0049DD1C: ticks in a hole */
+#define FIRE_AFTER_CALL_TICKS 0x3C      /* 0x0049D93B */
+#define FIRE_REEL_TICKS 0x78            /* 0x0049D133: reeling longer, it throws */
+#define FIRE_SHOT_1 13.0f               /* 0x00580150, 0x00580158: the throw's frames */
+#define FIRE_SHOT_2 20.0f               /* 0x00580154, 0x0058015C */
+#define FIRE_ABOVE 100.0f               /* 0x0049D080: {0, 100, 0} */
+#define FIRE_SPRITE_MASK 0x9C0000u      /* 0x0049D730: the sprites' +0x10 bits */
+#define FIRE_SPRITE_KIND_MASK 0xFFFFu
+#define FIRE_SPRITE_AWAKE 1u            /* +0x10 bit 0: woken */
+#define FIRE_SPRITE_ITEM 0x53           /* 0x0049E894: given to a woken sprite, item 83 */
+#define FIRE_RACE 0x17                  /* its sounds' list (sfxdefs) */
+#define OBJECT_KIND_BITS 0x10           /* an object's +0x10 */
+#define STATS_MOST_HIT_POINTS 0x24
+#define STATS_NOW_HIT_POINTS 0x1C
+#define STATS_34 0x34                   /* not named: four times it, the far throw's least distance */
+#define OBJECT_STATE_STANDS 13
+#define OBJECT_STATE_BUSY 0xFF          /* 0x0049D446: set while its animation plays */
+#define FLAGS_18_UNDER 0x8800040u       /* 0x0049D77F: in a hole, not sensed */
+#define FLAGS_18_UNSEEN 0x40u           /* 0x0049DF9E */
+
+/* Its general animations. */
+#define FIRE_ANIM_RISE 0x39             /* 0x0049DD67 */
+#define FIRE_ANIM_SINK 0x3A             /* 0x0049D788 */
+#define FIRE_ANIM_THROW 0x3B            /* 0x0049D456 */
+
+/* Its sounds (list FIRE_RACE). */
+#define FIRE_SOUND_RISE 1               /* 0x0049DD96 */
+#define FIRE_SOUND_BURN 2               /* 0x0049DDB3, for ever */
+#define FIRE_SOUND_SINK 3               /* 0x0049DB6A */
+#define FIRE_SOUND_HOLE 0x0A            /* 0x0049DCD6 */
+
+#define NATIVE_SFX_STOP 89              /* 0x00412AD4 sfx_stop */
+#define NATIVE_SFX_END 293              /* 0x00412514 sfx_end */
+
+/* Record 2's params: 0, 1, 2, 3, 11, 13 and 14 the Arena's script sets. */
+#define FIRE_HOLES 0x00                 /* the holes, three words each */
+#define FIRE_HOLE_COUNT 0x04
+#define FIRE_HOLE 0x08                  /* the hole it goes to */
+#define FIRE_HOLE_AT 0x0C               /* the hole it keeps to */
+#define FIRE_WAIT 0x10
+#define FIRE_GLOW 0x14                  /* the FHOLEUP effect */
+#define FIRE_PATIENCE 0x1C
+#define FIRE_LOOK 0x20
+#define FIRE_CALLS 0x24                 /* sprite wakings to go */
+#define FIRE_THROWN 0x28                /* bit 0, bit 1: the throw's shots */
+#define FIRE_QUARTER 0x30               /* the next quarter of its hit points */
+#define FIRE_POINTS 0x34                /* the points about its foe, three words each */
+#define FIRE_POINT_COUNT 0x38
+#define FIRE_SOUND 0x3C                 /* the burning sound's handle */
+#define FIRE_REELING 0x40
+
+/* Its states (record 2's +0x08). */
+enum {
+    FIRE_START, FIRE_WAIT_HOLES, FIRE_FIGHT, FIRE_SINK, FIRE_UNDER_FIRST, FIRE_RISE, FIRE_RISING, FIRE_UNDER,
+    FIRE_GLOWING, FIRE_THROW, FIRE_THROWING, FIRE_11, FIRE_LOOK_STATE, FIRE_THROWING_FAR, FIRE_THROW_FAR,
+    FIRE_CALL, FIRE_SINK_CALLED, FIRE_UNDER_CALLED, FIRE_18, FIRE_WAIT_SPRITES
+};
+#define FIRE_STOP 0xFFFF
+
+static u32 fire_param(u32 object, u32 at)
+{
+    return rd(record_of(object, BEHAVIOUR_FIGHT) + REC_PARAMS + at);
+}
+
+static void fire_set(u32 object, u32 at, u32 value)
+{
+    wr(record_of(object, BEHAVIOUR_FIGHT) + REC_PARAMS + at, value);
+}
+
+/* Point `i` of a list of three words. */
+static void fire_point(u32 list, u32 i, float out[3])
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        out[k] = (float)(s32)rd(list + i * 12 + 4 * (u32)k);
+    }
+}
+
+static float fire_distance(const float a[3], const float b[3])
+{
+    float d[3] = { a[0] - b[0], a[1] - b[1], a[2] - b[2] };
+
+    return sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+}
+
+static int fire_place(u32 object, float out[3])
+{
+    struct object_view v;
+
+    if (object == 0 || !object_view(object_index(object), &v)) {
+        return 0;
+    }
+    memcpy(out, v.position, sizeof(v.position));
+    return 1;
+}
+
+/* silver.exe 0x0049E150 ai_fire_keep_to_hole: it stays in the hole it keeps to (the one it
+ * goes to, once there). */
+static void fire_keep_to_hole(u32 object)
+{
+    struct object_view v;
+    u32 hole = fire_param(object, FIRE_HOLE_AT);
+    float at[3];
+
+    if (fire_param(object, FIRE_HOLES) == 0 || !object_view(object_index(object), &v)) {
+        return;
+    }
+    fire_point(fire_param(object, FIRE_HOLES), hole, at);
+    object_place(object_index(object), at, v.angle);
+}
+
+/* A hero it may choose (0x0049E521): not down, not unseen. */
+static int fire_can_choose(u32 hero)
+{
+    return rd(hero + OBJECT_STATE) != OBJECT_STATE_DOWN && !(rd(hero + OBJECT_FLAGS_18) & FLAGS_18_UNSEEN);
+}
+
+/* silver.exe 0x0049E3D0 ai_fire_hero_seen, 0x0049E494 ai_fire_choose_hole: whether a hero is seen from a
+ * hole; its foe becomes the hero nearest a hole, its next hole that one.
+ * Not done: the ray from the hole (0x0049AF9C, 0x004C082C): ours sees
+ * every hero. */
+static int fire_choose(u32 object, int choose)
+{
+    u32 holes = fire_param(object, FIRE_HOLES), count = fire_param(object, FIRE_HOLE_COUNT), i;
+    float best = 2147483647.0f, hole[3], at[3];     /* 0x00580170 */
+    int index, found = 0;
+
+    for (i = 0; i < count; i++) {
+        fire_point(holes, i, hole);
+        for (index = 0; index < OBJECT_VIEW_MAX; index++) {
+            struct object_view v;
+            u32 hero = object_address(index);
+            float d;
+
+            if (!object_view(index, &v) || !v.hero || (choose && !fire_can_choose(hero))) {
+                continue;
+            }
+            if (!choose) {
+                return 1;
+            }
+            memcpy(at, v.position, sizeof(at));
+            if ((d = fire_distance(at, hole)) < best) {
+                best = d;
+                ai_set_target(object, hero);
+                fire_set(object, FIRE_HOLE, i);
+                found = 1;
+            }
+        }
+    }
+    return found;
+}
+
+/* silver.exe 0x0049E5AC ai_fire_far_point: of the points about its foe, the nearest to
+ * the foe that is nearer the boss than the foe and further from the foe
+ * than four times its stats +0x34. Not done: the checks 0x0049E770 (no
+ * other near it, 160) and 0x004B1158 (seen from its hand). */
+static int fire_far_point(u32 object, float out[3])
+{
+    u32 target = ai_target(object), list = fire_param(object, FIRE_POINTS), i;
+    float me[3], foe[3], p[3], reach, best = 2147483647.0f;     /* 0x00580178 */
+    int found = 0;
+
+    if (list == 0 || !fire_place(object, me) || !fire_place(target, foe)) {
+        return 0;
+    }
+    reach = fire_distance(me, foe);
+    for (i = 0; i < fire_param(object, FIRE_POINT_COUNT); i++) {
+        float d;
+
+        fire_point(list, i, p);
+        if (fire_distance(me, p) >= reach || (d = fire_distance(foe, p)) >= best
+            || (float)((s32)rd(rd(target + OBJECT_STATS) + STATS_34) * 4) >= d) {
+            continue;
+        }
+        best = d;
+        memcpy(out, p, sizeof(p));
+        found = 1;
+    }
+    return found;
+}
+
+/* silver.exe 0x0049E808 ai_fire_wake_sprites: the fire sprites about (enemies but it with
+ * every bit of `mask` in +0x10 and not kind 1) wake: +0x10 bit 0, its
+ * foe theirs, and item 83. Whether any did. */
+static int fire_wake_sprites(u32 object, u32 mask)
+{
+    int index, woke = 0;
+
+    for (index = 0; index < OBJECT_VIEW_MAX; index++) {
+        u32 sprite = object_address(index), bits;
+
+        if (sprite == 0 || sprite == object || !(rd(sprite + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)) {
+            continue;
+        }
+        bits = rd(sprite + OBJECT_KIND_BITS);
+        if ((bits & mask) != mask || (bits & FIRE_SPRITE_KIND_MASK) == FIRE_SPRITE_AWAKE) {
+            continue;
+        }
+        wr(sprite + OBJECT_KIND_BITS, bits | FIRE_SPRITE_AWAKE);
+        ai_set_target(sprite, ai_target(object));
+        pie_add(sprite, FIRE_SPRITE_ITEM, 1, 0);
+        woke = 1;
+    }
+    return woke;
+}
+
+static int fire_stands(u32 object)
+{
+    return rd(object + OBJECT_STATE) == OBJECT_STATE_STANDS && !combat_busy(object_index(object));
+}
+
+/* 0x0049D443 .. 0x0049D470: an animation it waits for. */
+static void fire_play(u32 object, int anim, u32 flags)
+{
+    wr(object + OBJECT_STATE, OBJECT_STATE_BUSY);
+    wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) | flags);
+    combat_play_general(object_index(object), anim, OBJECT_STATE_BUSY);
+}
+
+/* The throw's two shots, at frames 13 and 20, at its foe or at `point`
+ * (0x0049D4B2 .. 0x0049D71D, 0x0049D94C .. 0x0049DB1B). Ours: from 0.75
+ * of its height, as its hand bones (model parts 0x13 and 0x17) are not
+ * read. Not done: the second far shot's parameter 11 and flag 0x200000. */
+static void fire_throw(u32 object, const float *point)
+{
+    struct object_view v;
+    const struct anim *a;
+    float frame, from[3];
+    u32 thrown = fire_param(object, FIRE_THROWN);
+    int self = object_index(object), bit;
+
+    if (!charanim_playing(self, &a, &frame) || !object_view(self, &v)) {
+        return;
+    }
+    for (bit = 0; bit < 2; bit++) {
+        if (frame < (bit == 0 ? FIRE_SHOT_1 : FIRE_SHOT_2) || (thrown & 1u << bit)) {
+            continue;
+        }
+        thrown |= 1u << bit;
+        memcpy(from, v.position, sizeof(from));
+        from[1] += (float)(s32)rd(rd(object + OBJECT_STATS) + STATS_HEIGHT) * DEMON_HAND;
+        if (point != NULL) {
+            projectile_fire(PROJECTILE_DEMON_HANDS, self, from, -1, point);
+        } else if (ai_target(object) != 0) {
+            projectile_fire(PROJECTILE_DEMON_HANDS, self, from, object_index(ai_target(object)), NULL);
+        }
+    }
+    fire_set(object, FIRE_THROWN, thrown);
+}
+
+static int fire_tick_down(u32 object, u32 at)
+{
+    s32 left = (s32)fire_param(object, at);
+
+    fire_set(object, at, (u32)(left - 1));
+    return left < 0;
+}
+
+/* silver.exe 0x0049D08C ai_variant_fire */
+static void variant_fire(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT), state = rd(record + REC_STATE), target = ai_target(object);
+    u32 stats = rd(object + OBJECT_STATS);
+    int self = object_index(object);
+    float at[3], me[3], foe[3];
+
+    if (state != FIRE_START && state != FIRE_WAIT_HOLES && state != FIRE_STOP) {
+        if (target == 0) {
+            wr(record + REC_STATE, FIRE_LOOK_STATE);
+        }
+        if (rd(object + OBJECT_STATE) == OBJECT_STATE_HIT) {
+            u32 reeling = fire_param(object, FIRE_REELING);
+
+            fire_set(object, FIRE_REELING, reeling + 1);
+            if ((s32)reeling > FIRE_REEL_TICKS) {
+                object_stand(self);
+                fire_set(object, FIRE_REELING, 0);
+                wr(record + REC_STATE, FIRE_THROW);
+            }
+        }
+        fire_keep_to_hole(object);
+    }
+    switch (rd(record + REC_STATE)) {
+    case FIRE_START:
+        fire_set(object, FIRE_HOLES, 0);
+        fire_set(object, FIRE_HOLE_COUNT, 0);
+        fire_set(object, FIRE_HOLE, 0);
+        fire_set(object, FIRE_HOLE_AT, 0);
+        fire_set(object, FIRE_PATIENCE, FIRE_PATIENCE_TICKS);
+        fire_set(object, FIRE_LOOK, FIRE_LOOK_TICKS);
+        fire_set(object, FIRE_QUARTER, 1);
+        fire_set(object, FIRE_REELING, 0);
+        wr(record + REC_STATE, FIRE_WAIT_HOLES);
+        break;
+    case FIRE_WAIT_HOLES:
+        if (fire_param(object, FIRE_HOLES) != 0) {
+            wr(record + REC_STATE, FIRE_LOOK_STATE);
+        }
+        break;
+    case FIRE_FIGHT:
+        if (target == 0 || !fire_place(object, me) || !fire_place(target, foe)) {
+            ai_set_target(object, 0);
+            break;
+        }
+        if (rd(object + OBJECT_STATE) != OBJECT_STATE_STANDS) {
+            break;
+        }
+        if (fire_distance(me, foe) < FIRE_NEAR) {
+            wr(record + REC_STATE, FIRE_SINK);
+        } else if (fire_tick_down(object, FIRE_PATIENCE)) {
+            wr(record + REC_STATE, FIRE_THROW);
+        } else {
+            s32 most = (s32)rd(stats + STATS_MOST_HIT_POINTS), quarter = (s32)fire_param(object, FIRE_QUARTER);
+
+            if ((s32)rd(stats + STATS_NOW_HIT_POINTS) < most - most / 4 * quarter) {
+                fire_set(object, FIRE_CALLS, (u32)quarter);
+                fire_set(object, FIRE_QUARTER, (u32)quarter + 1);
+                wr(record + REC_STATE, FIRE_CALL);
+            }
+        }
+        break;
+    case FIRE_SINK:
+        fire_play(object, FIRE_ANIM_SINK, FLAGS_18_UNDER);
+        sfx_play_race(FIRE_SOUND_SINK, 0, FIRE_RACE);
+        script_call(NATIVE_SFX_STOP, (s32)fire_param(object, FIRE_SOUND), 0, 0, 0);
+        wr(record + REC_STATE, FIRE_UNDER);
+        break;
+    case FIRE_UNDER_FIRST:
+        if (fire_stands(object)) {
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) | FLAGS_18_UNSEEN);
+            object_hide(self, 1);
+            if (fire_tick_down(object, FIRE_WAIT)) {
+                wr(record + REC_STATE, FIRE_RISE);
+            }
+        }
+        break;
+    case FIRE_RISE:
+        if (!fire_tick_down(object, FIRE_WAIT)) {
+            break;
+        }
+        wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~FLAGS_18_UNDER);
+        particle_stop(fire_param(object, FIRE_GLOW));
+        fire_point(fire_param(object, FIRE_HOLES), fire_param(object, FIRE_HOLE), at);
+        object_place(self, at, 0.0f);
+        if (fire_place(target, foe)) {
+            movement_face(self, foe);
+        }
+        object_hide(self, 0);
+        wr(object + OBJECT_STATE, OBJECT_STATE_BUSY);
+        combat_play_general(self, FIRE_ANIM_RISE, OBJECT_STATE_BUSY);
+        sfx_play_race(FIRE_SOUND_RISE, 0, FIRE_RACE);
+        fire_set(object, FIRE_SOUND, (u32)sfx_play_race(FIRE_SOUND_BURN, -1, FIRE_RACE));
+        fire_set(object, FIRE_HOLE_AT, fire_param(object, FIRE_HOLE));
+        wr(record + REC_STATE, FIRE_RISING);
+        break;
+    case FIRE_RISING:
+        if (fire_stands(object)) {
+            wr(record + REC_STATE, FIRE_FIGHT);
+        }
+        break;
+    case FIRE_UNDER:
+        if (fire_stands(object)) {
+            object_hide(self, 1);
+            if (fire_tick_down(object, FIRE_WAIT)) {
+                fire_set(object, FIRE_WAIT, FIRE_HOLE_TICKS);
+                wr(record + REC_STATE, FIRE_GLOWING);
+            }
+        }
+        break;
+    case FIRE_GLOWING:
+        if (fire_tick_down(object, FIRE_WAIT)) {
+            u32 holes = fire_param(object, FIRE_HOLES);
+
+            fire_choose(object, 1);
+            fire_set(object, FIRE_GLOW, particle_effect("FHOLEUP", holes + fire_param(object, FIRE_HOLE) * 12, 0x28));
+            sfx_play_race(FIRE_SOUND_HOLE, 0, FIRE_RACE);
+            fire_set(object, FIRE_WAIT, FIRE_HOLE_TICKS);
+            wr(record + REC_STATE, FIRE_RISE);
+        }
+        break;
+    case FIRE_THROW:
+        fire_play(object, FIRE_ANIM_THROW, FLAGS_18_ANIM_WAIT);
+        fire_set(object, FIRE_PATIENCE, FIRE_PATIENCE_TICKS);
+        wr(record + REC_STATE, FIRE_THROWING);
+        break;
+    case FIRE_THROWING:
+        fire_throw(object, NULL);
+        if (fire_stands(object)) {
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~FLAGS_18_ANIM_WAIT);
+            fire_set(object, FIRE_THROWN, 0);
+            wr(record + REC_STATE, FIRE_FIGHT);
+        }
+        break;
+    case FIRE_LOOK_STATE:
+        if (target != 0) {
+            wr(record + REC_STATE, FIRE_FIGHT);
+        } else if (fire_tick_down(object, FIRE_LOOK)) {
+            fire_set(object, FIRE_LOOK, FIRE_LOOK_TICKS);
+            if (fire_choose(object, 0)) {
+                fire_choose(object, 1);
+                wr(record + REC_STATE, FIRE_SINK);
+            }
+        }
+        break;
+    case FIRE_THROWING_FAR:
+        if (fire_far_point(object, at)) {
+            fire_throw(object, at);
+        }
+        if (fire_stands(object)) {
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~FLAGS_18_ANIM_WAIT);
+            fire_set(object, FIRE_THROWN, 0);
+            fire_set(object, FIRE_PATIENCE, FIRE_AFTER_CALL_TICKS);
+            wr(record + REC_STATE, FIRE_CALL);
+        }
+        break;
+    case FIRE_THROW_FAR:
+        if (fire_far_point(object, at)) {
+            movement_face(self, at);
+            fire_play(object, FIRE_ANIM_THROW, FLAGS_18_ANIM_WAIT);
+            fire_set(object, FIRE_PATIENCE, FIRE_PATIENCE_TICKS);
+            wr(record + REC_STATE, FIRE_THROWING_FAR);
+        }
+        break;
+    case FIRE_CALL:
+        if (fire_param(object, FIRE_CALLS) == 0) {
+            wr(record + REC_STATE, FIRE_SINK_CALLED);
+            break;
+        }
+        if (fire_wake_sprites(object, FIRE_SPRITE_MASK)) {
+            fire_set(object, FIRE_CALLS, fire_param(object, FIRE_CALLS) - 1);
+        }
+        if (fire_tick_down(object, FIRE_PATIENCE)) {
+            wr(record + REC_STATE, FIRE_THROW_FAR);
+        }
+        break;
+    case FIRE_SINK_CALLED:
+        fire_play(object, FIRE_ANIM_SINK, FLAGS_18_UNDER);
+        wr(record + REC_STATE, FIRE_UNDER_CALLED);
+        break;
+    case FIRE_UNDER_CALLED:
+        if (fire_stands(object)) {
+            object_hide(self, 1);
+            wr(record + REC_STATE, FIRE_WAIT_SPRITES);
+        }
+        break;
+    case FIRE_WAIT_SPRITES:
+        if (object_enemy_count() == 1) {
+            fire_set(object, FIRE_WAIT, FIRE_HOLE_TICKS);
+            wr(record + REC_STATE, FIRE_GLOWING);
+        }
+        break;
+    case FIRE_STOP:
+        /* Not done: the effect script 0x00592AD8's +0x14 names at its
+         * middle (fxscript_new). */
+        script_call(NATIVE_SFX_END, (s32)fire_param(object, FIRE_SOUND), 0, 0, 0);
+        break;
+    default:
+        break;
+    }
+}
+
 int ai_fights_alone(u32 object)
 {
     return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
-        && rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON;
+        && (rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON || rd(block_of(object) + AI_VARIANT) == VARIANT_FIRE);
 }
 
 /* silver.exe 0x004A15A8: f301(demon), the demon waiting comes: sound 8,
@@ -2034,6 +2511,8 @@ static void behaviour_fight(u32 object)
         variant_angus(object);
     } else if (variant == VARIANT_DRAGADE) {
         variant_dragade(object);
+    } else if (variant == VARIANT_FIRE) {
+        variant_fire(object);
     } else if (variant < VARIANTS && s_variant_missing[variant]++ == 0) {
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);
     }
@@ -2747,12 +3226,60 @@ static void start(u32 object, int fn)
     }
 }
 
+void ai_sleep(u32 object, int anim)
+{
+    u8 *o = valid(object) ? script_memory(object, OBJECT_SIZE) : NULL;
+    int index = object_index(object);
+
+    if (o == NULL) {
+        return;
+    }
+    if (rd_u32(o + OBJECT_FLAGS) & OBJECT_FLAG_CHARACTER) {
+        wr(block_of(object) + AI_ON, 0);
+        wr_u32(o + OBJECT_FLAGS_18, rd_u32(o + OBJECT_FLAGS_18) | FLAGS_18_ANIM_WAIT);
+    }
+    combat_play_general(index, anim, rd_u32(o + OBJECT_STATE));
+}
+
+/* silver.exe 0x0048DF2C char_template_wake, the sleeper's state routine: once its
+ * animation has ended (the model's +0x2C), behaviour 2's variant (if it
+ * was held), the held behaviours started, the AI on, and it stands. Ours
+ * checks it with the AI's tick, for a character waiting on its
+ * animation with its AI off. */
+static void wake(u32 object, u8 *o)
+{
+    u32 block = block_of(object), held = rd(block + AI_PAUSED);
+    int fn;
+
+    if (!charanim_ended(object_index(object))) {
+        return;
+    }
+    wr_u32(o + OBJECT_FLAGS_18, rd_u32(o + OBJECT_FLAGS_18) & ~FLAGS_18_ANIM_WAIT);
+    if (held & 1u << BEHAVIOUR_FIGHT) {
+        native_variant((s32)object, (s32)rd(block + AI_VARIANT), 0, 0);
+    }
+    for (fn = 0; fn < AI_BEHAVIOURS; fn++) {        /* ai_start_mask 0x0048D2A4 */
+        if (held & 1u << fn) {
+            start(object, fn);
+        }
+    }
+    wr(block + AI_PAUSED, 0);
+    wr(block + AI_ON, 1);
+    object_stand(object_index(object));
+}
+
 /* silver.exe 0x0048D920 ai_tick. Not done: the AI's debug display of
  * the object at 0x00562C98 (0x0048BCAC). */
 static void tick_object(u32 object)
 {
-    const u8 *o = script_memory(object, OBJECT_SIZE);
-    u32 flags18 = rd_u32(o + OBJECT_FLAGS_18);
+    u8 *o = script_memory(object, OBJECT_SIZE);
+    u32 flags18;
+
+    if (o != NULL && (rd_u32(o + OBJECT_FLAGS_18) & FLAGS_18_ANIM_WAIT) && block_of(object) != 0
+        && rd(block_of(object) + AI_ON) == 0) {
+        wake(object, o);
+    }
+    flags18 = rd_u32(o + OBJECT_FLAGS_18);
     u32 flags1c = rd_u32(o + OBJECT_FLAGS_1C);
     u32 block = block_of(object);
     int fn;

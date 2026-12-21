@@ -268,6 +268,7 @@ struct object {
     u32 own_anims;                  /* SCRIPT_VAR_OWN_ANIMS as its script left it, or 0 */
     u32 set_anims[SET_ANIMS_MAX];   /* entries engine function 187 gave, the newest last */
     int set_anim_count;
+    int hidden;                     /* ours: drawn with no size (its model's part 0 scaled to 0) */
 };
 
 struct character_script {
@@ -985,8 +986,9 @@ static u32 template_address(s32 index)
 }
 
 /* silver.exe 0x0048DB70: the rest of a template, once the character is
- * made. Not done: a sleeping character's animation, its AI switched off
- * until an event wakes it (0x0048DF2C), and the waking animation. */
+ * made: its items, its AI, and a sleeper's animation (ai_sleep). Not
+ * done: the effect script 0x00592AD8 names (0x0048DDF3, fxscript_new),
+ * and state 18's start (0x0048DDAC). */
 static void template_setup(u32 object, u32 template)
 {
     u8 *o = script_memory(object, OBJECT_SIZE);
@@ -1011,9 +1013,11 @@ static void template_setup(u32 object, u32 template)
         }
     }
     ai_template(object, at + 4, sleep > -1);
-    if (sleep > -1 || wake > -1) {
-        slv_log("%s: the template's animations %d, %d are not done\n", (const char *)o + OBJECT_NAME,
-                (int)sleep, (int)wake);
+    if (sleep > -1) {
+        ai_sleep(object, (int)sleep);
+    }
+    if (wake > -1) {
+        slv_log("%s: the template's effect %d is not done\n", (const char *)o + OBJECT_NAME, (int)wake);
     }
 }
 
@@ -2445,7 +2449,15 @@ int object_view(int index, struct object_view *out)
     }
     out->angle = o->angle;
     out->hero = o->list == LIST_HERO;
+    out->hidden = o->hidden;
     return 1;
+}
+
+void object_hide(int index, int hidden)
+{
+    if (index >= 0 && index < OBJECTS_MAX && s_objects[index].address != 0) {
+        s_objects[index].hidden = hidden;
+    }
 }
 
 /* ---- saved games -------------------------------------------------------- */

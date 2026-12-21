@@ -1910,3 +1910,40 @@ that walked its AI list to the end goes on (`0x00511710`).
   there.
 - The Window counts the orbs the party holds (engine function 66 for
   items 0 to 7). With all eight it sets the rebel camp's act 9.
+- A template's sleeper (`char_template` `0x0048DB70`, its +0x08 word
+  above -1) has its AI off (block +0x00 0), object +0x1B bit 8 set, and
+  plays that general animation; its variant and behaviours wait in the
+  paused mask. The state routine `char_template_wake` (`0x0048DF2C`)
+  wakes it when the animation ends: the variant (if paused), the
+  paused behaviours started, the AI on, and it stands. The Arena's fire
+  boss (template 0) is one; the Arena's script waits for its variant's
+  state to pass 0 before it gives the variant its parameters.
+- Behaviour 2's variant 10 (`ai_variant_fire`, `0x0049D08C`, 20
+  states) is the Arena's fire boss (FFIREL). Its parameters (record 2's
+  +0x10 on) are the Arena's: 0 the five holes (three words each), 1
+  their count, 13 and 14 the points about the arena. It keeps to its
+  hole (`ai_fire_keep_to_hole` `0x0049E150`). Standing in state 2, a
+  foe within 600 (the movement part's distance table) sends it into
+  the hole (animation 0x3A, object +0x18 bits 0x8800040: not sensed),
+  where after 180 ticks the hole nearest a hero glows (FHOLEUP, sound
+  0x0A; `ai_fire_choose_hole` `0x0049E494`, the foe that hero) and it
+  rises there (0x39, sound 1, the burning sound 2 for ever). After 180
+  ticks standing, or reeling from hits for 120, it throws (0x3B):
+  projectile kind 10 at frames 13 and 20. Each quarter of its hit
+  points lost wakes the fire sprites (`ai_fire_wake_sprites`
+  `0x0049E808`: enemies with +0x10 bits 0x9C0000, given item 83) and
+  throws at a point near the foe (`ai_fire_far_point` `0x0049E5AC`),
+  then it sinks until it is the only enemy left. `0x004E2E60`
+  (`char_anim_end_stand`) is the state routine that stands a character
+  when its animation ends. When it dies, the Arena's script makes the
+  Chronicler (template 178), who saves the game.
+- Engine function 129 (`char_slots_enemies` `0x00442B3C`) counts the
+  character slots in use less the heroes, NPCs and inanimate, and less
+  the slot kept for the golem spell (`char_slot_golem` `0x00441EF4`,
+  "Golem Slot") unless the golem (character 0xC6, `char_golem_out`
+  `0x00442C00`) is out.
+- Action 23 (`0x004AD7B0`, tick `0x004AD9A8`) is the original's
+  `ai_fire_spell_at_nearest_character`: it aims at its foe (AI
+  +0x9E4) and casts. The Spires' Steproom's fishman uses it from a
+  ledge; his chest (template 136, entry 7) holds Infernum Exstinguere
+  (item 69), the key to Verdante's Fire Tree.

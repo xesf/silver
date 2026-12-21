@@ -107,6 +107,7 @@ static int view_of(int index, struct object_view *v, char *name, size_t size)
     memcpy(v->position, g.position, sizeof(v->position));
     v->angle = 0;
     v->hero = 0;
+    v->hidden = 0;
     return 1;
 }
 
@@ -232,7 +233,7 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         const struct anim *a;
         float frame;
 
-        if (!view_of(order[i].index, &v, name, sizeof(name)) || (c = cast_for(v.name)) == NULL) {
+        if (!view_of(order[i].index, &v, name, sizeof(name)) || v.hidden || (c = cast_for(v.name)) == NULL) {
             continue;
         }
         if (order[i].index >= GROUND_FIRST) {

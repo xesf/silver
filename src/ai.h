@@ -82,6 +82,11 @@ void ai_generated(u32 object, s32 value);
  * start, or to hold paused when `held`. The address after them. */
 u32 ai_template(u32 object, u32 at, int held);
 
+/* silver.exe 0x0048DD47 .. 0x0048DD8B: a template's sleeper (the
+ * character's AI off) plays general animation `anim` and wakes when it
+ * ends (0x0048DF2C), its held behaviours then started. */
+void ai_sleep(u32 object, int anim);
+
 /* Saved games (save.h): the objects with an AI, the waypoints, the bosses' globals. */
 struct save_out;
 struct save_in;

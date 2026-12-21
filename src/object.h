@@ -81,12 +81,17 @@ struct object_view {
     float position[3];              /* in the world */
     float angle;                    /* degrees about y */
     int hero;
+    int hidden;                     /* object_hide */
 };
 
 #define OBJECT_VIEW_MAX 512         /* object_view's indexes: 0 .. this - 1 */
 
 /* The object at a pool index: 0 when the slot is free. */
 int object_view(int index, struct object_view *out);
+
+/* The model's part 0 scaled to 0 (hidden) or back to its part 1's
+ * scale, as the fire boss does in its hole (silver.exe 0x0049DFA2). */
+void object_hide(int index, int hidden);
 
 /* Moves an object: its model's position, and its facing (degrees). */
 void object_place(int index, const float position[3], float angle);

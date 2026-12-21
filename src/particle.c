@@ -135,9 +135,25 @@ static u32 new_parent(const char *name)
 /* silver.exe 0x00415010 particle_new_effect: (name, place or 0, target
  * or 0, a number the effect reads); the parent, or 0 for a name it does
  * not know. */
+static u32 new_effect(const char *name, u32 b, u32 c, s32 d);
+
 static s32 native_new_effect(s32 a, s32 b, s32 c, s32 d)
 {
-    const char *name = script_string((u32)a);
+    return (s32)new_effect(script_string((u32)a), (u32)b, (u32)c, d);
+}
+
+u32 particle_effect(const char *name, u32 place, s32 arg)
+{
+    return new_effect(name, place, 0, arg);
+}
+
+void particle_stop(u32 parent)
+{
+    script_call(NATIVE_STOP, (s32)parent, 0, 0, 0);
+}
+
+static u32 new_effect(const char *name, u32 b, u32 c, s32 d)
+{
     u32 address;
     u8 *parent;
     int i;
@@ -163,7 +179,7 @@ static s32 native_new_effect(s32 a, s32 b, s32 c, s32 d)
     slv_log("particle: %s (0x%08X) at %.0f %.0f %.0f, %d\n", EFFECTS[i].name, (unsigned)EFFECTS[i].routine,
             (double)rd_f32(parent + PARENT_PLACE), (double)rd_f32(parent + PARENT_PLACE + 4),
             (double)rd_f32(parent + PARENT_PLACE + 8), (int)d);
-    return (s32)address;
+    return address;
 }
 
 /* silver.exe 0x004664D4 (psysdefs.c): f65(character, part), a parent
