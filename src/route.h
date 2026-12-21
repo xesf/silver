@@ -18,6 +18,8 @@
  *   TICK give INDEX     item INDEX into the selected hero's pie
  *   TICK answer 0|1     answers the question its box asks (it waits
  *                       for one): 0 no, 1 yes
+ *   TICK pick N         the heroes' choice ('+' line): portrait N taken
+ *                       or dropped, -1 OK (it waits for the choice)
  *   TICK heal           the heroes' hit and magic points back to their most
  *   TICK clear [MOST]   with a foe, the hero fights until none has come
  *                       for 300 ticks (at most MOST, 6000 without); the

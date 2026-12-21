@@ -106,6 +106,15 @@ int dialog_talk(u32 npc, u32 hero);
  * the action gives. */
 int dialog_question(int *yes);
 
+/* A '+' line's choice of heroes while its box waits (party.h), and the
+ * portrait in focus (its count: OK); NULL when none waits. */
+struct party_choice;
+const struct party_choice *dialog_heroes(int *focus);
+
+/* The portrait i taken or dropped, or -1 OK: the choice made. 0 when
+ * none waits or the rules refuse. */
+int dialog_pick(int i);
+
 /* Answers the question shown (1 yes, 0 no), as its button does; 0
  * when none is asked. */
 int dialog_answer(int yes);

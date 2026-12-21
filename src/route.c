@@ -21,7 +21,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -113,6 +113,8 @@ int route_load(const char *path)
             o.kind = ORDER_RING;
         } else if (strcmp(word, "choose") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_CHOOSE;
+        } else if (strcmp(word, "pick") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
+            o.kind = ORDER_PICK;
         } else if (strcmp(word, "answer") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_ANSWER;
         } else if (strcmp(word, "pickup") == 0) {
@@ -195,6 +197,13 @@ void route_tick(int tick)
                 return;                 /* it waits for the question */
             }
             dialog_answer(o->letter != 0);
+        } else if (o->kind == ORDER_PICK) {
+            if (dialog_heroes(NULL) == NULL) {
+                return;                 /* it waits for the choice */
+            }
+            if (!dialog_pick(o->letter)) {
+                slv_log("route: tick %d: portrait %d not picked\n", tick, o->letter);
+            }
         } else if (control_mode() != CONTROL_USER) {
             static int held = -1;
 

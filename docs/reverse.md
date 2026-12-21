@@ -1981,3 +1981,39 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`char_become_enemy` `0x00542578`): the doors close and the count of
   harmless enemies starts again. With no enemy left the tick weighs
   none (`0x0053B513`).
+
+## The party
+
+- charstat.sct's roster (variable 87, `0x005D3AE8`): 0x1C bytes for each
+  character who may be a hero (David, Sekune, 3, 2, 5 and Cagen, 4), to
+  an entry whose id's high half is 0: the id, the place at Haven's camp
+  (x, y, z, angle), the character while it is left out (+0x14), the door
+  it leaves by (+0x18). `party_roster_entry` (`0x0044692C`) links a new
+  character to its entry at part +0x80's +0x120
+  (`object_new_character` `0x004C4D02`); the original matches the whole
+  first word, so only a first instance has one.
+- `object_new_character` sets +0xCC from the name's portrait
+  (`dialog_portrait`, `0x004C4A70`).
+- A dialog line whose key starts with '+' (`dialog_box_update`
+  `0x00429700`, case 0x2B) shows `dialog_heroes_box` (`0x0042AFD8`): the
+  heroes other than David (id 0x10000) with an entry and no NPC bit,
+  chosen, then the NPCs with an entry; a click takes or drops one (two
+  at most, one at least; sound 0x61, or 0x66 refused), and the button
+  ends it (`0x004299C9`): `party_roster_clear` (`0x004468F0`), then each
+  chosen one becomes a hero (engine function 15 with 4; an NPC also
+  `char_note_equipped` `0x005050CC`, `char_join_global_pie`
+  `0x00505878`: its own pie and items freed, `char_set_level` to the
+  first hero's level, `char_equip_noted` `0x0050525C`: new items of
+  those it had equipped, in the party's pie, equipped), and each left
+  out keeps itself in its entry's +0x14, takes off its items if a hero
+  (`char_unequip_all`) and becomes an NPC (side 0x20000). The answer is
+  then 1 (`0x005929AC`).
+- Engine function 172 (`party_left_out`, `0x00520260`): whether the
+  character of that id is left out. 258 (`party_choose`, `0x0051FB0C`)
+  with a door (0 to 7): each left out is kept at haven/h_camptp at its
+  entry's place (`party_send_to_camp`, `0x00520310`, after `ai_stop`
+  13), made untouchable (+0x18 bits 0x8800000), and walks out by the
+  door (`party_walk_out_event` `0x0051FF98`, then `party_gone_event`
+  `0x005200FC` removes it as it arrives). With -1 each walks back to
+  its place in the scene (`party_walk_back_event` `0x0051FC28`), not
+  done.

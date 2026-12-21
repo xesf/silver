@@ -13,6 +13,7 @@
 #include "input.h"
 #include "mixer.h"
 #include "object.h"
+#include "party.h"
 #include "options.h"
 #include "save.h"
 #include "script.h"
@@ -63,6 +64,8 @@ enum {
 #define IGNORE_NAME "IGNORE"    /* 0x00579044 */
 #define CHOICE_MARKS "$+?"      /* a key's first character: a choice */
 #define QUESTION_MARK '?'       /* a yes/no question (0x0042BE18's 0x3F) */
+#define HEROES_MARK '+'         /* the player chooses the heroes (0x004297D5) */
+#define SOUND_REFUSED 0x66      /* 0x00429983: a choice the rules refuse */
 
 /* The question box's answers (0x005929AC), engine function 74's. */
 #define ANSWER_NONE (-1)        /* 0x00435D34, when a box opens */
@@ -128,6 +131,9 @@ static struct {
     u32 line_tick;              /* when the line started */
     u32 speech_ticks;           /* ours: its speech's length, without sound output */
     int asking;                 /* a question's box waits for its answer */
+    int choosing;               /* a '+' line's box waits for the heroes chosen */
+    struct party_choice choice;
+    int choice_focus;           /* ours: the portrait the action takes or drops; choice.count is OK */
     int focus;                  /* the answer the action gives: ANSWER_NO or ANSWER_YES */
 } d = { .playing = -1 };
 
@@ -322,6 +328,7 @@ int dialog_enter_scene(const char *level, const char *scene)
 static void close_box(void)
 {
     d.asking = 0;
+    d.choosing = 0;
     d.page = NULL;
     d.speaker = NULL;
     d.colour = NULL;
@@ -362,6 +369,20 @@ static void box_tick(void)
     }
     if (d.goes_on && d.line && d.playing >= 0 && textbox_page_end(d.page)[0] == 0) {
         return;                 /* its last page stays (0x0042D0D6) */
+    }
+    if (d.choosing && textbox_page_end(d.page)[0] == 0) {
+        /* 0x00429907: a click on a portrait takes or drops it, on OK
+         * ends the choice. Ours: left and right move between them. */
+        if (input_pressed(INPUT_LEFT) || input_pressed(INPUT_RIGHT)) {
+            int n = d.choice.count + 1;
+
+            d.choice_focus = (d.choice_focus + (input_pressed(INPUT_LEFT) ? n - 1 : 1)) % n;
+            sfx_play(SOUND_FOCUS);
+        }
+        if (input_pressed(INPUT_CONFIRM)) {
+            dialog_pick(d.choice_focus < d.choice.count ? d.choice_focus : -1);
+        }
+        return;
     }
     if (d.asking && textbox_page_end(d.page)[0] == 0) {
         /* 0x0042A063: the last page stays until a button answers. Ours:
@@ -410,6 +431,11 @@ static void start_line(int index)
     if (d.goes_on) {
         d.line_mode = LINE_TEXT;
     } else if (key[0] != 0 && strchr(CHOICE_MARKS, key[0]) != NULL) {
+        if (key[0] == HEROES_MARK) {
+            d.choosing = 1;
+            party_choice_start(&d.choice);
+            d.choice_focus = d.choice.count;    /* ours: OK first */
+        }
         if (key[0] == QUESTION_MARK) {
             d.asking = 1;
             d.focus = ANSWER_YES;       /* ours */
@@ -843,6 +869,38 @@ int dialog_question(int *yes)
     if (yes != NULL) {
         *yes = d.focus == ANSWER_YES;
     }
+    return 1;
+}
+
+const struct party_choice *dialog_heroes(int *focus)
+{
+    if (!d.choosing || d.page == NULL || textbox_page_end(d.page)[0] != 0) {
+        return NULL;
+    }
+    if (focus != NULL) {
+        *focus = d.choice_focus;
+    }
+    return &d.choice;
+}
+
+/* silver.exe 0x00429947 .. 0x00429B07: a portrait taken or dropped, or
+ * OK: the choice made, the answer 1 (0x004299F8) and the box closed
+ * (0x0042C3F0). */
+int dialog_pick(int i)
+{
+    if (dialog_heroes(NULL) == NULL) {
+        return 0;
+    }
+    if (i >= 0) {
+        int done = party_choice_toggle(&d.choice, i);
+
+        sfx_play(done ? SOUND_ANSWER : SOUND_REFUSED);
+        return done;
+    }
+    sfx_play(SOUND_ANSWER);
+    party_choice_apply(&d.choice);
+    s_answer = ANSWER_YES;
+    close_box();
     return 1;
 }
 

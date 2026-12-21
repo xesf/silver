@@ -253,6 +253,19 @@ static void keep(int index, int level, int scene)
     s_kept_count++;
 }
 
+void history_keep_at(int index, int level, int scene, const s32 place[4])
+{
+    int before = s_kept_count, i;
+
+    keep(index, level, scene);
+    if (s_kept_count > before) {
+        for (i = 0; i < 3; i++) {
+            s_kept[before].object.at[i] = place[i];
+        }
+        s_kept[before].object.angle = place[3];
+    }
+}
+
 /* silver.exe 0x0051DA64: the scene's inanimate objects kept. */
 void history_leave_scene(int level, int scene)
 {

@@ -123,6 +123,7 @@ enum {
     SCRIPT_VAR_MOVE_SETS = 69,      /* 0x005D8408: five move sets of 28 slots (gen_anim.sct) */
     SCRIPT_VAR_TEMPLATES = 70,      /* 0x0068D370: the character templates (chartemp.sct) */
     SCRIPT_VAR_MENU_PAGE = 85,      /* 0x00692FBC */
+    SCRIPT_VAR_ROSTER = 87,         /* 0x005D3AE8: the heroes the party may take (charstat.sct, party.h) */
     SCRIPT_VAR_SOUND_STOP_NOW = 86, /* 0x0055D02C: 1 makes f89 cut a sound, not fade it */
     SCRIPT_VAR_GOT_COUNTER_1 = 94,  /* 0x0069349C: a flag's address, set when the party gets +0xC's item */
     SCRIPT_VAR_GOT_COUNTER_2 = 95   /* 0x006934A0: the same for +0x2C */

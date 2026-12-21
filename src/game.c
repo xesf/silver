@@ -20,6 +20,7 @@
 #include "lift.h"
 #include "history.h"
 #include "particle.h"
+#include "party.h"
 #include "fxscript.h"
 #include "input.h"
 #include "level.h"
@@ -497,6 +498,7 @@ static int play_start_game(void)
     particle_init_natives();
     fxscript_init_natives();
     mapscreen_init_natives();
+    party_init_natives();
     return 1;
 }
 
@@ -1086,6 +1088,7 @@ static void play_tick(void)
     script_set_variable(SCRIPT_VAR_TICKS, script_variable(SCRIPT_VAR_TICKS) + 1);
     dialog_tick();
     door_tick();
+    party_tick();
 }
 
 /* Leaves the scene, keeping the level table. silver.exe 0x004BB4AC
@@ -1286,6 +1289,7 @@ int game_check_scenes(void)
     particle_init_natives();
     fxscript_init_natives();
     mapscreen_init_natives();
+    party_init_natives();
     play_set_natives();
     for (level = 0; level < level_count(); level++) {
         for (scene = 0; scene < level_scene_count(level); scene++) {

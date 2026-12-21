@@ -17,6 +17,7 @@
 #include "movement.h"
 #include "door.h"
 #include "object.h"
+#include "party.h"
 #include "projectile.h"
 #include "combat.h"
 #include "scroll.h"
@@ -24,6 +25,7 @@
 #include "scenemap.h"
 #include "save.h"
 #include "script.h"
+#include "textbox.h"
 #include "treasure.h"
 #include "player.h"
 #include "use.h"
@@ -565,6 +567,15 @@ static int s_restoring;             /* ours: object_restore makes it */
 
 static s32 native_tag(s32 object, s32 name, s32 c, s32 d);
 
+/* silver.exe 0x004C4A70: +0xCC, the portrait of its name past the kind
+ * letter (dialog_portrait); ours keeps the frame + 1, 0 for none. */
+static void set_portrait(u8 *object)
+{
+    int frame = textbox_portrait_frame((const char *)object + OBJECT_NAME + 1);
+
+    wr_u32(object + OBJECT_PORTRAIT, frame >= 0 ? (u32)frame + 1 : 0);
+}
+
 /* silver.exe 0x004C4774 object_new_character: an object, its parts, its
  * script run, at the place. The object's address, or a NEW_ value. */
 static s32 new_character(const char *given)
@@ -625,6 +636,7 @@ static s32 new_character(const char *given)
     wr_u32(object + OBJECT_HANDLE, character_shown_name(index));  /* 0x004C4A2E */
     wr_u32(object + OBJECT_FLAGS, OBJECT_FLAG_CHARACTER | flags);
     snprintf((char *)object + OBJECT_NAME, OBJECT_NAME_SIZE, "%s", name);
+    set_portrait(object);
 
     script_set_variable(SCRIPT_VAR_OBJECT, (s32)o->address);
     script = character_script(name + 1);
@@ -661,6 +673,7 @@ static s32 new_character(const char *given)
     if (rd_u32(object + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) {
         door_enemy_came();              /* 0x004C4CFA */
     }
+    party_character_made(o->address);    /* 0x004C4D02 */
     if (flags & FLAG_HERO_BIT) {
         hero_add(o);
     }
@@ -2577,6 +2590,17 @@ int object_load_saved(struct save_in *in)
         }
         if (o->list < 0 || o->list >= LIST_COUNT) {
             return 0;
+        }
+    }
+    for (i = 0; i < OBJECTS_MAX && !in->failed; i++) {
+        if (s_objects[i].address != 0 && s_objects[i].list != LIST_INANIMATE) {
+            u8 *object = script_memory(s_objects[i].address, OBJECT_SIZE);
+
+            /* ours: saves made before the roster link and the portrait */
+            party_character_made(s_objects[i].address);
+            if (object != NULL && rd_u32(object + OBJECT_PORTRAIT) == 0) {
+                set_portrait(object);
+            }
         }
     }
     return !in->failed;

@@ -100,7 +100,8 @@ first selected hero walks the way the stick, d-pad or arrows point,
 or to the floor under a click or tap; the focus on the nearest thing
 in reach and the use action (talk, open, pick up, unlock, hotspots);
 doors; the item ring (open, choose, equip); attacks, the stance and
-the dodge. Not yet: running, choosing heroes, the magic ring, the
+the dodge, choosing the heroes (a '+' line: the monastery's Cagen). Not
+yet: running, the magic ring, the
 map, and a check of the whole game on a gamepad and on touch.
 Result: the whole game played on a gamepad.
 

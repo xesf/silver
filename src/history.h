@@ -6,6 +6,8 @@
 #ifndef SLV_HISTORY_H
 #define SLV_HISTORY_H
 
+#include "silver.h"
+
 /* A new game: the history emptied (silver.exe 0x0051D990), and the
  * scripts given its engine functions. */
 void history_new_game(void);
@@ -15,6 +17,11 @@ void history_new_game(void);
  * starts): what was kept is made again. */
 void history_leave_scene(int level, int scene);
 void history_enter_scene(int level, int scene);
+
+/* silver.exe 0x0051E5B4 history_keep_object, as party_send_to_camp
+ * (0x00520310) uses it: the character kept for a scene, at a place
+ * (x, y, z, angle). */
+void history_keep_at(int index, int level, int scene, const s32 place[4]);
 
 /* Its engine functions taken from the scripts. */
 void history_free(void);

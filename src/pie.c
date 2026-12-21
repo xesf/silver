@@ -204,6 +204,11 @@ static void node_init(struct node *n)
     }
 }
 
+/* The slots 0x005050CC notes and empties (part +0x70's): its +0x3BC to
+ * +0x3C8 keep their item indices. */
+static const u32 JOIN_SLOT[] = { 0xE4, 0xF0, 0xFC, 0x108 };
+#define JOIN_SLOTS ((int)(sizeof(JOIN_SLOT) / sizeof(JOIN_SLOT[0])))
+
 /* silver.exe 0x0044DFE4 pie_new, after the global pie: the nodes, the
  * octants that lead on (0x0044EB98 pie_link), and the icons of the
  * octants items have their place in (0x0044E2BC pie_icons). */
@@ -1599,6 +1604,49 @@ static void new_game(int all)
 void pie_new_game(void)
 {
     new_game(0);
+}
+
+void pie_join_party(u32 character)
+{
+    u32 part = get(character + OBJECT_PART_70);
+    int held[JOIN_SLOTS], i, n, o, k;
+    struct pie *p = NULL;
+
+    for (i = 0; i < JOIN_SLOTS; i++) {
+        u32 item = part != 0 ? get(part + JOIN_SLOT[i]) : 0;
+
+        held[i] = item != 0 ? pie_item_index(item) : -1;
+    }
+    for (i = 0; i < PIES_MAX && p == NULL; i++) {
+        if (s_pies[i].in_use && s_pies[i].owner == character) {
+            p = &s_pies[i];
+        }
+    }
+    if (p == NULL) {
+        return;
+    }
+    for (n = 0; n < PIE_NODES; n++) {               /* 0x005050CC: unequipped */
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                u32 item = p->nodes[n].octants[o].items[k];
+
+                if (item != 0 && get(item + ITEM_OBJECT_EQUIPPED_BY) == character) {
+                    put(item + ITEM_OBJECT_EQUIPPED_BY, 0);
+                }
+            }
+        }
+    }
+    for (i = 0; i < JOIN_SLOTS; i++) {
+        if (part != 0) {
+            put(part + JOIN_SLOT[i], 0);
+        }
+    }
+    pie_forget(character);                          /* 0x00505878: its pie and items freed */
+    for (i = 0; i < JOIN_SLOTS; i++) {
+        if (held[i] >= 0) {
+            pie_add(character, held[i], 0, 1);      /* 0x0050525C */
+        }
+    }
 }
 
 void pie_forget(u32 owner)

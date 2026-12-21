@@ -98,6 +98,11 @@ void pie_remove_item(u32 owner, u32 item);
  * owner's pie (a hero's goes to the global pie). The item it ends as,
  * or 0 when there is no room. */
 u32 pie_give(u32 item, u32 owner);
+
+/* silver.exe 0x005050CC, 0x00505878, 0x0050525C: an NPC made a hero
+ * (it is one already): its own pie and items are freed, and new items
+ * of those it had equipped go into the party's pie, equipped. */
+void pie_join_party(u32 character);
 u32 pie_take(u32 hero, u32 item);
 void pie_drop_all(u32 character);
 

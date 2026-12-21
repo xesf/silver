@@ -23,8 +23,9 @@
  *  - the lines: words broken at 432 pixels (0x0042A3DC dialog_box_layout),
  *    as many lines a page as fit in 66, the rest on the next page.
  * Not done: the tail toward the speaker (0x00403373, 0x00403825,
- * 0x00403930), the other boxes ('$', '?', '+' lines: 0x0042AE10,
- * 0x0042ACA8, 0x0042AFD8), the border's exact shape.
+ * 0x00403930), the other boxes ('$', '?' lines: 0x0042AE10,
+ * 0x0042ACA8; the '+' line's heroes, 0x0042AFD8, ours draws its own
+ * way, party.h), the border's exact shape.
  */
 
 #ifndef SLV_TEXTBOX_H
@@ -51,6 +52,10 @@ const char *textbox_page_end(const char *page);
 /* For the check: how many of `text`'s pages need more lines than the
  * box holds. */
 int textbox_overflows(const char *text);
+
+/* silver.exe 0x0042A908 dialog_portrait: the BIGPORTS frame of a
+ * character's name (a last digit dropped), or -1. */
+int textbox_portrait_frame(const char *name);
 
 /* For the check: whether the box has a colour of that name. */
 int textbox_colour_known(const char *name);

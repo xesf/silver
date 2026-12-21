@@ -22,10 +22,12 @@
 # Velding (Spires, Thaddeus in Lower Rain), and on to the Spires'
 # Window; then the Steproom (its fishmen killed with fire bolts, the
 # chest's Infernum Exstinguere), the Arena's fire boss (ice bolts),
-# the Fire Tree's door opened with the amulet, Frink, and SWAMP6. The
+# the Fire Tree's door opened with the amulet, Frink, SWAMP6, the
+# swamps to the monastery's LOCATION, where Cagen joins as a third hero
+# (the heroes' choice). The
 # heal orders stand in for the potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=1310000
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=1340000
 1 guard
 10000 door C
 11000 use TREASURE
@@ -5761,3 +5763,15 @@
 1263500 clear 3000
 1263600 door B
 1267000 where
+1268200 clear 3000
+1268300 door C
+1271500 where
+1271600 clear 3000
+1271700 door A
+1275000 where
+1275100 clear 12000
+1275200 door A
+1286000 where
+1286100 pick 1
+1286200 pick -1
+1289000 where

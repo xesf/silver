@@ -8,6 +8,7 @@
 #include "dialog.h"
 #include "font.h"
 #include "object.h"
+#include "party.h"
 #include "piemenu.h"
 #include "script.h"
 #include "screen.h"
@@ -135,6 +136,11 @@ static void draw_portrait(const char *speaker, int bx, int by)
     if (p != NULL && (handle = rd_u32(p)) != 0) {
         piemenu_small_text(script_string(handle), x, y + NAME_DY, 1);
     }
+}
+
+int textbox_portrait_frame(const char *name)
+{
+    return portrait_frame(name);
 }
 
 int textbox_init(void)
@@ -354,24 +360,101 @@ static void put(int x, int y, u8 c)
 }
 
 /* The box: the picture under it through the table, a border round it. */
-static void draw_box(int bx, int by, const u8 *table)
+static void draw_panel(int bx, int by, int width, int height, const u8 *table)
 {
     int row, x;
 
-    for (row = 0; row < BOX_HEIGHT; row++) {
-        int edge = row < CORNER_ROWS ? row : BOX_HEIGHT - 1 - row;
+    for (row = 0; row < height; row++) {
+        int edge = row < CORNER_ROWS ? row : height - 1 - row;
         int in = edge < CORNER_ROWS ? CORNER[edge] : 0;
         int y = by + row;
 
-        for (x = bx + in; x < bx + BOX_WIDTH - in; x++) {
+        for (x = bx + in; x < bx + width - in; x++) {
             int at = y * g_screen.width + x;
 
-            if (row == 0 || row == BOX_HEIGHT - 1 || x == bx + in || x == bx + BOX_WIDTH - in - 1) {
+            if (row == 0 || row == height - 1 || x == bx + in || x == bx + width - in - 1) {
                 put(x, y, BORDER_COLOUR);
             } else if (table != NULL && x >= 0 && x < g_screen.width && y >= 0 && y < g_screen.height) {
                 g_screen.pixels[at] = table[g_screen.pixels[at]];
             }
         }
+    }
+}
+
+static void outline(int x, int y, int width, int height)
+{
+    int i;
+
+    for (i = 0; i < width; i++) {
+        put(x + i, y, BORDER_COLOUR);
+        put(x + i, y + height - 1, BORDER_COLOUR);
+    }
+    for (i = 0; i < height; i++) {
+        put(x, y + i, BORDER_COLOUR);
+        put(x + width - 1, y + i, BORDER_COLOUR);
+    }
+}
+
+static void draw_box(int bx, int by, const u8 *table)
+{
+    draw_panel(bx, by, BOX_WIDTH, BOX_HEIGHT, table);
+}
+
+/* The heroes' choice of a '+' line (party.h), ours: the original draws
+ * it in a box of its own (0x0042AFD8: 352 x 136, the portraits spaced
+ * by their width + 6), not found yet. Here a panel by the text box:
+ * the candidates' portraits in a row with their names, each chosen one
+ * marked, the one in focus outlined, then "Continue". */
+#define CHOICE_GAP 6                /* 0x0042B0EF: between portraits */
+#define CHOICE_MARGIN 12
+#define CHOICE_OUTLINE 3            /* the focus outline, out from the portrait */
+#define CHOICE_MARK "+"
+#define CHOICE_DONE_KEY "CONTINUE"
+static void draw_choice(int bx, int by, const u8 *table)
+{
+    int focus, i, w = 0, h = 0, width, height, x, y;
+    const struct party_choice *c = dialog_heroes(&focus);
+    const char *done = s_global_loaded ? text_get(&s_global, CHOICE_DONE_KEY) : NULL;
+
+    if (c == NULL || !s_portraits_loaded || s_portraits.frame_count <= PORTRAIT_BORDER) {
+        return;
+    }
+    w = s_portraits.frames[PORTRAIT_BORDER].width;
+    h = s_portraits.frames[PORTRAIT_BORDER].height;
+    width = CHOICE_MARGIN * 2 + c->count * (w + CHOICE_GAP) + (done != NULL ? font_width(&s_font, done) : 0);
+    height = CHOICE_MARGIN * 2 + h + NAME_DY - h / 2 + s_font.line_height;
+    x = bx + (BOX_WIDTH - width) / 2;
+    y = by + BOX_HEIGHT + CHOICE_GAP + height <= g_screen.height ? by + BOX_HEIGHT + CHOICE_GAP : by - CHOICE_GAP - height;
+    draw_panel(x, y, width, height, table);
+    for (i = 0; i < c->count; i++) {
+        const u8 *p = script_memory(c->who[i] + OBJECT_PORTRAIT, 4);
+        int frame = p != NULL ? (int)rd_u32(p) - 1 : -1;
+        int px = x + CHOICE_MARGIN + i * (w + CHOICE_GAP) + w / 2, py = y + CHOICE_MARGIN + h / 2;
+        const u8 *handle = script_memory(c->who[i] + OBJECT_HANDLE, 4);
+
+        if (frame >= 0 && frame < s_portraits.frame_count) {
+            sprite_draw(&s_portraits, frame, px, py, g_screen.pixels, g_screen.width, 0, 0, g_screen.width,
+                        g_screen.height);
+        }
+        sprite_draw(&s_portraits, PORTRAIT_BORDER, px, py, g_screen.pixels, g_screen.width, 0, 0, g_screen.width,
+                    g_screen.height);
+        if (i == focus) {
+            outline(px - w / 2 - CHOICE_OUTLINE, py - h / 2 - CHOICE_OUTLINE, w + 2 * CHOICE_OUTLINE,
+                    h + 2 * CHOICE_OUTLINE);
+        }
+        if (handle != NULL && rd_u32(handle) != 0) {
+            piemenu_small_text(script_string(rd_u32(handle)), px, py + NAME_DY, 1);
+        }
+        if (c->chosen & (1u << i)) {
+            font_draw(&s_font, CHOICE_MARK, px - font_width(&s_font, CHOICE_MARK) / 2,
+                      py + NAME_DY + CHOICE_GAP, 0, g_screen.pixels, g_screen.width, 0, 0,
+                      g_screen.width, g_screen.height);
+        }
+    }
+    if (done != NULL) {
+        font_draw(&s_font, done, x + CHOICE_MARGIN + c->count * (w + CHOICE_GAP),
+                  y + CHOICE_MARGIN + h / 2 - s_font.top, focus == c->count ? SHADE_FOCUS : SHADE_ANSWER,
+                  g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
     }
 }
 
@@ -414,6 +497,7 @@ void textbox_draw(const struct camera *camera, int origin_x, int origin_y, int p
                   g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
         text = next;
     }
+    draw_choice(bx, by, have_table ? table : NULL);
     if (dialog_question(&yes) && s_global_loaded) {
         const char *no_word = text_get(&s_global, ANSWER_NO_KEY), *yes_word = text_get(&s_global, ANSWER_YES_KEY);
         int x = bx + TEXT_X, y;
