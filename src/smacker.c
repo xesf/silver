@@ -536,7 +536,10 @@ static int smg_open(struct smacker *smk)
     smk->flags &= ~SMK_FLAG_RING;
     smk->first_frame = smk->frame_offset = SMG_HEADER_SIZE;
     smk->pixels = slv_alloc((size_t)smk->width * (size_t)smk->height);
-    smk->delta = slv_alloc((size_t)smk->width * (size_t)smk->height);
+    /* A frame's palette goes through it too: a picture smaller than the
+     * palette (Bak2Gate's, 640 bytes) needs the palette's size. */
+    smk->delta = slv_alloc((size_t)smk->width * (size_t)smk->height > SMG_PALETTE_SIZE
+                           ? (size_t)smk->width * (size_t)smk->height : SMG_PALETTE_SIZE);
     return 1;
 }
 
