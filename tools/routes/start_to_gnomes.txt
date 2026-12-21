@@ -4102,9 +4102,6 @@
 971150 heal
 971250 fight
 971400 heal
-971500 where
-971550 clear
-971600 door A
 971850 heal
 972100 heal
 972350 heal
