@@ -326,3 +326,20 @@ int text_check_all(void)
     datafiles_free(&list);
     return total > 0 && bad == 0 ? 0 : 1;
 }
+
+int text_print(const char *name)
+{
+    struct text_file tf;
+    int i;
+
+    if (!text_load(&tf, name)) {
+        fprintf(stderr, "%s: cannot read\n", name);
+        return 1;
+    }
+    for (i = 0; i < tf.count; i++) {
+        printf("%-10s %-10s %s\n", tf.records[i].key, tf.records[i].speaker != NULL ? tf.records[i].speaker : "",
+               tf.records[i].text != NULL ? tf.records[i].text : "");
+    }
+    text_free(&tf);
+    return 0;
+}

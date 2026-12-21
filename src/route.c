@@ -14,13 +14,14 @@
 #include "movement.h"
 #include "player.h"
 #include "input.h"
+#include "mapscreen.h"
 #include "route.h"
 #include "silver.h"
 
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -35,7 +36,7 @@ static struct order s_orders[ROUTE_MAX];
 static int s_count, s_next;
 static float s_steer[2];                /* the steer order's direction, until s_steer_until */
 static int s_steer_until;
-#define CLEAR_MOST 6000                  /* ours: a clear order gives up after these ticks */
+#define CLEAR_MOST 6000                  /* ours: a clear order gives up after these ticks, unless it says */
 static int s_late;                       /* the ticks clear orders held the route back */
 #define CLEAR_QUIET 300                  /* ours: and is done after these ticks with no foe (waves come) */
 static int s_clearing;                   /* the ticks the clear order has fought */
@@ -97,6 +98,8 @@ int route_load(const char *path)
             o.letter = letter - 'A';
         } else if (strcmp(word, "use") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
             o.kind = ORDER_USE;
+        } else if (strcmp(word, "travel") == 0 && sscanf(line, "%*d %*s %31[^\n]", o.name) == 1) {
+            o.kind = ORDER_TRAVEL;
         } else if (strcmp(word, "spot") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_SPOT;
         } else if (strcmp(word, "attack") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
@@ -125,6 +128,9 @@ int route_load(const char *path)
             o.kind = ORDER_HEAL;
         } else if (strcmp(word, "clear") == 0) {
             o.kind = ORDER_CLEAR;
+            if (sscanf(line, "%*d %*s %d", &o.letter) != 1 || o.letter <= 0) {
+                o.letter = CLEAR_MOST;
+            }
         } else if (strcmp(word, "guard") == 0) {
             o.kind = ORDER_GUARD;
         } else if (strcmp(word, "press") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
@@ -210,6 +216,10 @@ void route_tick(int tick)
             if (!player_use_named(o->name)) {
                 slv_log("route: tick %d: %s not used\n", tick, o->name);
             }
+        } else if (o->kind == ORDER_TRAVEL) {
+            if (!mapscreen_choose_named(o->name)) {
+                slv_log("route: tick %d: no travel to %s\n", tick, o->name);
+            }
         } else if (o->kind == ORDER_SPOT) {
             if (!player_use_spot(o->letter)) {
                 slv_log("route: tick %d: hotspot %d not used\n", tick, o->letter);
@@ -233,7 +243,7 @@ void route_tick(int tick)
         } else if (o->kind == ORDER_CLEAR) {
             int hero = object_first_selected();
 
-            if (hero >= 0 && s_clearing < CLEAR_MOST) {
+            if (hero >= 0 && s_clearing < o->letter) {
                 s_quiet = combat_fighting(hero) || combat_engage(hero) ? 0 : s_quiet + 1;
                 if (s_quiet < CLEAR_QUIET && !(s_quiet == 1 && s_clearing == 0)) {
                     s_clearing++;
@@ -241,7 +251,7 @@ void route_tick(int tick)
                     return;             /* the rest waits for the fight */
                 }
             }
-            slv_log("route: tick %d: %s after %d ticks\n", tick, s_clearing < CLEAR_MOST ? "cleared" : "not cleared",
+            slv_log("route: tick %d: %s after %d ticks\n", tick, s_clearing < o->letter ? "cleared" : "not cleared",
                     s_clearing);
             s_clearing = 0;
             s_quiet = 0;

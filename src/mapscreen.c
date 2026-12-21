@@ -363,6 +363,31 @@ static int choose(int i)
     return 1;
 }
 
+int mapscreen_choose_named(const char *name)
+{
+    int i;
+
+    for (i = 0; s.loaded && i < s.count; i++) {
+        char where[64];
+
+        snprintf(where, sizeof(where), "%s/%s", level_name(s.places[i].level),
+                 level_scene_name(s.places[i].level, s.places[i].scene));
+        if ((s.places[i].name != NULL && slv_same_name(s.places[i].name, name)) || slv_same_name(where, name)) {
+            if (!shown(i)) {
+                slv_log("map: %s not visited yet\n", name);
+                return 0;
+            }
+            return choose(i);
+        }
+    }
+    for (i = 0; s.loaded && i < s.count; i++) {
+        slv_log("map: place %s/%s \"%s\"%s\n", level_name(s.places[i].level),
+                level_scene_name(s.places[i].level, s.places[i].scene),
+                s.places[i].name != NULL ? s.places[i].name : "", shown(i) ? "" : " (not visited)");
+    }
+    return 0;
+}
+
 static enum mapscreen_result choose_tick(void)
 {
     int i, was = s.hovered;

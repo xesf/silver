@@ -55,6 +55,11 @@ enum mapscreen_result mapscreen_tick(void);
 /* Where MAPSCREEN_TRAVEL goes. */
 void mapscreen_destination(int *level, int *scene, int *door);
 
+/* Ours, for the test routes: chooses the open map's place by its name or
+ * LEVEL/SCENE, as a click on it would; 0 when there is none to go to
+ * (the places are then listed in the log). */
+int mapscreen_choose_named(const char *name);
+
 /* Frees what it loaded (after MAPSCREEN_CLOSED or MAPSCREEN_TRAVEL). */
 void mapscreen_close(void);
 

@@ -89,6 +89,9 @@ int text_load(struct text_file *tf, const char *name);
 
 void text_free(struct text_file *tf);
 
+/* --text: prints a file's lines (key, speaker, text); 0 when it reads. */
+int text_print(const char *name);
+
 /* The record for `key` (exact case), or NULL. */
 const struct text_record *text_find(const struct text_file *tf, const char *key);
 

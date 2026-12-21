@@ -63,6 +63,7 @@ static void usage(void)
            "  --bank=<name>      with --shot: every frame of a sprite bank, e.g. FONT\n"
            "  --movies           decode every Smacker video\n"
            "  --texts            read every text file (.eng)\n"
+           "  --text=<file>      print a text file's lines, e.g. levels/verdante/outermil/outermil.eng\n"
            "  --scripts          load and decode every script (.SCT)\n"
            "  --scene-scripts    enter every scene and run its script's start\n"
            "  --items            list the item table (chars/items/weapons.SCT)\n"
@@ -159,6 +160,8 @@ int main(int argc, char **argv)
             scripts = 1;
         } else if (strcmp(argv[i], "--texts") == 0) {
             texts = 1;
+        } else if ((v = option(argv[i], "--text")) != NULL) {
+            return text_print(v);
         } else if (strcmp(argv[i], "--floor") == 0) {
             opt.floor = 1;
         } else if (strcmp(argv[i], "--viewer") == 0) {

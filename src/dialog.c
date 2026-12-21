@@ -400,7 +400,7 @@ static void start_line(int index)
     d.line = 1;
     d.line_mode = 0;
     s_line_serial++;
-    slv_log("line %s, %s, at tick %u\n", t->key, t->speaker, (unsigned)g_tick_count);
+    slv_log("line %s, %s, at tick %u: %s\n", t->key, t->speaker, (unsigned)g_tick_count, t->text != NULL ? t->text : "");
     if (object_find_speaker(t->speaker) == 0) {
         /* The original does not start it; the line ends next tick. */
         slv_log("Character '%s' Not Found In Hero/NPC Lists\n", t->speaker);

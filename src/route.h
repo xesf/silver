@@ -18,14 +18,16 @@
  *   TICK answer 0|1     answers the question its box asks (it waits
  *                       for one): 0 no, 1 yes
  *   TICK heal           the heroes' hit points back to their most
- *   TICK clear          with a foe, the hero fights until none has come
- *                       for 300 ticks (at most 6000); the orders after
- *                       it wait as long
+ *   TICK clear [MOST]   with a foe, the hero fights until none has come
+ *                       for 300 ticks (at most MOST, 6000 without); the
+ *                       orders after it wait as long
  *   TICK guard          from then on, a hero below half its hit points
  *                       is healed while the player has control (the
  *                       fights come when they will; a story's are its own)
  *   TICK hurt N         the heroes' hit points N below their most
  *   TICK where          log the scene, the control mode and the hero
+ *   TICK travel PLACE   on the open map, travel to a place: its name or
+ *                       LEVEL/SCENE (press map opens it)
  *   TICK press ACTION   an action pressed for a tick, as a key: map, confirm,
  *                       cancel, up, down, left, right
  *
