@@ -1947,3 +1947,37 @@ that walked its AI list to the end goes on (`0x00511710`).
   +0x9E4) and casts. The Spires' Steproom's fishman uses it from a
   ledge; his chest (template 136, entry 7) holds Infernum Exstinguere
   (item 69), the key to Verdante's Fire Tree.
+
+## Magic
+
+- `magic_equipped` (`0x00521F78`): the item a character holds ready
+  (part +0x70's +0xF0) when its entry's kind is 6, an orb. Its entry's
+  +0x34 is the spell's code (fire 0x10, earth 0x12, life 0x14,
+  lightning 0x16, ice 0x18, acid 0x1A, light 0x1C, time 0x1E), the
+  orb object's +0x154 its level (1 to 3), the entry's +0x50 its
+  statistics: two cost tables of a word a level (+0x00, +0x0C) and the
+  level entries (+0x18; an entry's +0x08 bit 0 picks the other casts).
+- `char_do_move` (`0x004CD90C`) case 6, an orb readied: it casts when
+  `magic_can_cast` (`0x00520AB0`) allows; life and time, or too few
+  magic points (part +0x6C's +0x20), make move 0x1C instead.
+  `magic_can_cast` says no when the caster's +0x19 bit 1 is set and
+  yes for enemies; `magic_spend` (`0x00521888`, "%d magic used")
+  takes the cost.
+- `char_init_cast_ranged` (`0x004CE528`): above 65° the cast up
+  (general animation 0x91, 0x92 for the other casts), else the cast
+  0x4D (0x84) plus the turn: +1 or +3 for a quarter or half turn to
+  the left (past 45° and 135°), +2 or +4 to the right.
+  `char_cast_direction_tick` (`0x004CF168`) turns the caster over the
+  animation and, at its fire frame (the general animation's +8),
+  calls `char_fire_magic_bolt` (`0x004D068C`), which fires from the
+  hand (bone 0x17) the projectile of the code and the level: fire
+  10-12, earth 13-15, lightning 16-18, ice 19-21, acid 23, 24 and three
+  of 25 at level 3, light 26.
+- `char_init_cast_magic` (`0x005228C4`) is the cast at the caster
+  itself or a friend (character 0xC50000, or in the stance): life and
+  time. Not done yet.
+- `door_clear_tick(1)` (`0x0053B488`) is called when an enemy is made
+  (`object_new_character` `0x004C4CFA`) or a character turns enemy
+  (`char_become_enemy` `0x00542578`): the doors close and the count of
+  harmless enemies starts again. With no enemy left the tick weighs
+  none (`0x0053B513`).

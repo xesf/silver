@@ -55,7 +55,7 @@ states, swooping, perching, companions, followers, generators,
 wanderers) and several bosses' variants (the demon, the hounds, Angus,
 the dragade's coming, the Arena's fire boss); not yet behaviours 3, 4, 5 and 11, nor six of
 the list actions; combat (moves, damage, death, the dodge, projectiles,
-the wand); particle and composite effects; the game over.
+the wand, the orbs' bolts); particle and composite effects; the game over.
 
 The test route (`tools/routes/start_to_gnomes.txt`, `--route`) plays
 the story from the opening on Dockside through Verdante, Haven, the
@@ -70,10 +70,10 @@ a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
 Next: the rest of the Spires and the orbs that remain, the later
-levels (the palace, Metalon, Deadgate and the end); the magic as the player
-casts it (magic.c: an attack in the stance with an orb readied, 0x005228C4;
-the Arena's fire boss and the Steproom's fishman, who holds the Fire Tree's
-key, are fought from range); the bosses' variants and behaviours still missing (variant
+levels (the palace, Metalon, Deadgate and the end); the rest of the player's
+magic (the bolts are done: an attack with an orb readied casts at the
+nearest foe; not yet the casts at oneself or a friend, life and time,
+0x005228C4, nor acid's level 3 spread); the bosses' variants and behaviours still missing (variant
 16's fight, behaviour 7's level 2 tactics, a few others the log
 names); the potions that last a while (red, purple, black, the
 ethereal one), and the eating and drinking animations (food, the health

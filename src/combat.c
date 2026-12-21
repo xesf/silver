@@ -12,12 +12,13 @@
 #include "control.h"
 #include "gameover.h"
 #include "items.h"
-#include "sfx.h"
+#include "magic.h"
 #include "movement.h"
 #include "object.h"
 #include "pie.h"
 #include "projectile.h"
 #include "script.h"
+#include "sfx.h"
 
 #define NATIVE_MOVE 13                  /* 0x004350B0 */
 #define NATIVE_DODGE 19             /* 0x004D5FA4 */
@@ -118,8 +119,10 @@ static struct mover {
     int target;                         /* function 199's, its pool index + 1, or 0 */
     u32 next;                           /* ours: the tick a fighter attacks again */
     int casting;                        /* a wand's cast plays: its projectile kind + 1 */
-    int cast_at;                        /* its target, pool index + 1 */
+    int cast_at;                        /* its target, pool index + 1; 0: at cast_point */
+    float cast_point[3];
     float fire_frame;                   /* the frame it fires at */
+    u32 orb;                            /* a magic cast's orb: its cost taken as it fires */
 } s_moves[OBJECT_VIEW_MAX];
 
 static u32 get(u32 address)
@@ -174,6 +177,8 @@ static u32 weapon_class(u32 part)
 /* The statistics (part +0x6C) it reads. */
 #define STATS_LEVEL 0x04
 #define STATS_STRENGTH 0x08             /* not named in the original; the damage's measure */
+#define STATS_MAGIC_POINTS 0x20             /* (invpage.c) */
+#define STATS_MAGIC_POINTS_MOST 0x28
 #define STATS_HIT_POINTS 0x1C           /* now (0x0048A0D8) */
 #define STATS_HIT_POINTS_MOST 0x24
 #define FLAGS_18_KILLED 0x00300000u     /* +0x1A bits 0x30, set as it is killed (0x00530C6F); not known */
@@ -403,12 +408,141 @@ static int play(int index, int kind, int general, u32 state)
     return 1;
 }
 
+/* The casts by the turn to make (0x004CEC54 .. 0x004CED3D): ahead,
+ * then +1 a quarter turn to the left, +2 to the right, +3 a half turn
+ * to the left, +4 to the right; the other set when the level entry's
+ * flag 0 is set. Above, the cast up (0x004CEB5F). */
+#define GEN_CAST_AHEAD 0x4D
+#define GEN_CAST_AHEAD_FLAGGED 0x84
+#define GEN_CAST_UP 0x91
+#define GEN_CAST_UP_FLAGGED 0x92
+#define CAST_NO_TURN 45.0f              /* 0x2D00 in 1/256 degrees */
+#define CAST_QUARTER_TURN 135.0f        /* 0x8700 */
+#define CAST_UP 65.0f                   /* 0x46820000, 16640 in 1/256 degrees: above, a cast up */
+#define LEVEL_FLAG_OTHER 0x1u
+#define STATS_CAST_LEVEL 0x68           /* part +0x6C: the level being cast (0x004CEBAA) */
+#define DEGREES_A_RADIAN 57.29577951308232f
+#define MAGIC_REACH 6000.0f             /* ours: the foe a cast goes for, as a pad has no
+                                         * pointer on it (docs/controls.md) */
+
+/* Whether the character holds an orb it may cast a bolt with now. */
+static int magic_castable(int index)
+{
+    u32 address = object_address(index), orb = magic_orb(address);
+    int code = magic_code(orb);
+
+    return orb != 0 && code != MAGIC_LIFE && code != MAGIC_TIME && magic_can_cast(address, orb, MAGIC_COST_CAST);
+}
+
+/* Ours: the nearest foe within MAGIC_REACH, or -1. */
+static int magic_target(int index)
+{
+    struct object_view v, t;
+    u32 address = object_address(index);
+    float best = MAGIC_REACH * MAGIC_REACH;
+    int i, found = -1;
+
+    if (!object_view(index, &v)) {
+        return -1;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 other = object_address(i);
+        float dx, dz;
+
+        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down
+            || !object_view(i, &t)) {
+            continue;
+        }
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        if (dx * dx + dz * dz < best) {
+            best = dx * dx + dz * dz;
+            found = i;
+        }
+    }
+    return found;
+}
+
+/* silver.exe 0x004CE528 (magic's ranged strike) and 0x004CF168: a
+ * character with an orb ready casts its bolt at a foe or a point: the
+ * cast by the turn to make, the bolt (0x004D068C) at the animation's
+ * fire frame, and its cost then. Ours turns at once, not over the
+ * animation's turn (part +0x7C's +0x24 a tick). Not done: the other
+ * casts' routines (0x004CF5A0, 0x004CFC90: ours plays their animation
+ * and fires as the others), the turning casts' own animations (an
+ * entry's +0x0C), the bolt from the hand bone (model part 0x17). */
+static int magic_strike(int index, u32 orb, const float point[3])
+{
+    struct mover *m = &s_moves[index];
+    struct object_view v, t;
+    u32 address = object_address(index), table = script_variable(SCRIPT_VAR_GEN_ANIMS);
+    int level = magic_level(orb), shot = magic_bolt_kind(magic_code(orb), level), target = magic_target(index);
+    int flagged = (magic_level_flags(orb) & LEVEL_FLAG_OTHER) != 0, anim;
+    float at[3], turn, rise, across;
+
+    if (shot < 0 || !object_view(index, &v)) {
+        return 0;
+    }
+    if (target >= 0 && object_view(target, &t)) {
+        memcpy(at, t.position, sizeof(at));
+    } else if (point != NULL) {
+        memcpy(at, point, sizeof(at));
+        target = -1;
+    } else {
+        at[0] = v.position[0] + sinf(v.angle / DEGREES_A_RADIAN) * MAGIC_REACH;
+        at[1] = v.position[1];
+        at[2] = v.position[2] + cosf(v.angle / DEGREES_A_RADIAN) * MAGIC_REACH;
+        target = -1;
+    }
+    across = sqrtf((at[0] - v.position[0]) * (at[0] - v.position[0]) + (at[2] - v.position[2]) * (at[2] - v.position[2]));
+    rise = atan2f(at[1] - v.position[1], across) * DEGREES_A_RADIAN;
+    turn = atan2f(at[0] - v.position[0], at[2] - v.position[2]) * DEGREES_A_RADIAN - v.angle;
+    while (turn > 180.0f) {
+        turn -= 360.0f;
+    }
+    while (turn <= -180.0f) {
+        turn += 360.0f;
+    }
+    if (rise > CAST_UP) {
+        anim = flagged ? GEN_CAST_UP_FLAGGED : GEN_CAST_UP;
+    } else {
+        anim = flagged ? GEN_CAST_AHEAD_FLAGGED : GEN_CAST_AHEAD;
+        if (fabsf(turn) >= CAST_NO_TURN) {
+            anim += fabsf(turn) > CAST_QUARTER_TURN ? (turn < 0 ? 3 : 4) : (turn < 0 ? 1 : 2);
+        }
+    }
+    movement_face(index, at);
+    put(get(address + OBJECT_STATS) + STATS_CAST_LEVEL, (u32)level);
+    if (!play(index, anim, 1, STATE_CAST)) {
+        return 0;
+    }
+    slv_log("magic: %s casts kind %d (code 0x%x, level %d, flags 0x%x) with animation 0x%x at %s\n",
+            (const char *)script_memory(address + OBJECT_NAME, 1), shot, (unsigned)magic_code(orb), level,
+            (unsigned)magic_level_flags(orb), (unsigned)anim, target >= 0 ? "a foe" : "a point");
+    m->casting = shot + 1;
+    m->cast_at = target + 1;
+    memcpy(m->cast_point, at, sizeof(at));
+    m->fire_frame = (float)(s32)get(table + (u32)anim * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
+    m->orb = orb;
+    return 1;
+}
+
 int combat_move(int index, int kind, const float point[3])
 {
-    u32 address = object_address(index), part;
+    u32 address = object_address(index), part, orb;
 
     if (index < 0 || index >= OBJECT_VIEW_MAX || address == 0 || (part = get(address + OBJECT_PART_70)) == 0) {
         return 0;
+    }
+    /* char_do_move 0x004CDC4F: an orb casts when it may; life, time and
+     * a cast it cannot pay for make the normal attack (move 0x1C). */
+    if ((orb = magic_orb(address)) != 0) {
+        int code = magic_code(orb);
+
+        if (code != MAGIC_LIFE && code != MAGIC_TIME && magic_can_cast(address, orb, MAGIC_COST_CAST)) {
+            return magic_strike(index, orb, point);
+        }
+        kind = COMBAT_NORMAL_ATTACK;
     }
     if (point != NULL) {
         movement_face(index, point);
@@ -734,12 +868,16 @@ static void cast_fire(int index)
     u32 stats = get(object_address(index) + OBJECT_STATS);
     float from[3];
 
-    if (object_view(index, &v) && object_address(m->cast_at - 1) != 0) {
+    if (object_view(index, &v) && (m->cast_at == 0 || object_address(m->cast_at - 1) != 0)) {
         memcpy(from, v.position, sizeof(from));
         from[1] += (float)(s32)get(stats + STATS_HEIGHT) * CAST_HAND;
-        projectile_fire(m->casting - 1, index, from, m->cast_at - 1, NULL);
+        projectile_fire(m->casting - 1, index, from, m->cast_at - 1, m->cast_at == 0 ? m->cast_point : NULL);
+        if (m->orb != 0) {
+            magic_spend(object_address(index), m->orb, MAGIC_COST_CAST);    /* 0x004CF40D */
+        }
     }
     m->casting = 0;
+    m->orb = 0;
 }
 
 /* Ours: a fighter (function 199) walks to its target and attacks; one
@@ -759,12 +897,16 @@ static void fight(int index)
     if (m->playing || m->waits) {
         return;
     }
-    if ((shot = wand_shot(index)) >= 0) {
+    if ((shot = wand_shot(index)) >= 0 || magic_castable(index)) {
         if (movement_walking(index)) {
             object_stand(index);
         }
         if ((s32)(g_tick_count - m->next) >= 0) {
-            cast(index, m->target - 1, shot);
+            if (shot >= 0) {
+                cast(index, m->target - 1, shot);
+            } else {
+                combat_move(index, COMBAT_NORMAL_ATTACK, t.position);
+            }
             m->next = g_tick_count + (u32)clock_random_range(FIGHT_PAUSE_MIN, FIGHT_PAUSE_MAX);
         } else {
             movement_face(index, t.position);
@@ -883,6 +1025,7 @@ void combat_heal(int index)
 
     if (st != 0) {
         put(st + STATS_HIT_POINTS, get(st + STATS_HIT_POINTS_MOST));
+        put(st + STATS_MAGIC_POINTS, get(st + STATS_MAGIC_POINTS_MOST));
     }
 }
 
