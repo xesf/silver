@@ -1243,8 +1243,16 @@ Escape, the right button or the key again close it (0x61). 2: LATER in
 FONT at ((640 - w) / 2, 240) on black, fading in in the scene's
 palette; 3: 180 ticks; 4: it fades; then the scene change of kind 5
 (`0x00693618`) to the place's level, scene and door (+8), and state 1.
-On arrival kind 5 takes the door like a door's (`0x004B8B0E`) and
-places the party from another list (`0x0053C225`, not known).
+On arrival kind 5 takes the door like a door's (`0x004B8B0E`); it
+places the heroes of `0x005D3CFC` rather than `0x005D3C88`
+(`0x0053C225`, as kind 0 does when `0x006935E0` is 1).
+
+A door's arrival (`0x0053C198`) puts each hero at the door's stand
+point (map slot +0x10) and walks it (state 2, behaviour `0x004D33A0`)
+to the near point (+0x28); with two heroes or fewer each after the
+first aims 200 (`0x00588FFC`) further back along the door's normal
+(+0x34); more take a formation from the table `0x0056B7DC` (with
+`0x005D8E7C` and `0x00632E7C`), not read.
 
 ## The inventory page
 

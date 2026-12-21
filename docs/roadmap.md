@@ -65,9 +65,9 @@ bell and the boatman to Thaddeus, the vision of Silver's throne room,
 and the Spires as far as the Window (Jag and the dragade).
 
 The map of Jarrah and its travel (game state 11) are done, and the
-inventory page (state 10) that opens it by touch; not yet: the page's
-spell level marks, the party's placement through
-a map arrival (0x0053C225). The CD's intro is left: Indeo 3's tables
+inventory page (state 10) that opens it by touch; a party arriving by
+a door walks in from it. Not yet: the page's spell level marks, the
+arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
 Next: the rest of the Spires and the orbs that remain, the later
 levels (the palace, Metalon, Deadgate and the end); the magic as the player

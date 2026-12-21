@@ -743,6 +743,37 @@ static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state)
 
 /* silver.exe 0x004453FC (state 2 of 0x00693618): the scene by its names
  * (0x004BAAB0, 0x004BAB4C), then scene_enter. */
+/* silver.exe 0x0053C198 door_party_walk_in: the party, put at the door's stand point,
+ * walks in (state 2) to its near point (slot +0x28), each hero after the
+ * first a further ARRIVAL_SPACING back along the door's normal (with two
+ * heroes or fewer; more take a formation table, 0x0056B7DC, not read:
+ * ours spaces them so too). Ours: a hero with no way there is put there. */
+#define ARRIVAL_SPACING 200.0f          /* 0x00588FFC */
+static void walk_in(const struct scenemap_door *door)
+{
+    float to[3];
+    int i, k, hero;
+
+    for (k = 0; k < 3; k++) {
+        to[k] = door->near_point[k];
+    }
+    for (i = 0; (hero = object_hero(i)) >= 0; i++) {
+        if (i > 0) {
+            for (k = 0; k < 3; k++) {
+                to[k] -= door->normal[k] * ARRIVAL_SPACING;
+            }
+        }
+        if (!movement_walk_to(hero, to)) {
+            float angle;
+            float at[3];
+
+            if (object_get_place(hero, at, &angle)) {
+                object_place(hero, to, angle);
+            }
+        }
+    }
+}
+
 static int play_take_exit(void)
 {
     int level, scene;
@@ -784,6 +815,7 @@ static int play_take_exit(void)
             at[1] = door->y;
             at[2] = door->z;
             object_place_heroes(at);
+            walk_in(door);
         }
     } else if (play.exit.placed) {
         /* 0x004466AC, 0x004B8A74: engine function 230's position is the
