@@ -4,6 +4,8 @@
  *
  *   TICK walk X Y Z     walk to a point of the floor (the pointer's walk)
  *   TICK door LETTER    use a door of the scene (A, B, ...)
+ *   TICK goto SCENE     use the door to that scene (a name, as Rain's
+ *                       Jack3), an open one first
  *   TICK use NAME [N]   use the Nth object (from 1) of a character (TREASURE, ...)
  *   TICK spot ID        use the scene's hotspot ID (a lever, ...)
  *   TICK pickup [MODEL] pick up the item on the ground nearest the hero

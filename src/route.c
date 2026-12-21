@@ -21,7 +21,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -48,7 +48,8 @@ static int action_named(const char *name)
 {
     static const struct { const char *name; int action; } ACTIONS[] = {
         { "map", INPUT_MAP }, { "confirm", INPUT_CONFIRM }, { "cancel", INPUT_CANCEL },
-        { "up", INPUT_UP }, { "down", INPUT_DOWN }, { "left", INPUT_LEFT }, { "right", INPUT_RIGHT }
+        { "up", INPUT_UP }, { "down", INPUT_DOWN }, { "left", INPUT_LEFT }, { "right", INPUT_RIGHT },
+        { "debug", INPUT_DEBUG }
     };
     size_t i;
 
@@ -96,6 +97,8 @@ int route_load(const char *path)
                    && letter >= 'A' && letter <= 'Z') {
             o.kind = ORDER_DOOR;
             o.letter = letter - 'A';
+        } else if (strcmp(word, "goto") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
+            o.kind = ORDER_GOTO;
         } else if (strcmp(word, "use") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
             o.kind = ORDER_USE;
             if (sscanf(line, "%*d %*s %*s %d", &o.letter) != 1) {
@@ -300,6 +303,12 @@ void route_tick(int tick)
         } else if (o->kind == ORDER_CONFIRM) {
             if (!player_use_focus()) {
                 slv_log("route: tick %d: nothing in focus\n", tick);
+            }
+        } else if (o->kind == ORDER_GOTO) {
+            int letter = player_door_to(o->name);
+
+            if (letter < 0 || !player_use_door(letter)) {
+                slv_log("route: tick %d: no door to %s used\n", tick, o->name);
             }
         } else if (!player_use_door(o->letter)) {
             slv_log("route: tick %d: door %c not used\n", tick, 'A' + o->letter);

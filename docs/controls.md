@@ -46,6 +46,7 @@ Direct control instead of click to move:
 | The map of Jarrah (once the Oracle allows it) | Select, or the inventory page's button |
 | On the map: the next place that way; go there; close | d-pad or stick; A; B or Select |
 | Wide / 4:3 view | R3 |
+| The debug menu (ours, for testing: the free camera, the `where` log) | L3 |
 | Menu | Start |
 | Options: move a slider, change a choice | d-pad left / right on it (a slider by 1/16 of its range); A changes a choice too |
 
@@ -98,7 +99,10 @@ gestures:
 The original's controls stay as they are, with the keys in its readme.
 Also: M for the map (a click on a place goes there, the pointer at an
 edge scrolls it, a right click closes it), F2 for the wide / 4:3 view, F11 for full screen, F12 for a
-screenshot. Until the original's mouse gestures are done, the stance's
+screenshot, F1 for the debug menu (ours, for testing: up / down pick,
+Return changes, Escape closes; the game waits under it). The view
+follows the selected hero, also while the scripts lead; only the debug
+menu's free camera moves it with the arrows, the stick or a drag. Until the original's mouse gestures are done, the stance's
 moves are also on the keys: Ctrl with the arrows (or W A S D) and
 Escape, and X for an attack, as on the gamepad.
 

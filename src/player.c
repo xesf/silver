@@ -13,6 +13,7 @@
 #include "door.h"
 #include "ground.h"
 #include "input.h"
+#include "level.h"
 #include "movement.h"
 #include "object.h"
 #include "piemenu.h"
@@ -458,9 +459,11 @@ void player_tick(void)
 int player_focus(float *x, float *y)
 {
     struct object_view v;
+    int index = object_first_selected();
     float depth;
 
-    return hero(&v) >= 0 && camera_project(s_camera, v.position, x, y, &depth);
+    return s_camera != NULL && index >= 0 && object_view(index, &v)
+        && camera_project(s_camera, v.position, x, y, &depth);
 }
 
 /* A thing the use action offers: a shut chest. */
@@ -485,6 +488,26 @@ int player_use_spot(int id)
         }
     }
     return 0;
+}
+
+int player_door_to(const char *name)
+{
+    int i, found = -1;
+
+    for (i = 0; s_map != NULL && i < s_map->door_count; i++) {
+        const struct scenemap_door *d = &s_map->door[i];
+        const char *scene = level_scene_name(d->to_level, d->to_scene);
+
+        if (scene != NULL && strcasecmp(scene, name) == 0) {
+            int flags = door_flags(d->letter);
+
+            if ((flags & DOOR_CLEARED) && !(flags & (DOOR_LOCKED | DOOR_HIDDEN))) {
+                return d->letter;
+            }
+            found = d->letter;
+        }
+    }
+    return found;
 }
 
 int player_use_named(const char *name, int nth)

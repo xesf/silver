@@ -46,6 +46,7 @@
 #include "dialog.h"
 #include "movement.h"
 #include "ground.h"
+#include "debugmenu.h"
 #include "piemenu.h"
 #include "show.h"
 #include "player.h"
@@ -1330,8 +1331,10 @@ int game_check_scenes(void)
     return failed != 0;
 }
 
-/* The view: on the player's hero when there is one (ours), else moved
- * by the stick and a drag. Then the player's pointer, on that view. */
+/* The view: on the selected hero when there is one, also while the
+ * scripts lead (ours), else it stays; the debug menu's free camera then
+ * moves it by the stick and a drag. Then the player's pointer, on that
+ * view. */
 static void play_camera(void)
 {
     int max_x, max_y, origin_x, origin_y;
@@ -1348,7 +1351,7 @@ static void play_camera(void)
     } else if (player_focus(&x, &y)) {
         play.camera_x = x - (float)(g_screen.view_width / 2);
         play.camera_y = y - (float)(g_screen.height / 2);
-    } else {
+    } else if (debugmenu_free_camera()) {
         play.camera_x += (g_input.move_x + g_input.camera_x) * CAMERA_SPEED - (float)g_input.pointer_dx;
         play.camera_y += (g_input.move_y + g_input.camera_y) * CAMERA_SPEED - (float)g_input.pointer_dy;
     }
@@ -1365,16 +1368,17 @@ static void play_camera(void)
  * through its in-game menu, not done yet). */
 static enum game_state in_game_tick(void)
 {
-    int ticks;
+    int ticks, paused;
 
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
     }
+    paused = debugmenu_frame();         /* ours: the game waits under it */
     /* 0x004B72BD: the map's key opens the map (state 11) once engine
      * function 11 allowed it, the player in control. Not done: the
      * original's other two conditions (0x0042FE34, 0x0053AD08); 0x004B7291
      * the lock of engine function 73. */
-    if (input_pressed(INPUT_MAP) && !gameover_active() && !piemenu_is_open() && !piemenu_locked()
+    if (!paused && input_pressed(INPUT_MAP) && !gameover_active() && !piemenu_is_open() && !piemenu_locked()
         && control_mode() == CONTROL_USER
         && !play.exit.pending && mapscreen_allowed()
         && mapscreen_open(play.background.palette, play.level, play.scene)) {
@@ -1382,14 +1386,16 @@ static enum game_state in_game_tick(void)
         return GAME_STATE_MAP;
     }
     /* 0x00445229: Escape opens the in-game menu (state 6). */
-    if (!gameover_active() && !piemenu_is_open() && !input_down(INPUT_STANCE) && input_pressed(INPUT_CANCEL)) {
+    if (!paused && !gameover_active() && !piemenu_is_open() && !input_down(INPUT_STANCE)
+        && input_pressed(INPUT_CANCEL)) {
         return GAME_STATE_IN_GAME_MENU;
     }
-    play_camera();
-
-    /* The logic runs CLOCK_TICKS_PER_SECOND times a second, the
-     * original's way: as many ticks as the frame's time holds. */
-    play.tick_time += TICK_MS * CLOCK_TICKS_PER_SECOND;
+    if (!paused) {
+        play_camera();
+        /* The logic runs CLOCK_TICKS_PER_SECOND times a second, the
+         * original's way: as many ticks as the frame's time holds. */
+        play.tick_time += TICK_MS * CLOCK_TICKS_PER_SECOND;
+    }
     ticks = 0;
     while (play.tick_time >= 1000) {
         play.tick_time -= 1000;
@@ -1443,6 +1449,7 @@ static enum game_state in_game_tick(void)
     }
     show_draw();
     piemenu_draw();
+    debugmenu_draw();
     if ((play.brightness_changed || play.exit.fade > 0) && !gameover_active()) {
         set_bright_palette();           /* 0x00444E4F */
     }

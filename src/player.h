@@ -71,6 +71,10 @@ int player_attack(int kind);
 int player_fight(void);
 int player_use_door(int letter);
 
+/* For route.h: the letter of the scene's door to scene `name` (any
+ * case), an open one first; -1 when there is none. */
+int player_door_to(const char *name);
+
 /* A script sends a character out by a door (engine function 44): the
  * first selected hero takes the party through it, whatever its flags.
  * Ours: at once, without the walk out (0x0053AD70). 1 when it did. */

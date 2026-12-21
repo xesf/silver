@@ -52,6 +52,7 @@ enum input_action {
 
     INPUT_MAP,                  /* the map of Jarrah: M, Select */
     INPUT_ERASE,                /* Backspace: a typed name's last letter */
+    INPUT_DEBUG,                /* ours: the debug menu, F1, the left stick's click */
 
     INPUT_PAGE_NEXT,            /* viewer: the next scene */
     INPUT_PAGE_PREV,
