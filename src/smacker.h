@@ -39,6 +39,10 @@ struct smacker {
     int version;            /* 2 or 4 */
 
     int frame;              /* the next frame to decode, 0 .. frame_count */
+    int ring_counted;       /* a .smg that had a ring frame: after its last
+                             * frame, frame is frame_count (as the .smk's
+                             * numbering, which scripts read) while frame 0
+                             * is shown again in its place */
     u8 *pixels;             /* width * height, the last decoded frame */
     u8 palette[768];        /* 256 x RGB, 8 bits a component */
     int palette_changed;    /* set by smacker_next when the palette moved */

@@ -532,6 +532,7 @@ static int smg_open(struct smacker *smk)
      * exact difference, and added to the ring frame it would keep those
      * pixels off, more each loop (specks of the wrong colour). A loop is
      * as long either way: the ring frame stands in for frame 0. */
+    smk->ring_counted = (smk->flags & SMK_FLAG_RING) != 0;
     smk->flags &= ~SMK_FLAG_RING;
     smk->first_frame = smk->frame_offset = SMG_HEADER_SIZE;
     smk->pixels = slv_alloc((size_t)smk->width * (size_t)smk->height);
@@ -567,9 +568,13 @@ static int smg_next(struct smacker *smk)
     }
     smk->palette_changed = 1;
     smk->frame = f + 1;
-    if (smk->frame == smk->frame_count) {
-        smk->frame = 0;
+    if (f == smk->frame_count) {
+        smk->frame = 1;             /* frame 0 shown as the ring frame */
+    } else if (smk->frame == smk->frame_count) {
         smk->frame_offset = smk->first_frame;
+        if (!smk->ring_counted) {
+            smk->frame = 0;
+        }
     }
     return 1;
 }
