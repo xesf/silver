@@ -50,6 +50,10 @@
  * `letter` (-1: not by a door). The flags live in that entry. */
 void door_enter_scene(u32 entry, int letter);
 
+/* silver.exe 0x0053B488 door_clear_tick(1): an enemy came; the doors
+ * close until the enemies are weighed again. */
+void door_enemy_came(void);
+
 /* Once a logic tick. */
 void door_tick(void);
 

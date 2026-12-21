@@ -15,6 +15,7 @@
 #include "ai.h"
 #include "items.h"
 #include "movement.h"
+#include "door.h"
 #include "object.h"
 #include "projectile.h"
 #include "combat.h"
@@ -657,6 +658,9 @@ static s32 new_character(const char *given)
     }
     o->angle = (float)(s32)rd_u32(place + PLACE_ANGLE);
     start_state(object, (int)(o - s_objects));
+    if (rd_u32(object + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) {
+        door_enemy_came();              /* 0x004C4CFA */
+    }
     if (flags & FLAG_HERO_BIT) {
         hero_add(o);
     }

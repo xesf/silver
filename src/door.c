@@ -74,6 +74,20 @@ void door_enter_scene(u32 entry, int letter)
     s_harmless = 0;
 }
 
+/* silver.exe 0x0053B488 door_clear_tick(1), 0x0053B6D8 doors_unclear */
+void door_enemy_came(void)
+{
+    int i;
+
+    for (i = 0; i < DOOR_LETTERS; i++) {
+        set_flags(i, door_flags(i) & ~DOOR_CLEARED);
+    }
+    s_ticks = 0;
+    s_cleared = 0;
+    s_turn = 0;
+    s_harmless = 0;
+}
+
 /* silver.exe 0x0053B63C doors_clear */
 static void clear_all(void)
 {
@@ -117,6 +131,9 @@ void door_tick(void)
         clear_all();
         s_cleared = 1;
         return;
+    }
+    if (count == 0) {
+        return;                         /* 0x0053B513: no enemy to weigh */
     }
     if (++s_turn >= count) {
         s_turn = 0;
