@@ -11,6 +11,7 @@
  * and OPTIONS (0x00530E50 on opening, 0x00530E80 on closing).
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,6 +19,7 @@
 #include "input.h"
 #include "menu.h"
 #include "options.h"
+#include "save.h"
 #include "sfx.h"
 #include "screen.h"
 #include "sprite.h"
@@ -52,6 +54,17 @@
 #define SFX_CHOICE_MAIN_RACE 0x52
 #define SFX_SLIDER 0x62         /* 0x00532B30: a slider moves */
 
+/* The saved games' list (0x00532E70) and the name's box (0x0053352C). */
+#define SAVE_LIST_ROWS 8        /* 0x00532F8B */
+#define SAVE_LIST_UP 0x34       /* the list's top: 240 - its height / 2 - 0x34 */
+#define SAVE_BOX_X 100          /* 0x005320E3, 0x00532103 */
+#define SAVE_BOX_W 0x1B7        /* 0x00532FA0 */
+#define SAVE_BOX_GAP 7          /* a row's box: the font's height + 7 */
+#define SAVE_NAME_Y 32          /* 0x005320FE */
+#define SAVE_NAME_CHARS 0x15    /* 0x0056A504: the longest name */
+#define EMPTY_KEY "EMPTY"       /* 0x005885B0, in the MENU text */
+#define SAVE_NAME_STYLE 5       /* 0x0053388A: the style's +0x14 */
+
 /* Text shades (style[0] normal, style[1] under the pointer). */
 static const int STYLE_MAIN[8] = { -3, 0, 144, 144, 128, 160, 144, 176 };    /* 0x00569EFC */
 static const int STYLE_PAGE[8] = { 144, 160, 144, 144, 128, 160, 144, 176 }; /* 0x00569F1C */
@@ -63,6 +76,10 @@ static const int STYLE_PAGE[8] = { 144, 160, 144, 144, 128, 160, 144, 176 }; /* 
 /* 0x0056A38C: "SURE (YES/NO)". The answer goes to 0x00692FA0: YES is
  * the quit action, NO the back action. */
 static const struct menu_question QUESTION_QUIT = { "SURE", "YES", "NO" };
+
+/* 0x0056A1BC REPLACE: asked before a save goes over another (ours: the
+ * original's use of it is not read yet). YES saves. */
+static const struct menu_question QUESTION_REPLACE = { "REPLACE", "YES", "NO" };
 
 #define END { (enum menu_item_type)0, 0, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, NULL }
 
@@ -132,9 +149,53 @@ static const struct menu_item PAGE_SOUND[] = {
     END
 };
 
-/* 0x0056A6B0: the save slots (types 11, 6, 5) are not done yet. */
+/* The list's arrows, MENU_ITEM_SCROLL's records (0x0056A520, 0x14
+ * bytes each): the key each presses (DirectInput up 0xC8, down 0xD0),
+ * a glyph of FONT, where. The value of a SCROLL item is its index. */
+static const struct scroll_arrow {
+    int step;                   /* -1 up (key 0xC8), 1 down (key 0xD0) */
+    int glyph;
+    int x, y;
+} SCROLL_ARROWS[] = {
+    { -1, 7, 88, 86 },          /* 0x0056A520 */
+    { 1, 8, 88, 289 },          /* 0x0056A534 */
+    { -1, 7, 550, 86 },         /* 0x0056A548 */
+    { 1, 8, 550, 289 }          /* 0x0056A55C */
+};
+#define SCROLL_ITEMS \
+    { MENU_ITEM_SCROLL, 0, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, NULL }, \
+    { MENU_ITEM_SCROLL, 0, NULL, 0, NULL, 1, NULL, NULL, NULL, NULL, NULL }, \
+    { MENU_ITEM_SCROLL, 0, NULL, 0, NULL, 2, NULL, NULL, NULL, NULL, NULL }, \
+    { MENU_ITEM_SCROLL, 0, NULL, 0, NULL, 3, NULL, NULL, NULL, NULL, NULL }
+
+/* 0x0056A6B0: the name shown only (its +0x16 bit 0), the list loads. */
 static const struct menu_item PAGE_LOAD[] = {
     { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_PAGE, NULL, NULL, NULL, NULL },
+    SCROLL_ITEMS,
+    { MENU_ITEM_SAVE_NAME, MENU_FLAG_CENTRED | MENU_FLAG_SHOW_ONLY, "LOAD", 0, NULL, 0, NULL, NULL, NULL, NULL, NULL },
+    { MENU_ITEM_SAVE_LIST, MENU_FLAG_CENTRED, "LOAD", 0, NULL, MENU_SAVE_LIST_LOAD, NULL, NULL, NULL, NULL, NULL },
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL, NULL, NULL },
+    { MENU_ITEM_BACK, MENU_FLAG_CENTRED, "BACK", MENU_ACTION_BACK, NULL, 0, NULL, NULL, NULL, NULL, NULL },
+    END
+};
+
+/* Ours: the save over another, asked. */
+static const struct menu_item PAGE_REPLACE[] = {
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 350, NULL, NULL, NULL, NULL, NULL },
+    { MENU_ITEM_QUESTION, MENU_FLAG_CENTRED, NULL, MENU_ACTION_SAVE, NULL, 0, NULL, NULL, &QUESTION_REPLACE, NULL, NULL },
+    END
+};
+
+/* 0x0056A570: game state 8's page. */
+const struct menu_item g_menu_save[] = {
+    { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_PAGE, NULL, NULL, NULL, NULL },
+    SCROLL_ITEMS,
+    { MENU_ITEM_SAVE_NAME, MENU_FLAG_CENTRED, "SAVE", 0, NULL, 0, NULL, NULL, NULL, NULL, NULL },
+    { MENU_ITEM_SAVE_LIST, MENU_FLAG_CENTRED, "SAVE", 0, NULL, MENU_SAVE_LIST_SAVE, NULL, NULL, NULL, NULL, NULL },
+    /* Ours: the flag above BACK; at its place in the layout it is drawn
+     * over the list's rows. */
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 420, NULL, NULL, NULL, NULL, NULL },
+    { MENU_ITEM_FLAG, MENU_FLAG_CENTRED, "SAVE", MENU_ACTION_SAVE, NULL, 0, NULL, NULL, NULL, NULL, NULL },
     { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL, NULL, NULL },
     { MENU_ITEM_BACK, MENU_FLAG_CENTRED, "BACK", MENU_ACTION_BACK, NULL, 0, NULL, NULL, NULL, NULL, NULL },
     END
@@ -165,10 +226,13 @@ static const struct menu_item PAGE_QUIT_IN_GAME[] = {
     END
 };
 
-/* 0x0056ACD0 */
+/* 0x0056ACD0, and SAVE (ours) */
 const struct menu_item g_menu_in_game[] = {
     { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_PAGE, NULL, NULL, NULL, NULL },
     { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "LOAD", 5, PAGE_LOAD, 0, NULL, NULL, NULL, NULL, NULL },
+    /* Ours: the original saves only where a script opens the save page
+     * (engine function 0, game state 8). */
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "SAVE", 6, g_menu_save, 0, NULL, NULL, NULL, NULL, NULL },
     { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "OPTIONS", 7, PAGE_OPTIONS, 0, NULL, NULL, NULL, NULL, NULL },
     { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "QUIT", 11, PAGE_QUIT_IN_GAME, 0, NULL, NULL, NULL, NULL, NULL },
     { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL, NULL, NULL },
@@ -216,6 +280,12 @@ static struct {
     struct target targets[MENU_MAX_TARGETS];
     int target_count;
     int main_menu;              /* the page tree is the main menu's (game state 2) */
+    int list_top;               /* 0x00692FC8: the first row shown */
+    int slot;                   /* 0x00692FB4: the game chosen, -1 none */
+    int names_read;             /* the slots' names are read for this page */
+    char names[MENU_SAVE_SLOTS][MENU_SAVE_NAME_MAX];   /* "" for an empty slot */
+    char save_name[MENU_SAVE_NAME_MAX];
+    char default_name[MENU_SAVE_NAME_MAX];
     int slider_sound_x;         /* 0x00569DC0: the pointer's x at the last slider sound */
 } s;
 
@@ -528,6 +598,127 @@ static void add_slider_target(const struct menu_item *item, int y)
     t->line_y = y;
 }
 
+/* ---- the saved games' list --------------------------------------------- */
+
+/* silver.exe 0x0052874C: every slot's name, "" when it is empty. */
+static void read_names(void)
+{
+    int i;
+
+    for (i = 0; i < MENU_SAVE_SLOTS; i++) {
+        if (!save_peek(i, s.names[i], sizeof(s.names[i]))) {
+            s.names[i][0] = 0;
+        }
+    }
+    s.names_read = 1;
+}
+
+/* 0x005320D9: the list's first row. */
+static int list_y(void)
+{
+    return MENU_CENTRE_Y - slv_sar(line_height() * SAVE_LIST_ROWS, 1) - SAVE_LIST_UP;
+}
+
+static const char *slot_text(int slot)
+{
+    return s.names[slot][0] != 0 ? s.names[slot] : text_of(EMPTY_KEY);
+}
+
+static void add_rect_target(const struct menu_item *item, int answer, int x, int y, int w, int h)
+{
+    struct target *t;
+
+    if (s.target_count == MENU_MAX_TARGETS) {
+        return;
+    }
+    t = &s.targets[s.target_count++];
+    t->item = item;
+    t->answer = answer;
+    t->x = x;
+    t->y = y;
+    t->w = w;
+    t->h = h;
+    t->line_y = y;
+}
+
+/* silver.exe 0x00532E70 menu_save_list: 8 rows of the 64 slots, each a
+ * box SAVE_BOX_W wide with the game's name, or EMPTY, centred. The
+ * chosen game is drawn as under the pointer. Not done: the box itself
+ * (0x005284DC). */
+static void save_list(const struct menu_item *item, int draw)
+{
+    int r, y = list_y(), fh = s.font->line_height;
+
+    for (r = 0; r < SAVE_LIST_ROWS; r++, y += line_height()) {
+        int slot = s.list_top + r;
+
+        if (slot >= MENU_SAVE_SLOTS) {
+            break;
+        }
+        if (!draw) {
+            add_rect_target(item, slot, SAVE_BOX_X, y, SAVE_BOX_W, fh + SAVE_BOX_GAP);
+        } else {
+            const char *text = slot_text(slot);
+
+            draw_text(text, MENU_CENTRE_X - slv_sar(font_width(s.font, text), 1), y + fh,
+                      s.style[focused(item, slot) || slot == s.slot]);
+        }
+    }
+}
+
+/* silver.exe 0x0053352C menu_save_name (draw_input_box): the name in a
+ * box at the top, centred; on the LOAD page the chosen game's. Ours:
+ * not typed in yet; a new save takes the default name. */
+static void save_name(const struct menu_item *item, int draw)
+{
+    const char *text;
+
+    if (!draw) {
+        return;
+    }
+    if (item->flags & MENU_FLAG_SHOW_ONLY) {
+        text = s.slot >= 0 && s.names[s.slot][0] != 0 ? s.names[s.slot] : "";
+    } else {
+        text = s.slot >= 0 ? s.save_name : "";
+    }
+    if (text[0] != 0) {
+        draw_text(text, MENU_CENTRE_X - slv_sar(font_width(s.font, text), 1),
+                  SAVE_NAME_Y + s.font->line_height, s.style[SAVE_NAME_STYLE]);
+    }
+}
+
+/* silver.exe 0x00534CC4 menu_scroll_arrow: a glyph that presses up or
+ * down for the list while it is under the pointer. */
+static void scroll_arrow(const struct menu_item *item, int draw)
+{
+    const struct scroll_arrow *a = &SCROLL_ARROWS[item->value];
+    const struct sprite_frame *f;
+
+    if (a->glyph >= s.font->bank.frame_count) {
+        return;
+    }
+    f = &s.font->bank.frames[a->glyph];
+    if (!draw) {
+        add_rect_target(item, -1, a->x + f->x_offset, a->y + f->y_offset, f->width, f->height);
+    } else {
+        sprite_draw_shaded(&s.font->bank, a->glyph, g_screen.fixed_x + a->x, a->y,
+                           s.style[focused(item, -1)], g_screen.pixels, g_screen.width, 0, 0,
+                           g_screen.width, g_screen.height);
+    }
+}
+
+/* The list moved by `step` rows, kept to the slots. */
+static void scroll_list(int step)
+{
+    s.list_top += step;
+    if (s.list_top > MENU_SAVE_SLOTS - SAVE_LIST_ROWS) {
+        s.list_top = MENU_SAVE_SLOTS - SAVE_LIST_ROWS;
+    }
+    if (s.list_top < 0) {
+        s.list_top = 0;
+    }
+}
+
 /* silver.exe 0x00531E14 menu_layout, with 0x005322A8 menu_button
  * Lays the page out (draw 0: finds the targets) or draws it (draw 1). */
 static void walk_page(int draw)
@@ -586,11 +777,16 @@ static void walk_page(int draw)
             }
             y += MENU_LINE_ADVANCE;
             break;
-        case MENU_ITEM_SAVE_NAME:
-            y += line_height();
-            break;
         case MENU_ITEM_SAVE_LIST:
-        case MENU_ITEM_SAVE_SLOT:
+            save_list(item, draw);
+            y += line_height();         /* 0x005320F3 */
+            break;
+        case MENU_ITEM_SAVE_NAME:
+            save_name(item, draw);
+            break;
+        case MENU_ITEM_SCROLL:
+            scroll_arrow(item, draw);
+            break;
         case MENU_ITEM_15:
             break;
         default:
@@ -628,14 +824,34 @@ static int pointer_device(void)
     return g_input.last_device == INPUT_DEVICE_MOUSE || g_input.last_device == INPUT_DEVICE_TOUCH;
 }
 
+static int page_has(const struct menu_item *page, enum menu_item_type type)
+{
+    for (; page->type != 0; page++) {
+        if (page->type == type) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void set_page(const struct menu_item *page)
 {
+    int i;
+
     s.page = page;
     s.focus = -1;
+    if (page_has(page, MENU_ITEM_SAVE_LIST)) {
+        read_names();
+        s.list_top = 0;
+        s.slot = -1;
+    }
     walk_page(0);
     if (!pointer_device() && s.target_count > 0) {
-        /* A question starts on its safe answer: NO. */
-        s.focus = s.targets[0].answer >= 0 && s.target_count > 1 ? 1 : 0;
+        /* A question starts on its safe answer: NO; a list on its first
+         * row, not on an arrow (the arrows are the pointer's). */
+        for (i = 0; i < s.target_count - 1 && s.targets[i].item->type == MENU_ITEM_SCROLL; i++) {
+        }
+        s.focus = s.targets[i].item->type == MENU_ITEM_QUESTION && i + 1 < s.target_count ? i + 1 : i;
     }
 }
 
@@ -648,6 +864,7 @@ void menu_open(const struct menu_item *page, const struct font *font,
     s.font = font;
     s.small_font = small_font;
     s.slider = slider;
+    s.slot = -1;
     s.main_menu = page == g_menu_main;
     s.text = text;
     s.style = STYLE_MAIN;
@@ -665,6 +882,39 @@ static enum menu_result choose(const struct target *t)
         choice_step(item->choice, 1);
         return MENU_RESULT_NONE;
     }
+    if (item->type == MENU_ITEM_SCROLL) {
+        scroll_list(SCROLL_ARROWS[item->value].step);
+        return MENU_RESULT_NONE;
+    }
+    if (item->type == MENU_ITEM_SAVE_LIST) {
+        /* 0x005330A8: a game is chosen by choosing it twice (the
+         * original's double click, 25 ticks). */
+        int again = t->answer == s.slot;
+
+        s.slot = t->answer;
+        if (item->value == MENU_SAVE_LIST_LOAD) {
+            return again && s.names[s.slot][0] != 0 ? MENU_RESULT_LOAD : MENU_RESULT_NONE;
+        }
+        if (!again) {
+            snprintf(s.save_name, sizeof(s.save_name), "%s",
+                     s.names[s.slot][0] != 0 ? s.names[s.slot] : s.default_name);
+            return MENU_RESULT_NONE;
+        }
+        action = MENU_ACTION_SAVE;
+    }
+    if (action == MENU_ACTION_SAVE) {
+        if (s.slot < 0) {
+            return MENU_RESULT_NONE;
+        }
+        if (item->type != MENU_ITEM_QUESTION && s.names[s.slot][0] != 0 && s.depth < MENU_MAX_DEPTH) {
+            s.stack[s.depth++] = s.page;
+            set_page(PAGE_REPLACE);
+            return MENU_RESULT_NONE;
+        }
+        if (item->type != MENU_ITEM_QUESTION || t->answer == 1) {
+            return MENU_RESULT_SAVE;
+        }
+    }
     if (item->type == MENU_ITEM_SLIDER) {
         return MENU_RESULT_NONE;
     }
@@ -676,12 +926,15 @@ static enum menu_result choose(const struct target *t)
         return MENU_RESULT_NEW_GAME;
     }
     if (item->type == MENU_ITEM_QUESTION) {
-        action = t->answer == 1 ? MENU_ACTION_QUIT : MENU_ACTION_BACK;
+        action = t->answer == 1 ? item->action : MENU_ACTION_BACK;
     }
     if (action == MENU_ACTION_QUIT) {
         return MENU_RESULT_QUIT;
     }
     if (action == MENU_ACTION_BACK) {
+        if (s.depth == 0) {
+            return MENU_RESULT_RESUME;  /* the save page's BACK: back to the game */
+        }
         if (s.depth > 0) {
             set_page(s.stack[--s.depth]);
             if (s.depth < s.parchment_depth) {
@@ -719,6 +972,21 @@ static enum menu_result cancel(void)
         }
     }
     return MENU_RESULT_NONE;
+}
+
+int menu_slot(void)
+{
+    return s.slot;
+}
+
+const char *menu_save_name(void)
+{
+    return s.save_name;
+}
+
+void menu_set_default_save_name(const char *name)
+{
+    snprintf(s.default_name, sizeof(s.default_name), "%.*s", SAVE_NAME_CHARS, name);
 }
 
 int menu_on_parchment(void)
@@ -775,8 +1043,24 @@ enum menu_result menu_step(void)
         if (input_pressed(INPUT_UP)) step = -1;
         if (input_pressed(INPUT_DOWN)) step = 1;
         if (step == 0) step = change;
+        /* A list's first or last row shown: the list scrolls (as its
+         * arrows, 0x005331BC) while there are rows past it. */
+        if (step != 0 && at != NULL && at->type == MENU_ITEM_SAVE_LIST) {
+            int row = s.targets[s.focus].answer - s.list_top;
+
+            if ((step < 0 && row == 0 && s.list_top > 0)
+                || (step > 0 && row == SAVE_LIST_ROWS - 1
+                    && s.list_top + SAVE_LIST_ROWS < MENU_SAVE_SLOTS)) {
+                scroll_list(step);
+                step = 0;
+            }
+        }
         if (step != 0) {
-            s.focus = s.focus < 0 ? 0 : (s.focus + step + s.target_count) % s.target_count;
+            int tries = s.target_count;
+
+            do {
+                s.focus = s.focus < 0 ? 0 : (s.focus + step + s.target_count) % s.target_count;
+            } while (--tries > 0 && s.targets[s.focus].item->type == MENU_ITEM_SCROLL);
         }
         if (input_pressed(INPUT_CONFIRM) && s.focus >= 0 && result == MENU_RESULT_NONE) {
             result = choose(&s.targets[s.focus]);

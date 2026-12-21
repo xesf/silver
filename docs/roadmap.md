@@ -40,7 +40,9 @@ zones, flying, lifts and rafts.
 Done: the start as the original runs it: the intro movie (game state
 16, again after 2000 idle ticks in the menu), the main menu, a new
 game; the in-game menu Escape opens (state 6: options, quit); the options'
-sliders and choices (the volumes, the brightness, the preferences); the cut
+sliders and choices (the volumes, the brightness, the preferences);
+saves and loads (the LOAD page, the save page of engine function 0, and
+SAVE in the in-game menu, ours); the cut
 scenes the scripts play (engine functions 203, 204); the script interpreter and most
 engine functions (`--scene-scripts` lists the 16 the scenes' starts
 still meet; the test route meets a few more later); the scene objects, doors (cleared, locked, secret, keys),
@@ -61,10 +63,10 @@ to Velding, Verdante again for the city key, Rain's tavern, TownGate's
 bell and the boatman to Thaddeus, the vision of Silver's throne room,
 and the Spires as far as the Window (Jag and the dragade).
 
-Next for the start: saves and loads (the menus' slots, state 8's save page), the CD's intro (Indeo 3).
+Next for the start: typing a save's name, the CD's intro (Indeo 3).
 Then: the rest of the Spires and the orbs that remain, the later
 levels (the palace, Metalon, Deadgate and the end); the map screen and
-its travel (game state 11); saves and loads; the magic as the player
+its travel (game state 11); the magic as the player
 casts it; the bosses' variants and behaviours still missing (variant
 16's fight, behaviour 7's level 2 tactics, a few others the log
 names); the potions and food; the model in the hand.

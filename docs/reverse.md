@@ -117,6 +117,10 @@ input, it plays `INTRO.AVI` if there is one (state 4).
 | `0x005321BC` | `menu_line` | Type 16: a literal string in SMALFONT, 6 pixels a character, centred, shade -7. It upper-cases the text first (the call is into the encrypted runtime; SMALFONT has capitals only). |
 | `0x0053437C` | `menu_hover_sound` | Plays sound 1 when the pointer reaches a new item. |
 | `0x0053111C` | `menu_parchment_enter` | The LOAD and OPTIONS pages' open callback (`0x00530E50`): saves the palette, takes `menu.raw`'s (`g_parchment_palette` `0x006924F0`), and draws `menu.raw` (`menu_parchment_draw`, `blit_640x480`). `0x00530E80` goes back. |
+| `0x005343F4` | `native_save_menu` | Engine function 0, f0(value): keeps the value (`0x00693010`) and goes to game state 8, the save page. A save made there writes the value as the scene's act (`0x00528959`). The only script that calls it is `levels/gno/GOINGDWN`. |
+| `0x00532E70` | `menu_save_list` | Type 5: 8 rows of the 64 slots (`0x0052874C` reads their names, EMPTY for none), the top `0x00692FC8`, the chosen `0x00692FB4`; up, down, page up, page down and home move it; a double click (25 ticks) chooses: value 5 loads, 6 saves. |
+| `0x0053352C` | `menu_save_name` | Type 6 (`draw_input_box`): a box 22 characters wide at y 32 with the name, 21 characters at most, typed in (Return ends, Backspace); with +0x16 bit 0 shown only (LOAD). |
+| `0x00534CC4` | `menu_scroll_arrow` | Type 11: a FONT glyph (7 up, 8 down) that presses DirectInput up (0xC8) or down (0xD0) while under the pointer. |
 | `0x00528948` | `savegame_save` | The game into `SAVEGAME\<n>.SAV` (docs/formats.md). |
 | `0x005292BC` | `savegame_load` | A saved game back; the scene is entered without its leave entry (`0x00692490` set). |
 | `0x00529200` | `savegame_name` | `%8d`, spaces as `0`, then `.SAV` in `SAVEGAME\`. |

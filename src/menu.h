@@ -30,13 +30,13 @@ enum menu_item_type {
     MENU_ITEM_CHOICE = 2,       /* text and a value to cycle (PREFS), 0x005324A0 */
     MENU_ITEM_SLIDER = 3,       /* text and a slider (BRIGHT, volumes), 0x0053286C */
     MENU_ITEM_BUTTON = 4,       /* text; its action opens a page */
-    MENU_ITEM_SAVE_NAME = 5,    /* LOAD page: not done yet */
-    MENU_ITEM_SAVE_LIST = 6,    /* LOAD page: not done yet */
+    MENU_ITEM_SAVE_LIST = 5,    /* the saved games, 8 rows of 64 (0x00532E70) */
+    MENU_ITEM_SAVE_NAME = 6,    /* the chosen game's name, a box at the top (0x0053352C) */
     MENU_ITEM_BUTTON_7 = 7,     /* (unused so far) */
     MENU_ITEM_BACK = 8,         /* text; action 2, back */
     MENU_ITEM_HEADING = 9,      /* text at y = 80, not chosen */
     MENU_ITEM_FLAG = 10,        /* text; sets a variable to 1 */
-    MENU_ITEM_SAVE_SLOT = 11,   /* LOAD page: not done yet */
+    MENU_ITEM_SCROLL = 11,      /* an arrow that scrolls the list (0x00534CC4) */
     MENU_ITEM_SET_Y = 12,       /* the next item's y */
     MENU_ITEM_STYLE = 13,       /* the text shades */
     MENU_ITEM_QUESTION = 14,    /* "question (yes/no)" on one line */
@@ -50,6 +50,8 @@ enum menu_item_type {
  * the parchment, levels/MENU.RAW, and its palette) and 0x00530E80
  * (close: back to the video). */
 #define MENU_FLAG_PARCHMENT 0x10000
+/* MENU_ITEM_SAVE_NAME's record +0x16 bit 0: shown, not typed in. */
+#define MENU_FLAG_SHOW_ONLY 0x20000
 
 /* Actions (0x00692FE8). */
 enum menu_action {
@@ -59,8 +61,14 @@ enum menu_action {
     MENU_ACTION_START = 3,      /* a flag item: START */
     MENU_ACTION_RESUME = 4,     /* a flag item: back to the game */
     MENU_ACTION_OPEN_FIRST = 5, /* 5 .. 11 open the item's page */
-    MENU_ACTION_OPEN_LAST = 11
+    MENU_ACTION_OPEN_LAST = 11,
+    MENU_ACTION_SAVE = 0x100    /* ours: the save page's SAVE flag (its record 0x0056A518) */
 };
+
+/* MENU_ITEM_SAVE_LIST's value (its record's +0x0C): what choosing a
+ * game does. */
+#define MENU_SAVE_LIST_LOAD 5           /* 0x0056A684 */
+#define MENU_SAVE_LIST_SAVE 6           /* 0x0056A4F4 */
 
 /* What a page wants of the game. */
 enum menu_result {
@@ -68,8 +76,23 @@ enum menu_result {
     MENU_RESULT_NEW_GAME,       /* START */
     MENU_RESULT_QUIT,           /* QUIT, then YES */
     MENU_RESULT_IDLE_MOVIE,     /* no input for a while: the intro (main_menu_tick's) */
-    MENU_RESULT_RESUME          /* the in-game menu's BACK: menu_run's 4 */
+    MENU_RESULT_RESUME,         /* the in-game menu's BACK: menu_run's 4 */
+    MENU_RESULT_LOAD,           /* a saved game chosen: menu_slot() (menu_run's 5) */
+    MENU_RESULT_SAVE            /* save into menu_slot(), named menu_save_name() */
 };
+
+/* The saved games' slots (0x00532E70: 0 .. 0x3F). */
+#define MENU_SAVE_SLOTS 64
+#define MENU_SAVE_NAME_MAX 64   /* ours: a name's bytes, with its end */
+
+/* The slot of MENU_RESULT_LOAD or MENU_RESULT_SAVE. */
+int menu_slot(void);
+
+/* The name MENU_RESULT_SAVE saves under. */
+const char *menu_save_name(void);
+
+/* The name a new save gets (ours: no keyboard is needed to save). */
+void menu_set_default_save_name(const char *name);
 
 struct menu_item;
 
@@ -126,6 +149,9 @@ extern const struct menu_item g_menu_main[];
 
 /* The page Escape opens in the game, game state 6 (0x0056ACD0). */
 extern const struct menu_item g_menu_in_game[];
+
+/* The save page, game state 8 (0x0056A570). */
+extern const struct menu_item g_menu_save[];
 
 /* Opens a menu at `page`; `slider` is sprites/SLIDER.SPR, the track and
  * the knob. silver.exe 0x0053183C */

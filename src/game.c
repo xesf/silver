@@ -94,7 +94,8 @@ static struct {
     int fade;                   /* ticks of the fade still to run */
     int fading_out;
     int idle;                   /* 0x0055CA64: ticks left with no input before the intro */
-    int in_game_menu;           /* state 6's assets are loaded */
+    int in_game_menu;           /* state 6's or 8's assets are loaded */
+    int load_slot;              /* the game a LOAD page chose (state 7) */
     int last_pointer_x, last_pointer_y;
 
     /* A full screen movie (game states 4 and 16). */
@@ -250,6 +251,9 @@ static enum game_state main_menu_tick(void)
         }
         g.last_pointer_x = g_input.pointer_x;
         g.last_pointer_y = g_input.pointer_y;
+        if (result == MENU_RESULT_LOAD) {
+            g.load_slot = menu_slot();
+        }
         if (result != MENU_RESULT_NONE) {
             g.leaving = result;
             g.fading_out = 1;
@@ -292,6 +296,9 @@ static enum game_state main_menu_tick(void)
         }
         if (leaving == MENU_RESULT_IDLE_MOVIE) {
             return GAME_STATE_PLAY_AVI;
+        }
+        if (leaving == MENU_RESULT_LOAD) {
+            return GAME_STATE_START_LOADED;
         }
         return GAME_STATE_NEW_GAME;
     }
@@ -338,7 +345,9 @@ static struct {
     int had_scene;              /* 0x005956A0 is not -1: a scene before this one */
     float brightness;           /* 0x0055CF6C: the palette's colours times this */
     int brightness_changed;     /* 0x0055CF70: the palette is made again */
-    enum game_state cut_scene;  /* set by engine function 203 or 204: the state to go to; 0 none */
+    enum game_state next_state; /* asked by engine function 0, 203 or 204: the state to go to; 0 none */
+    s32 save_act;               /* 0x00693010: engine function 0's value, the act a save keeps */
+    int save_from_script;       /* the save page came from engine function 0 */
     char cut_scene_name[64];    /* 0x00591228 (203) or 0x00591210 (204) */
     struct smacker cut_smk;     /* state 9's (0x0055CA54) */
     int cut_smk_open;
@@ -354,6 +363,8 @@ static void play_walkers(void);
 static s32 native_brightness(s32 value, s32 b, s32 c, s32 d);
 static s32 native_play_smacker(s32 name, s32 b, s32 c, s32 d);
 static s32 native_play_avi(s32 name, s32 b, s32 c, s32 d);
+static s32 native_save_menu(s32 act, s32 b, s32 c, s32 d);
+#define NATIVE_SAVE_MENU 0      /* 0x005343F4 */
 #define NATIVE_PLAY_SMACKER 203 /* 0x0041DA5C */
 #define NATIVE_PLAY_AVI 204     /* 0x0041DA90 */
 static void set_bright_palette(void);
@@ -445,6 +456,7 @@ static void play_set_natives(void)
     script_set_native(NATIVE_BRIGHTNESS, native_brightness);
     script_set_native(NATIVE_PLAY_SMACKER, native_play_smacker);
     script_set_native(NATIVE_PLAY_AVI, native_play_avi);
+    script_set_native(NATIVE_SAVE_MENU, native_save_menu);
 }
 
 /* game_options.scene */
@@ -869,6 +881,8 @@ int game_save(int slot, const char *description)
 {
     struct save_out out;
     struct hero_places h;
+    u8 *entry;
+    u32 act = 0;
     int ok;
 
     if (!play.scene_loaded) {
@@ -876,6 +890,12 @@ int game_save(int slot, const char *description)
     }
     take_hero_places(&h);
     play_leave_scene_for_save();
+    entry = script_memory(level_scene_entry(play.level, play.scene), SCENE_ENTRY_SIZE);
+    if (play.save_from_script && entry != NULL) {
+        /* 0x00528959: the scene's act is engine function 0's while it is saved. */
+        act = rd_u32(entry + SCENE_ENTRY_ACT);
+        wr_u32(entry + SCENE_ENTRY_ACT, (u32)play.save_act);
+    }
     save_out_begin(&out);
     save_chunk_begin(&out, SAVE_HEAD);
     save_u32(&out, SAVE_VERSION);
@@ -893,6 +913,9 @@ int game_save(int slot, const char *description)
     clock_save(&out);
     ok = save_write_slot(slot, &out);
     save_out_free(&out);
+    if (play.save_from_script && entry != NULL) {
+        wr_u32(entry + SCENE_ENTRY_ACT, act);
+    }
     slv_log("save: slot %d %s\n", slot, ok ? "written" : "not written");
     if (!enter_saved_scene(&h)) {
         slv_log("save: the scene does not load again\n");
@@ -1284,7 +1307,7 @@ static enum game_state in_game_tick(void)
         if (play.exit.pending && !play_take_exit()) {
             return GAME_STATE_LEAVE_GAME;
         }
-        if (play.cut_scene != 0) {
+        if (play.next_state != 0) {
             break;                      /* the cut scene runs from the next frame */
         }
     }
@@ -1332,14 +1355,14 @@ static enum game_state in_game_tick(void)
         screen_set_palette(palette);
     }
     screen_draw_bars();
-    if (play.cut_scene != 0) {
-        enum game_state next = play.cut_scene;
+    if (play.next_state != 0) {
+        enum game_state next = play.next_state;
 
-        play.cut_scene = (enum game_state)0;
+        play.next_state = (enum game_state)0;
         if (!g.window) {
             /* Ours: a --shot run (the test routes) skips cut scenes, so
              * that a route's ticks stay the game's. */
-            slv_log("cut scene %s skipped (--shot)\n", play.cut_scene_name);
+            slv_log("state %d (%s) skipped (--shot)\n", (int)next, play.cut_scene_name);
             return GAME_STATE_IN_GAME;
         }
         return next;
@@ -1355,15 +1378,27 @@ static enum game_state in_game_tick(void)
  * on the parchment, the speech paused; menu_run's 4 goes back to the
  * game, 2 (QUIT, then YES) leaves it (state 5). Not done: LOAD's save
  * slots. */
-static enum game_state in_game_menu_tick(void)
+/* The name a save gets: the level and the scene (ours). */
+static void default_save_name(void)
+{
+    char name[MENU_SAVE_NAME_MAX];
+
+    snprintf(name, sizeof(name), "%s %s", level_name(play.level), level_scene_name(play.level, play.scene));
+    menu_set_default_save_name(name);
+}
+
+/* silver.exe 0x0053447C menu_state_run, for state 6 (0x00534454, the
+ * in-game page) and state 8 (0x0053442C, the save page). */
+static enum game_state game_menu_tick(const struct menu_item *page, enum game_state state)
 {
     enum menu_result result;
 
     if (!g.in_game_menu) {
         load_fixed_palette();
         menu_assets_load();
-        menu_open(g_menu_in_game, &g.font, &g.small_font, &g.slider, &g.text);
+        menu_open(page, &g.font, &g.small_font, &g.slider, &g.text);
         menu_keep_parchment();
+        default_save_name();
         stream_pause_all(1);            /* 0x0046AF0C speech_pause */
         sfx_play(SFX_MENU_OPEN);
         g.in_game_menu = 1;
@@ -1377,18 +1412,65 @@ static enum game_state in_game_menu_tick(void)
     memcpy(g.palette, g.parchment.palette, sizeof(g.palette));
     g.palette[0] = g.palette[1] = g.palette[2] = 0;     /* as menu_palette: the bars black */
     screen_set_palette(g.palette);
-    if (result == MENU_RESULT_RESUME || result == MENU_RESULT_QUIT) {
-        menu_assets_free();
-        g.in_game_menu = 0;
-        if (result == MENU_RESULT_QUIT) {
-            stream_stop_all();
-            return GAME_STATE_LEAVE_GAME;
-        }
-        stream_pause_all(0);            /* 0x0046AF5C speech_go_on */
-        set_bright_palette();
-        return GAME_STATE_IN_GAME;
+    if (result == MENU_RESULT_NONE) {
+        return state;
     }
-    return GAME_STATE_IN_GAME_MENU;
+    menu_assets_free();
+    g.in_game_menu = 0;
+    switch (result) {
+    case MENU_RESULT_QUIT:
+        stream_stop_all();
+        return GAME_STATE_LEAVE_GAME;
+    case MENU_RESULT_LOAD:
+        stream_stop_all();
+        g.load_slot = menu_slot();
+        return GAME_STATE_START_LOADED;
+    case MENU_RESULT_SAVE:
+        stream_pause_all(0);
+        if (!game_save(menu_slot(), menu_save_name())) {
+            slv_log("the game was not saved in slot %d\n", menu_slot());
+        }
+        break;
+    default:
+        stream_pause_all(0);            /* 0x0046AF5C speech_go_on */
+        break;
+    }
+    play.save_from_script = 0;
+    set_bright_palette();
+    return GAME_STATE_IN_GAME;
+}
+
+static enum game_state in_game_menu_tick(void)
+{
+    return game_menu_tick(g_menu_in_game, GAME_STATE_IN_GAME_MENU);
+}
+
+/* silver.exe 0x0053442C state_save_menu */
+static enum game_state save_menu_tick(void)
+{
+    return game_menu_tick(g_menu_save, GAME_STATE_SAVE_MENU);
+}
+
+/* silver.exe 0x005343F4: f0(act), the save page; a save made from it
+ * keeps `act` as the scene's act (0x00528964). */
+static s32 native_save_menu(s32 act, s32 b, s32 c, s32 d)
+{
+    (void)b, (void)c, (void)d;
+    play.save_act = act;
+    play.save_from_script = 1;
+    play.next_state = GAME_STATE_SAVE_MENU;
+    snprintf(play.cut_scene_name, sizeof(play.cut_scene_name), "save page");
+    return 0;
+}
+
+/* State 7: the game chosen on a LOAD page. */
+static enum game_state start_loaded_tick(void)
+{
+    if (!game_load(g.load_slot)) {
+        return GAME_STATE_MAIN_MENU;
+    }
+    set_bright_palette();
+    return GAME_STATE_IN_GAME;
 }
 
 /* ---- cut scenes --------------------------------------------------------- */
@@ -1404,7 +1486,7 @@ static s32 native_play_smacker(s32 name, s32 b, s32 c, s32 d)
     (void)d;
     if (text != NULL) {
         snprintf(play.cut_scene_name, sizeof(play.cut_scene_name), "%s", text);
-        play.cut_scene = GAME_STATE_PLAY_SMACKER;
+        play.next_state = GAME_STATE_PLAY_SMACKER;
     }
     return 0;
 }
@@ -1419,7 +1501,7 @@ static s32 native_play_avi(s32 name, s32 b, s32 c, s32 d)
     (void)d;
     if (text != NULL) {
         snprintf(play.cut_scene_name, sizeof(play.cut_scene_name), "%s", text);
-        play.cut_scene = GAME_STATE_PLAY_GAME_AVI;
+        play.next_state = GAME_STATE_PLAY_GAME_AVI;
     }
     return 0;
 }
@@ -1592,6 +1674,12 @@ static void game_state_step(void)
         break;
     case GAME_STATE_IN_GAME_MENU:
         g.state = in_game_menu_tick();
+        break;
+    case GAME_STATE_SAVE_MENU:
+        g.state = save_menu_tick();
+        break;
+    case GAME_STATE_START_LOADED:
+        g.state = start_loaded_tick();
         break;
     case GAME_STATE_PLAY_GAME_AVI:
         g.state = cut_avi_tick();
