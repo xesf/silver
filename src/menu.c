@@ -66,6 +66,9 @@
 #define SAVE_NAME_CHARS 0x15    /* 0x0056A504: the longest name */
 #define EMPTY_KEY "EMPTY"       /* 0x005885B0, in the MENU text */
 #define SAVE_NAME_STYLE 5       /* 0x0053388A: the style's +0x14 */
+#define SAVE_TYPED_X 32         /* 0x005338BE: the name typed in, from the box's left */
+#define SAVE_CARET_BLINK 0x10   /* 0x005338D2: the caret shows while this bit of the count is set */
+#define SAVE_CARET "_"          /* ours: the original draws its glyph 0x0058D4DC, not read */
 
 /* Text shades (style[0] normal, style[1] under the pointer). */
 static const int STYLE_MAIN[8] = { -3, 0, 144, 144, 128, 160, 144, 176 };    /* 0x00569EFC */
@@ -305,6 +308,9 @@ static struct {
     char names[MENU_SAVE_SLOTS][MENU_SAVE_NAME_MAX];   /* "" for an empty slot */
     char save_name[MENU_SAVE_NAME_MAX];
     char default_name[MENU_SAVE_NAME_MAX];
+    int editing;                /* 0x00692FCC: the name is typed in */
+    char edit_from[MENU_SAVE_NAME_MAX]; /* 0x0056AEA4: the name before it, for a cancel */
+    unsigned blink;             /* 0x0056AEA8: counts the box's frames */
     int slider_sound_x;         /* 0x00569DC0: the pointer's x at the last slider sound */
 } s;
 
@@ -693,8 +699,8 @@ static void save_list(const struct menu_item *item, int draw)
 }
 
 /* silver.exe 0x0053352C menu_save_name (draw_input_box): the name in a
- * box at the top, centred; on the LOAD page the chosen game's. Ours:
- * not typed in yet; a new save takes the default name. */
+ * box at the top, centred; on the LOAD page the chosen game's. While it
+ * is typed in (edit_name), from the box's left with a blinking caret. */
 static void save_name(const struct menu_item *item, int draw)
 {
     const char *text;
@@ -702,12 +708,21 @@ static void save_name(const struct menu_item *item, int draw)
     if (!draw) {
         return;
     }
+    s.blink++;
     if (item->flags & MENU_FLAG_SHOW_ONLY) {
         text = s.slot >= 0 && s.names[s.slot][0] != 0 ? s.names[s.slot] : "";
     } else {
         text = s.slot >= 0 ? s.save_name : "";
     }
-    if (text[0] != 0) {
+    if (s.editing && !(item->flags & MENU_FLAG_SHOW_ONLY)) {
+        int x = SAVE_BOX_X + SAVE_TYPED_X;
+
+        draw_text(text, x, SAVE_NAME_Y + s.font->line_height, s.style[SAVE_NAME_STYLE]);
+        if (s.blink & SAVE_CARET_BLINK) {
+            draw_text(SAVE_CARET, x + font_width(s.font, text), SAVE_NAME_Y + s.font->line_height,
+                      s.style[SAVE_NAME_STYLE]);
+        }
+    } else if (text[0] != 0) {
         draw_text(text, MENU_CENTRE_X - slv_sar(font_width(s.font, text), 1),
                   SAVE_NAME_Y + s.font->line_height, s.style[SAVE_NAME_STYLE]);
     }
@@ -873,6 +888,7 @@ static void set_page(const struct menu_item *page)
 
     s.page = page;
     s.focus = -1;
+    s.editing = 0;
     if (page_has(page, MENU_ITEM_SAVE_LIST)) {
         read_names();
         s.list_top = 0;
@@ -954,8 +970,11 @@ static enum menu_result choose(const struct target *t)
         if (!again) {
             snprintf(s.save_name, sizeof(s.save_name), "%s",
                      s.names[s.slot][0] != 0 ? s.names[s.slot] : s.default_name);
+            snprintf(s.edit_from, sizeof(s.edit_from), "%s", s.save_name);
+            s.editing = 1;
             return MENU_RESULT_NONE;
         }
+        s.editing = 0;
         action = MENU_ACTION_SAVE;
     }
     if (action == MENU_ACTION_SAVE) {
@@ -1056,9 +1075,61 @@ void menu_keep_parchment(void)
 }
 
 /* silver.exe 0x00533C9C menu_run */
+/* silver.exe 0x005336CF .. 0x00533847, the name typed in: a letter
+ * goes on its end (but a space first, and past SAVE_NAME_CHARS - 1),
+ * Backspace takes the last off, Enter keeps it and saves (its +0 set),
+ * Escape puts it back. Ours: A keeps it too and B puts it back, and
+ * Space, which is also a confirm, types a space. */
+static enum menu_result edit_name(void)
+{
+    size_t n = strlen(s.save_name);
+    const char *c;
+    int i;
+
+    for (c = g_input.typed; *c != 0; c++) {
+        if ((*c == ' ' && n == 0) || n >= SAVE_NAME_CHARS - 1) {
+            continue;
+        }
+        s.save_name[n++] = *c;
+        s.save_name[n] = 0;
+    }
+    if (input_pressed(INPUT_ERASE) && n > 0) {
+        s.save_name[--n] = 0;
+    }
+    if (input_pressed(INPUT_CANCEL)) {
+        snprintf(s.save_name, sizeof(s.save_name), "%s", s.edit_from);
+        s.editing = 0;
+        return MENU_RESULT_NONE;
+    }
+    if (input_pressed(INPUT_CONFIRM) && strchr(g_input.typed, ' ') == NULL && n > 0) {
+        for (i = 0; i < s.target_count; i++) {
+            if (s.targets[i].item->type == MENU_ITEM_SAVE_LIST && s.targets[i].answer == s.slot) {
+                return choose(&s.targets[i]);
+            }
+        }
+    }
+    return MENU_RESULT_NONE;
+}
+
 enum menu_result menu_step(void)
 {
     enum menu_result result = MENU_RESULT_NONE;
+
+    if (s.editing && !page_has(s.page, MENU_ITEM_SAVE_LIST)) {
+        s.editing = 0;
+    }
+    if (s.editing) {
+        walk_page(0);
+        if (pointer_device() && (g_input.released >> INPUT_POINTER_PRIMARY & 1)) {
+            int t = pointer_target();
+
+            if (t >= 0) {
+                return choose(&s.targets[t]);
+            }
+            return MENU_RESULT_NONE;
+        }
+        return edit_name();
+    }
 
     walk_page(0);
     if (s.focus >= s.target_count) {

@@ -17,6 +17,9 @@ struct input_state g_input;
 static u32 s_keys_down;
 static u32 s_mouse_down;
 static u32 s_pad_down;
+#define TYPED_FIRST 0x20            /* printable ASCII */
+#define TYPED_LAST 0x7E
+
 static int s_arrow[4]; /* up, down, left, right keys held */
 static u32 s_step_next[4]; /* when a held direction repeats */
 
@@ -39,6 +42,7 @@ static int key_action(int key, int modifiers)
         return INPUT_CONFIRM;
     case KEY_SPACE: return INPUT_CONFIRM;
     case KEY_ESCAPE: return INPUT_CANCEL;
+    case KEY_BACKSPACE: return INPUT_ERASE;
     case KEY_TAB: return INPUT_INVENTORY;
     case KEY_CONTROL: return INPUT_STANCE;
     case 'x': return INPUT_ATTACK;
@@ -122,6 +126,8 @@ void input_update(void)
     u32 before = g_input.down;
     u32 pressed_now = 0;
 
+    size_t typed = 0;
+
     g_input.pointer_dx = 0;
     g_input.pointer_dy = 0;
     while (platform_poll_event(&e)) {
@@ -169,6 +175,11 @@ void input_update(void)
                 }
             }
             break;
+        case PLATFORM_EVENT_TEXT:
+            if (e.code >= TYPED_FIRST && e.code <= TYPED_LAST && typed < INPUT_TYPED_MAX) {
+                g_input.typed[typed++] = (char)e.code;
+            }
+            break;
         case PLATFORM_EVENT_FOCUS_LOST:
             s_keys_down = 0;
             s_mouse_down = 0;
@@ -178,6 +189,7 @@ void input_update(void)
             break;
         }
     }
+    g_input.typed[typed] = 0;
     read_pads();
     g_input.down = s_keys_down | s_mouse_down | s_pad_down;
 

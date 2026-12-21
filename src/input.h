@@ -50,6 +50,8 @@ enum input_action {
     INPUT_SCREENSHOT,
     INPUT_QUIT,                 /* the window was closed */
 
+    INPUT_ERASE,                /* Backspace: a typed name's last letter */
+
     INPUT_PAGE_NEXT,            /* viewer: the next scene */
     INPUT_PAGE_PREV,
 
@@ -58,6 +60,7 @@ enum input_action {
 
 #define INPUT_REPEAT_DELAY_MS 400
 #define INPUT_REPEAT_MS 120
+#define INPUT_TYPED_MAX 16
 
 SLV_STATIC_ASSERT(INPUT_ACTION_COUNT <= 32, input_actions_fit_a_mask);
 
@@ -75,6 +78,10 @@ struct input_state {
     float camera_x, camera_y;
 
     enum input_device last_device;
+
+    /* The letters typed this frame (a save's name), printable ASCII: the
+     * game's fonts have no others. Ours. */
+    char typed[INPUT_TYPED_MAX + 1];
 };
 
 extern struct input_state g_input;

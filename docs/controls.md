@@ -92,3 +92,10 @@ Also: F2 for the wide / 4:3 view, F11 for full screen, F12 for a
 screenshot. Until the original's mouse gestures are done, the stance's
 moves are also on the keys: Ctrl with the arrows (or W A S D) and
 Escape, and X for an attack, as on the gamepad.
+
+A save's name: choosing a slot on the save page starts it, the default
+name (the scene's) in the box. The letters typed go on its end and
+Backspace takes the last off; Enter (or A) keeps it and saves, Escape
+(or B) puts the name back. On a gamepad or touch the default name is
+kept: A on the slot, then A again. The engine reads the typed letters,
+printable ASCII only (`g_input.typed`), never the keys.

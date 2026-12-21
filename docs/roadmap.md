@@ -42,7 +42,7 @@ Done: the start as the original runs it: the intro movie (game state
 game; the in-game menu Escape opens (state 6: options, quit); the options'
 sliders and choices (the volumes, the brightness, the preferences);
 saves and loads (the LOAD page, the save page of engine function 0, and
-SAVE in the in-game menu, ours); the Steam release's languages (ours:
+SAVE in the in-game menu, ours; a save's name typed in); the Steam release's languages (ours:
 LANGUAGE in PREFS, from the main menu); the cut
 scenes the scripts play (engine functions 203, 204); the script interpreter and most
 engine functions (`--scene-scripts` lists the 16 the scenes' starts
@@ -64,7 +64,7 @@ to Velding, Verdante again for the city key, Rain's tavern, TownGate's
 bell and the boatman to Thaddeus, the vision of Silver's throne room,
 and the Spires as far as the Window (Jag and the dragade).
 
-Next for the start: typing a save's name, the CD's intro (Indeo 3).
+Next for the start: the CD's intro (Indeo 3).
 Then: the rest of the Spires and the orbs that remain, the later
 levels (the palace, Metalon, Deadgate and the end); the map screen and
 its travel (game state 11); the magic as the player
