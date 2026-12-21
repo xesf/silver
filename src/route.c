@@ -13,13 +13,14 @@
 #include "piemenu.h"
 #include "movement.h"
 #include "player.h"
+#include "input.h"
 #include "route.h"
 #include "silver.h"
 
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -34,6 +35,23 @@ static struct order s_orders[ROUTE_MAX];
 static int s_count, s_next;
 static float s_steer[2];                /* the steer order's direction, until s_steer_until */
 static int s_steer_until;
+static u32 s_pressed;                   /* the actions a press order holds this tick */
+
+static int action_named(const char *name)
+{
+    static const struct { const char *name; int action; } ACTIONS[] = {
+        { "map", INPUT_MAP }, { "confirm", INPUT_CONFIRM }, { "cancel", INPUT_CANCEL },
+        { "up", INPUT_UP }, { "down", INPUT_DOWN }, { "left", INPUT_LEFT }, { "right", INPUT_RIGHT }
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(ACTIONS) / sizeof(ACTIONS[0]); i++) {
+        if (strcmp(name, ACTIONS[i].name) == 0) {
+            return ACTIONS[i].action;
+        }
+    }
+    return -1;
+}
 
 int route_load(const char *path)
 {
@@ -95,6 +113,13 @@ int route_load(const char *path)
             o.kind = ORDER_GIVE;
         } else if (strcmp(word, "heal") == 0) {
             o.kind = ORDER_HEAL;
+        } else if (strcmp(word, "press") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
+            o.kind = ORDER_PRESS;
+            if (action_named(o.name) < 0) {
+                slv_log("route: %s:%d: no action %s\n", path, n, o.name);
+                fclose(f);
+                return 0;
+            }
         } else if (strcmp(word, "hurt") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_HURT;
         } else if (strcmp(word, "where") == 0) {
@@ -117,6 +142,9 @@ int route_load(const char *path)
 
 void route_tick(int tick)
 {
+    g_input.pressed &= ~s_pressed;
+    g_input.down &= ~s_pressed;
+    s_pressed = 0;
     if (s_steer_until != 0) {
         int hero = object_first_selected();
 
@@ -145,6 +173,12 @@ void route_tick(int tick)
                 slv_log("route: tick %d: order %d (for tick %d) waits for the control\n", tick, s_next, o->tick);
             }
             return;
+        } else if (o->kind == ORDER_PRESS) {
+            u32 bit = 1u << action_named(o->name);
+
+            s_pressed |= bit;
+            g_input.pressed |= bit;
+            g_input.down |= bit;
         } else if (o->kind == ORDER_WALK) {
             if (!player_walk_to(o->point)) {
                 slv_log("route: tick %d: no walk to %.0f %.0f %.0f\n", tick, o->point[0], o->point[1],

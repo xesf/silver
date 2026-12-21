@@ -16,6 +16,7 @@
 #include "dialog.h"
 #include "game.h"
 #include "items.h"
+#include "mapscreen.h"
 #include "movie.h"
 #include "options.h"
 #include "movieview.h"
@@ -58,6 +59,7 @@ static void usage(void)
            "                     file orders (src/route.h)\n"
            "  --list             list every scene background with its size\n"
            "  --banks            list every sprite bank (sprites/*.SPR)\n"
+           "  --map              list the map's places (levels/map.sct)\n"
            "  --bank=<name>      with --shot: every frame of a sprite bank, e.g. FONT\n"
            "  --movies           decode every Smacker video\n"
            "  --texts            read every text file (.eng)\n"
@@ -151,6 +153,8 @@ int main(int argc, char **argv)
             return anim_check() ? 0 : 1;
         } else if (strcmp(argv[i], "--items") == 0) {
             return items_check();
+        } else if (strcmp(argv[i], "--map") == 0) {
+            return mapscreen_check() ? 0 : 1;
         } else if (strcmp(argv[i], "--scripts") == 0) {
             scripts = 1;
         } else if (strcmp(argv[i], "--texts") == 0) {

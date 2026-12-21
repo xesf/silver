@@ -110,6 +110,8 @@ enum {
     SCRIPT_VAR_SPOT_USED = 39,      /* 0x00565BDC: the hotspot the player used last (0x004B3558) */
     SCRIPT_VAR_DOOR_KEYS = 41,      /* 0x0069165C: the locks (chars/door_key.sct, door.c) */
     SCRIPT_VAR_EQUIP_ITEM_1 = 43,
+    SCRIPT_VAR_MAP_PLACES = 75,     /* 0x00693490: the map's places (map.sct, mapscreen.h) */
+    SCRIPT_VAR_MAP_ALLOWED = 76,    /* 0x006934BC: the word whose 1 lets the map open (levels.sct's first) */
     SCRIPT_VAR_HANDLES = 78,
     SCRIPT_VAR_83 = 83,             /* 0x00592AAC: -1 at a new game (0x0042AB35); engine functions 110 and 269 use it */        /* 0x005D3AE0: engine function 265's four pairs (charstat.sct) */   /* 0x00565E50: of a new character's items, one to equip */
     SCRIPT_VAR_NO_CHARACTER_ITEMS = 48, /* 0x00565E40: the next character gets no items */

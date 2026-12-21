@@ -23,6 +23,7 @@
 #include "fxscript.h"
 #include "input.h"
 #include "level.h"
+#include "mapscreen.h"
 #include "menu.h"
 #include "options.h"
 #include "mixer.h"
@@ -493,6 +494,7 @@ static int play_start_game(void)
     script_set_variable(SCRIPT_VAR_83, -1);     /* 0x00445E58's 0x0042AA7C */
     particle_init_natives();
     fxscript_init_natives();
+    mapscreen_init_natives();
     return 1;
 }
 
@@ -543,6 +545,13 @@ static int play_enter_scene(void)
     }
     slv_log("scene %s (%d x %d)\n", name, play.background.width, play.background.height);
     script_set_object(SCRIPT_OBJECT_SCENE, level_scene_entry(play.level, play.scene));
+    {                                   /* 0x004BBC4A: the map shows it from now on */
+        u8 *flags = script_memory(level_scene_entry(play.level, play.scene) + SCENE_ENTRY_FLAGS, 4);
+
+        if (flags != NULL) {
+            wr_u32(flags, rd_u32(flags) | SCENE_FLAG_VISITED);
+        }
+    }
     if (!scenemap_read(&play.map, play.background.chunk[BACKGROUND_CHUNK_MAP],
                        play.background.chunk_size[BACKGROUND_CHUNK_MAP])) {
         slv_log("the scene %s has no readable map\n", name);
@@ -1228,6 +1237,7 @@ int game_check_scenes(void)
     history_new_game();
     particle_init_natives();
     fxscript_init_natives();
+    mapscreen_init_natives();
     play_set_natives();
     for (level = 0; level < level_count(); level++) {
         for (scene = 0; scene < level_scene_count(level); scene++) {
@@ -1299,6 +1309,15 @@ static enum game_state in_game_tick(void)
 
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
+    }
+    /* 0x004B72BD: the map's key opens the map (state 11) once engine
+     * function 11 allowed it, the player in control. Not done: the
+     * original's other two conditions (0x0042FE34, 0x0053AD08). */
+    if (input_pressed(INPUT_MAP) && !gameover_active() && !piemenu_is_open() && control_mode() == CONTROL_USER
+        && !play.exit.pending && mapscreen_allowed()
+        && mapscreen_open(play.background.palette, play.level, play.scene)) {
+        stream_pause_all(1);
+        return GAME_STATE_MAP;
     }
     /* 0x00445229: Escape opens the in-game menu (state 6). */
     if (!gameover_active() && !piemenu_is_open() && !input_down(INPUT_STANCE) && input_pressed(INPUT_CANCEL)) {
@@ -1384,6 +1403,36 @@ static enum game_state in_game_tick(void)
         }
         return next;
     }
+    return GAME_STATE_IN_GAME;
+}
+
+/* ---- the map ----------------------------------------------------------- */
+
+/* silver.exe 0x00535814 (state 11): the map, then the game; a place
+ * chosen is a scene change of kind 5 (0x00536372): ours takes it as a
+ * door's, to the place's door. Not done: kind 5 places the party from
+ * another table (0x0053C225). */
+static enum game_state map_tick(void)
+{
+    enum mapscreen_result r = mapscreen_tick();
+    int level, scene, door;
+
+    if (r == MAPSCREEN_OPEN) {
+        return GAME_STATE_MAP;
+    }
+    stream_pause_all(0);
+    if (r == MAPSCREEN_TRAVEL) {
+        mapscreen_destination(&level, &scene, &door);
+        slv_log("map: to %s/%s door %c\n", level_name(level), level_scene_name(level, scene), 'A' + door);
+        play.exit.pending = 1;
+        play.exit.by_door = 1;
+        play.exit.door_level = level;
+        play.exit.door_scene = scene;
+        play.exit.door_letter = door;
+        play.brightness_changed = 1;
+    }
+    mapscreen_close();
+    set_bright_palette();
     return GAME_STATE_IN_GAME;
 }
 
@@ -1694,6 +1743,9 @@ static void game_state_step(void)
         break;
     case GAME_STATE_SAVE_MENU:
         g.state = save_menu_tick();
+        break;
+    case GAME_STATE_MAP:
+        g.state = map_tick();
         break;
     case GAME_STATE_START_LOADED:
         g.state = start_loaded_tick();

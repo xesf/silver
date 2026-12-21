@@ -18,7 +18,7 @@ ENGINE_SRC := \
 	src/menu.c \
 	src/object.c \
 	src/ai.c \
-	src/items.c \
+	src/items.c src/mapscreen.c \
 	src/combat.c src/projectile.c src/generate.c src/lift.c src/history.c src/particle.c src/fxscript.c src/gameover.c src/scroll.c src/pie.c src/piemenu.c \
 	src/ground.c \
 	src/treasure.c \

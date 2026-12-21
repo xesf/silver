@@ -118,7 +118,9 @@ make shots                             # sample scenes, the menu, the first scen
 | Game, viewer: move the camera | arrows, WASD | drag | either stick, d-pad |
 | Game: back to the menu | Escape | | B |
 | Viewer: next / previous scene | Page Down / Page Up | | R1 / L1 |
-| Wide / 4:3 with bars | F2 | | Select |
+| Game: the map of Jarrah (after the Oracle) | M | | Select |
+| Map: choose a place, go there, close | arrows, Return, Escape | point, click, right click | d-pad, A, B |
+| Wide / 4:3 with bars | F2 | | R3 |
 | Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |
 | Screenshot | F12 | | |
 | Viewer: quit | Escape | | B |

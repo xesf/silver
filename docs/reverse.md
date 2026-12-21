@@ -58,7 +58,7 @@ handler that returns a value sets the next state. Names are ours.
 | 7, 15 | `game_new_init`, `game_level_enter` | Starts a game (loads `levels.sct`, ...), then state 1. |
 | 9 | `state_cut_smacker` `0x00444520` | A Smacker cut scene, `\silver\intro\<name>.smk` (engine function 203 `native_play_smacker` `0x0041DA5C` names it at `0x00591228`): `cut_smacker_open` (`0x0044455C`) centres it, `cut_smacker_frame` (`0x00444844`) shows a frame a call, fades from 0x22 frames before the end, and after the last goes back to state 1. One wider than 640 pans (`0x00444AA4`). |
 | 10 | `0x00451200` | In `pie.c`: the pie menu (spells and items)? |
-| 11 | `0x00535814` | Near `gameover.c` / `teleport.c`. |
+| 11 | `state_map` `0x00535814` | The map of Jarrah (`teleport.c`): see "The map". Ours: `src/mapscreen.c`. |
 | 12 | `avi_play_file` | An AVI (engine function 204 `native_play_avi` `0x0041DA90` names it at `0x00591210`), then state 1. |
 | 13 | `0x004458EC` | The pause: `in_game_keys` (`0x00445650`) sets it on key 0x35 or the configured one, and draws `PAUSE`. |
 | 14 | `0x00540CD4` | Near `ai_apoc.c` / `treasure.c`. |
@@ -1205,6 +1205,60 @@ are not read yet.
 Engine function 170 (`0x004E97C4`, charfx.c) sets an object's flags
 +0x1C bit `0x400000` and starts an effect on its model (`0x004E84AC`,
 then `0x004E9978` each tick: its colours pulsing).
+
+## The map
+
+`teleport.c`. `map_load` (`0x0053671C`) reads the picture
+(`map_picture_load` `0x00536784`: `levels\jarrah.raw`, a .RAW, with a
+row table "Map Line Table") and runs `levels\map.sct`, whose one entry
+sets engine variable 75 (`0x00693490`) to its place table;
+`map_places_index` (`0x00536958`) finds each place's level and scene
+(`0x004BAAB0`, `0x004BAB4C`) and `map_places_name` (`0x005369C4`) its
+name, a token of the global text's MENU, and MENU's LATER.
+
+Engine function 11 (`map_allow` `0x00536A28`, called by H_Orout as the
+party leaves the Oracle) sets the word engine variable 76 points at
+(`0x006934BC`: levels.sct's first) and refreshes the ring; 144
+(`map_forbid` `0x00536A70`, in met_beam) clears it. In the game,
+`map_key_pressed` (`0x004B77BC`: the configured key, not the pause key
+0x35) opens the map when that word is set (`map_open_by_key`
+`0x005357DC`, mode 1); the ring opens it too (`map_open_from_ring`
+`0x005357B0` from `0x004514D7`, mode 0).
+
+`state_map` keeps the scene's view, palette and cursor and shows the
+picture in their place, at x half its spare width, y 0, with the
+scene's scrolling (`map_view_restore` `0x005363E0` puts them back). Its
+phases (`0x0056B7B4`): 0 choosing: `display_location_names`
+(`0x005364C0`) draws each place whose scene has flag 1 (+0x30, set on
+entering, `0x004BBC4A`; flag 2 is "a Deleted Scene", fatal) with
+MAPFONT's frame 0 (a dot) at x + its x offset and its name at x and y
+less it, shaded 0x10 (0x14 the scene the party is in), one more under
+the pointer, the hover sound 0x62; the cursor shows travel (frame
++0x1B8) on a place the party can go to. A click there plays 0x60 and
+fades the map (0x32 ticks); a click on the party's place plays 0x66.
+Escape, the right button or the key again close it (0x61). 2: LATER in
+FONT at ((640 - w) / 2, 240) on black, fading in in the scene's
+palette; 3: 180 ticks; 4: it fades; then the scene change of kind 5
+(`0x00693618`) to the place's level, scene and door (+8), and state 1.
+On arrival kind 5 takes the door like a door's (`0x004B8B0E`) and
+places the party from another list (`0x0053C225`, not known).
+
+## Food and potions
+
+Readying an item goes through `char_change_item` (`0x004F90FC`) by
+proficiency; proficiency 1 is `char_init_equip_left` (`0x004F973C`): a
+shield (kind 3, `0x004FC274`), a potion (kind 4, `char_drink`
+`0x0052478C`) or food (kind 8, `char_eat` `0x005008E8`). Food is
+refused at full hit points; else taken out of the pie and, in a fight,
+eaten at once: `char_heal` (`0x0048A0D8`, hit points up to the most) by
+the entry's +0x50, sound 0x58, the amount floating up (`0x00524E58`);
+out of a fight animation 0x78 plays and `0x005010B8` heals at its end.
+A potion's effect is its entry's +0x34 (`potion_effect` `0x00524B54`):
+0xB0 the hit points to the most, 0xB2 the magic (`char_add_magic`
+`0x0048A1EC`, stats +0x20 up to +0x28), 0xB4 0xB6 0xBE and 0x1AE effects
+that last (`0x00525A2C`, `0x00525F24`, `0x00526360`); the first two are
+refused when full. Ours: `pie.c` use_up, at once, the lasting ones not
+done.
 
 ## Next
 

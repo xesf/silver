@@ -10,7 +10,7 @@ the output's shape:
 | 16:9 | 854 x 480 | `--aspect=16:9`; Vita, PSP, most phones |
 | 4:3 | 640 x 480 | `--aspect=4:3`, a 4:3 display |
 
-On a wide output, the toggle (F2, Select) changes the view inside it, not
+On a wide output, the toggle (F2, R3) changes the view inside it, not
 the output's shape:
 
 | View | |

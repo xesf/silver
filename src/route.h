@@ -20,6 +20,8 @@
  *   TICK heal           the heroes' hit points back to their most
  *   TICK hurt N         the heroes' hit points N below their most
  *   TICK where          log the scene, the control mode and the hero
+ *   TICK press ACTION   an action pressed for a tick: map, confirm,
+ *                       cancel, up, down, left, right
  *
  * TICK counts the logic ticks from the start of the run. An order
  * waits, as the player would, until the player has control (IC_USER).

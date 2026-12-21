@@ -41,7 +41,9 @@ Direct control instead of click to move:
 | Ranged weapon, spell (in stance) | aims at the nearest enemy in front; R1 / L1 change target |
 | Next hero; all heroes | d-pad left / right; d-pad up |
 | Answer a question in a conversation (Nee / Ja) | d-pad or stick left / right, then A |
-| Wide / 4:3 view | Select |
+| The map of Jarrah (once the Oracle allows it) | Select |
+| On the map: the next place that way; go there; close | d-pad or stick; A; B or Select |
+| Wide / 4:3 view | R3 |
 | Menu | Start |
 | Options: move a slider, change a choice | d-pad left / right on it (a slider by 1/16 of its range); A changes a choice too |
 
@@ -83,12 +85,14 @@ gestures:
 | Use, talk, pick up | tap on the thing |
 | Select heroes | tap a portrait; drag a box |
 | Combat | hold two fingers (stance), swipe with one: the original's gestures |
+| The map | from the item ring, as the original (`0x004514D7`, not done yet); on it, tap a place, drag to scroll |
 | Inventory, rings | the on screen buttons |
 
 ## Keyboard and mouse
 
 The original's controls stay as they are, with the keys in its readme.
-Also: F2 for the wide / 4:3 view, F11 for full screen, F12 for a
+Also: M for the map (a click on a place goes there, the pointer at an
+edge scrolls it, a right click closes it), F2 for the wide / 4:3 view, F11 for full screen, F12 for a
 screenshot. Until the original's mouse gestures are done, the stance's
 moves are also on the keys: Ctrl with the arrows (or W A S D) and
 Escape, and X for an attack, as on the gamepad.

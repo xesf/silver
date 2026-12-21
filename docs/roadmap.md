@@ -64,10 +64,12 @@ to Velding, Verdante again for the city key, Rain's tavern, TownGate's
 bell and the boatman to Thaddeus, the vision of Silver's throne room,
 and the Spires as far as the Window (Jag and the dragade).
 
-Next for the start: the CD's intro (Indeo 3).
-Then: the rest of the Spires and the orbs that remain, the later
-levels (the palace, Metalon, Deadgate and the end); the map screen and
-its travel (game state 11); the magic as the player
+The map of Jarrah and its travel (game state 11) are done; not yet: its
+opening from the ring (and so by touch), the party's placement through
+a map arrival (0x0053C225). The CD's intro is left: Indeo 3's tables
+are in no file of the game (the Steam intro plays).
+Next: the rest of the Spires and the orbs that remain, the later
+levels (the palace, Metalon, Deadgate and the end); the magic as the player
 casts it; the bosses' variants and behaviours still missing (variant
 16's fight, behaviour 7's level 2 tactics, a few others the log
 names); the potions that last a while (red, purple, black, the

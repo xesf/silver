@@ -26,6 +26,9 @@
 #define SCENE_ENTRY_ACT 8
 #define SCENE_ENTRY_OVERRIDE_ACT 0x2C   /* set_scene_override_act */
 #define SCENE_ENTRY_DOORS 0x0C          /* a word of door flags a door (door.h) */
+#define SCENE_ENTRY_FLAGS 0x30
+#define SCENE_FLAG_VISITED 0x1u         /* set as the scene is entered (0x004BBC4A); the map shows it */
+#define SCENE_FLAG_DELETED 0x2u         /* "a Deleted Scene" (0x00536548) */
 #define SCENE_ENTRY_DOOR_LAST 8         /* 0x004BB237: set_scene_door_state takes 0 .. 8 */
 
 /* Where a new game starts (silver.exe 0x004466F4). */

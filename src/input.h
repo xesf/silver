@@ -50,6 +50,7 @@ enum input_action {
     INPUT_SCREENSHOT,
     INPUT_QUIT,                 /* the window was closed */
 
+    INPUT_MAP,                  /* the map of Jarrah: M, Select */
     INPUT_ERASE,                /* Backspace: a typed name's last letter */
 
     INPUT_PAGE_NEXT,            /* viewer: the next scene */
