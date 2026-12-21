@@ -9,7 +9,9 @@
 #   make shots      render sample scenes into build/shots (4:3, 16:10, 16:9)
 #   make clean
 #
-# Other platforms (Linux and the Steam Deck, Windows, Android, PS Vita, PSP)
+#   make android    the Android APK (see docs/platforms.md)
+#
+# Other platforms (Linux and the Steam Deck, Windows, PS Vita, PSP)
 # get their own targets as their backends are written; see
 # docs/platforms.md.
 
@@ -121,6 +123,27 @@ shots: $(TARGET)
 	@./$(TARGET) --model=DAVID --anim=Run --frame=5 --shot=$(BUILD)/shots/model-david-run.ppm
 	@./$(TARGET) --model=WYVERN --shot=$(BUILD)/shots/model-wyvern.ppm
 	@echo "shots in $(BUILD)/shots"
+
+# Android: build/android/silver.apk (arm64-v8a, armeabi-v7a, x86_64), with
+# the SDK's NDK and build-tools, no Gradle; see docs/platforms.md.
+# android-install installs it on the device adb sees; android-data copies
+# the game's files (ANDROID_SOURCE, the Steam release's folder by default:
+# silver/, fixed.pal and languages/) to the app's folder there.
+# ADB_SERIAL picks a device when more than one is connected.
+ADB := adb $(if $(ADB_SERIAL),-s $(ADB_SERIAL))
+ANDROID_DATA := /sdcard/Android/data/io.github.xesf.silver/files
+ANDROID_SOURCE ?= data/Steam
+
+.PHONY: android android-install android-data
+android:
+	sh platforms/android/build.sh $(VERSION)
+
+android-install: android
+	$(ADB) install -r $(BUILD)/android/silver.apk
+
+android-data:
+	$(ADB) shell mkdir -p $(ANDROID_DATA)
+	$(ADB) push $(ANDROID_SOURCE)/. $(ANDROID_DATA)/
 
 clean:
 	rm -rf $(BUILD) $(TARGET)

@@ -10,13 +10,51 @@ homebrew SDK's own libraries):
 | macOS | `macos.m`, `posix.c` | AppKit + CoreGraphics, GameController, AudioToolbox | the scene viewer runs |
 | Linux, Steam Deck | `linux.c`, `posix.c` | X11 or Wayland, evdev, ALSA | planned |
 | Windows | `windows.c` | Win32 GDI, XInput, WASAPI | planned |
-| Android | `android.c`, `posix.c` | NativeActivity, EGL, AAudio (as `../sanitarium`) | planned |
+| Android | `android.c`, `posix.c` | NativeActivity, ANativeWindow, AAudio (as `../sanitarium`) | builds and installs (see below) |
 | PS Vita | `vita.c` | VitaSDK: GXM, SceCtrl, SceTouch, SceAudio | planned |
 | PSP | `psp.c` | PSPSDK: GU, SceCtrl, SceAudio | planned |
 
 The backend copied from `../sanitarium` gives the macOS window, the pads,
 the audio queue, case insensitive file names at any depth, the data and
 save folders.
+
+## Android
+
+`src/platforms/android.c` with `platforms/android/` (manifest, CMake
+list, `build.sh`, `push_card.sh`, the launcher icon). The backend is
+`../sanitarium`'s: a NativeActivity with no Java code, built with the
+SDK's NDK, aapt2 and apksigner, without Gradle; Android 8.0 (API 26) or
+later.
+
+- Video: the 8 bit frame expanded to 32 bit and scaled into the window,
+  keeping its shape, black around.
+- Input: a gamepad, or a handheld's built-in controls, is pad 0 (buttons,
+  d-pad or hat, both sticks, triggers); the touch screen gives touches;
+  a keyboard's keys, and Back is Escape.
+- Sound: one stereo AAudio stream, paused while the app is in the
+  background.
+- Files: the game data in the app's folder on shared storage,
+  `Android/data/io.github.xesf.silver/files/`, laid out as the Steam
+  release's folder: `silver/`, `fixed.pal` and `languages/` (1.8 GB), or
+  a CD's SILVER folder as `silver/`. The same folder on an SD card,
+  `/storage/<card>/Android/data/io.github.xesf.silver/files/`, is looked
+  at first. Saves and settings go in the app's private folder.
+- The launcher icon is drawn by `tools/android_icon.py`: no game art.
+
+Build, install and copy the data, with the device connected and USB
+debugging on (the Android SDK with an NDK, build-tools, a platform and
+CMake, and a JDK; set `ANDROID_HOME` if the SDK is not in
+`~/Library/Android/sdk`):
+
+```sh
+ABIS=arm64-v8a make android      # build/android/silver.apk; all ABIs without ABIS
+make android-install
+make android-data                # data/Steam to the device; ANDROID_SOURCE=<folder> for another
+```
+
+To an SD card (Android 11 and later keep adb out of `Android/data/`
+there): `ANDROID_DEBUGGABLE=1 make android-install`, then
+`sh platforms/android/push_card.sh data/Steam`.
 
 ## Screens
 

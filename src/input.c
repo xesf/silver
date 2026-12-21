@@ -16,6 +16,12 @@ struct input_state g_input;
  * release the action held on another. */
 static u32 s_keys_down;
 static u32 s_mouse_down;
+/* Touch (docs/controls.md): the first finger down is the pointer, its
+ * primary button held while it stays; a second finger meanwhile is the
+ * secondary button. NO_FINGER: none. */
+#define NO_FINGER (-1)
+static u32 s_touch_down;
+static int s_finger = NO_FINGER, s_second = NO_FINGER;
 static u32 s_pad_down;
 #define TYPED_FIRST 0x20            /* printable ASCII */
 #define TYPED_LAST 0x7E
@@ -181,6 +187,37 @@ void input_update(void)
                 }
             }
             break;
+        case PLATFORM_EVENT_TOUCH_DOWN:
+            g_input.last_device = INPUT_DEVICE_TOUCH;
+            if (s_finger == NO_FINGER) {
+                s_finger = e.code;
+                g_input.pointer_x = e.x;
+                g_input.pointer_y = e.y;
+                set_bit(&s_touch_down, INPUT_POINTER_PRIMARY, 1);
+                pressed_now |= 1u << INPUT_POINTER_PRIMARY;
+            } else if (s_second == NO_FINGER) {
+                s_second = e.code;
+                set_bit(&s_touch_down, INPUT_POINTER_SECONDARY, 1);
+                pressed_now |= 1u << INPUT_POINTER_SECONDARY;
+            }
+            break;
+        case PLATFORM_EVENT_TOUCH_MOVE:
+            if (e.code == s_finger) {
+                g_input.pointer_dx += e.x - g_input.pointer_x;
+                g_input.pointer_dy += e.y - g_input.pointer_y;
+                g_input.pointer_x = e.x;
+                g_input.pointer_y = e.y;
+            }
+            break;
+        case PLATFORM_EVENT_TOUCH_UP:
+            if (e.code == s_finger) {
+                s_finger = NO_FINGER;
+                set_bit(&s_touch_down, INPUT_POINTER_PRIMARY, 0);
+            } else if (e.code == s_second) {
+                s_second = NO_FINGER;
+                set_bit(&s_touch_down, INPUT_POINTER_SECONDARY, 0);
+            }
+            break;
         case PLATFORM_EVENT_TEXT:
             if (e.code >= TYPED_FIRST && e.code <= TYPED_LAST && typed < INPUT_TYPED_MAX) {
                 g_input.typed[typed++] = (char)e.code;
@@ -189,6 +226,8 @@ void input_update(void)
         case PLATFORM_EVENT_FOCUS_LOST:
             s_keys_down = 0;
             s_mouse_down = 0;
+            s_touch_down = 0;
+            s_finger = s_second = NO_FINGER;
             memset(s_arrow, 0, sizeof(s_arrow));
             break;
         default:
@@ -197,7 +236,7 @@ void input_update(void)
     }
     g_input.typed[typed] = 0;
     read_pads();
-    g_input.down = s_keys_down | s_mouse_down | s_pad_down;
+    g_input.down = s_keys_down | s_mouse_down | s_touch_down | s_pad_down;
 
     /* Steps from the movement vector, with repeat while held. */
     {
