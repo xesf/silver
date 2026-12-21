@@ -54,7 +54,6 @@ struct smacker {
     /* The Steam release's .smg (see smacker.c): */
     int smg;
     u8 *delta;              /* a frame's chunk, unpacked */
-    size_t second_frame;    /* offset of frame 1, where a ring goes on */
 };
 
 /* Opens a video, e.g. "intro/silver2.smk". 0 when missing or damaged.

@@ -56,6 +56,10 @@ struct wave_stream {
 int wave_stream_open(struct wave_stream *ws, u8 *file, size_t size);
 void wave_stream_close(struct wave_stream *ws);
 
+/* 1 while `ws` holds a sound: its file (a WAV), or its samples (an Ogg
+ * Vorbis file, decoded whole and its file freed). */
+int wave_stream_is_open(const struct wave_stream *ws);
+
 /* Frame `frame` (< frames): `channels` samples. */
 const s16 *wave_stream_frame(struct wave_stream *ws, u32 frame);
 

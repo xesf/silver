@@ -175,7 +175,7 @@ static struct stream *open_stream(const char *path)
     int i;
 
     for (i = 0; i < 4; i++) {
-        if (s.pool[i].wave.file == NULL) {
+        if (!wave_stream_is_open(&s.pool[i].wave)) {
             st = &s.pool[i];
             break;
         }
@@ -195,7 +195,7 @@ static struct stream *open_stream(const char *path)
 /* AIL_close_stream */
 static void close_stream(struct stream *st)
 {
-    if (st != NULL && st->wave.file != NULL) {
+    if (st != NULL && wave_stream_is_open(&st->wave)) {
         mixer_end(st->voice);
         wave_stream_close(&st->wave);
     }

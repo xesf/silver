@@ -300,6 +300,11 @@ void wave_stream_close(struct wave_stream *ws)
     memset(ws, 0, sizeof(*ws));
 }
 
+int wave_stream_is_open(const struct wave_stream *ws)
+{
+    return ws->file != NULL || ws->decoded != NULL;
+}
+
 const s16 *wave_stream_frame(struct wave_stream *ws, u32 frame)
 {
     u32 b;
