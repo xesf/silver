@@ -147,7 +147,7 @@ int sprite_bank_load(struct sprite_bank *bank, const char *name)
     }
     /* The original reads the size its first word gives (0x0044AB5E).
      * Ours: the Steam release's Russian FONT (languages/russian, made
-     * for its own port) gives a size its frames run past, and have
+     * for its own port) gives a size its frames run past, and has
      * bytes after the last frame; such a bank is read to the file's end
      * and the bytes after are left. */
     stale_size = rd_u32(bank->data) != size - 4;
