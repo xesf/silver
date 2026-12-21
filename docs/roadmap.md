@@ -53,7 +53,7 @@ ground, gold and the counters, picking up and dropping; the AI's
 behaviours (groups, sensing, waypoints, action lists with the talk
 states, swooping, perching, companions, followers, generators,
 wanderers) and several bosses' variants (the demon, the hounds, Angus,
-the dragade's coming); not yet behaviours 3, 4, 5 and 11, nor six of
+the dragade's coming, the Arena's fire boss); not yet behaviours 3, 4, 5 and 11, nor six of
 the list actions; combat (moves, damage, death, the dodge, projectiles,
 the wand); particle and composite effects; the game over.
 
@@ -71,7 +71,9 @@ arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: 
 are in no file of the game (the Steam intro plays).
 Next: the rest of the Spires and the orbs that remain, the later
 levels (the palace, Metalon, Deadgate and the end); the magic as the player
-casts it; the bosses' variants and behaviours still missing (variant
+casts it (magic.c: an attack in the stance with an orb readied, 0x005228C4;
+the Arena's fire boss and the Steproom's fishman, who holds the Fire Tree's
+key, are fought from range); the bosses' variants and behaviours still missing (variant
 16's fight, behaviour 7's level 2 tactics, a few others the log
 names); the potions that last a while (red, purple, black, the
 ethereal one), and the eating and drinking animations (food, the health
