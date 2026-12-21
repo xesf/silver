@@ -107,13 +107,13 @@ shots: $(TARGET)
 	    n=$$(echo $$s | tr / -); \
 	    ./$(TARGET) --scene=$$s --letterbox --shot=$(BUILD)/shots/$$n-4x3.ppm || exit 1; \
 	    for a in 16:10 16:9; do \
-	        ./$(TARGET) --scene=$$s --aspect=$$a \
+	        ./$(TARGET) --scene=$$s --aspect=$$a --wide \
 	            --shot=$(BUILD)/shots/$$n-$$(echo $$a | tr : x).ppm || exit 1; \
 	    done; \
 	done
 	@for a in 4:3 16:10 16:9; do \
-	    ./$(TARGET) --aspect=$$a --shot=$(BUILD)/shots/menu-$$(echo $$a | tr : x).ppm || exit 1; \
-	    ./$(TARGET) --aspect=$$a --new-game --shot=$(BUILD)/shots/start-$$(echo $$a | tr : x).ppm || exit 1; \
+	    ./$(TARGET) --aspect=$$a --wide --shot=$(BUILD)/shots/menu-$$(echo $$a | tr : x).ppm || exit 1; \
+	    ./$(TARGET) --aspect=$$a --wide --new-game --shot=$(BUILD)/shots/start-$$(echo $$a | tr : x).ppm || exit 1; \
 	done
 	@./$(TARGET) --model=DAVID --shot=$(BUILD)/shots/model-david.ppm
 	@./$(TARGET) --model=DAVID --anim=Run --frame=5 --shot=$(BUILD)/shots/model-david-run.ppm

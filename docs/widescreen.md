@@ -18,8 +18,10 @@ the output's shape:
 | wide | the whole frame |
 | 4:3 | the original 640 x 480, centred, with black bars at the sides |
 
-`--letterbox` starts in the 4:3 view. This works in the scene viewer
-today (`src/screen.c`).
+For now the game starts in the 4:3 view (ours), so that it can be
+compared with the original while the game itself is being finished;
+`--wide` starts in the wide view, and the toggle switches at any time
+(`src/screen.c`).
 
 ## What the scenes give
 

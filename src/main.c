@@ -48,7 +48,8 @@ static void usage(void)
            "  --scene=<name>     the scene viewer at a scene, e.g. haven/PATH; with\n"
            "                     --new-game the game there, once Davhouse made the hero\n"
            "  --aspect=<shape>   16:10 (default), 16:9 or 4:3\n"
-           "  --letterbox        start in the original 4:3 view\n"
+           "  --letterbox        start in the original 4:3 view (the default for now)\n"
+           "  --wide             start in the wide view\n"
            "  --shot=<file.ppm>  write one frame (the menu, or with --scene a scene) and quit\n"
            "  --ticks=N          with --shot: N logic ticks (1/70 s) later\n"
            "  --load=N           start with saved game N (the save folder's N.slv)\n"
@@ -84,7 +85,7 @@ int main(int argc, char **argv)
 {
     struct viewer_options opt;
     enum screen_aspect aspect = SCREEN_ASPECT_16_10;
-    int letterbox = 0;
+    int letterbox = 1;                  /* ours, for now: the original's 4:3 view first (--wide) */
     int list = 0, banks = 0, movies = 0, texts = 0, scripts = 0, frame = 0, viewer = 0;
     int new_game = 0;
     int ticks = 0;
@@ -165,6 +166,8 @@ int main(int argc, char **argv)
             opt.shot = v;
         } else if (strcmp(argv[i], "--letterbox") == 0) {
             letterbox = 1;
+        } else if (strcmp(argv[i], "--wide") == 0) {
+            letterbox = 0;
         } else if (strcmp(argv[i], "--banks") == 0) {
             banks = 1;
         } else if (strcmp(argv[i], "--list") == 0) {

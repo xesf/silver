@@ -776,7 +776,16 @@ static int play_take_exit(void)
             object_place_heroes(at);
         }
     } else if (play.exit.placed) {
-        object_place_heroes(play.exit.position);
+        /* 0x004466AC, 0x004B8A74: engine function 230's position is the
+         * view's: its middle there (0x004B8750, 320 x 240 up and left).
+         * The heroes stay where the scene's start put them: only a door
+         * places them (0x0053BC98, skipped for this exit, 0x004BBFEF). */
+        float x, y, depth;
+
+        if (play.camera_ok && camera_project(&play.camera, play.exit.position, &x, &y, &depth)) {
+            play.camera_x = x - (float)(g_screen.view_width / 2);
+            play.camera_y = y - (float)(g_screen.height / 2);
+        }
     }
     return 1;
 }

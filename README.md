@@ -96,7 +96,7 @@ Support/Silver` on macOS). `--language=<folder>` (`french`, `german`,
 ./silver --viewer                      # the scene viewer, first scene
 ./silver --scene=haven/PATH            # the scene viewer at a scene
 ./silver --scene=haven/PATH --aspect=16:9
-./silver --scene=haven/PATH --letterbox   # start in the original 4:3 view
+./silver --scene=haven/PATH --wide    # start in the wide view (4:3 is the default for now)
 ./silver --scene=haven/PATH --shot=out.ppm   # one frame to a file, no window
 ./silver --list                        # every scene background and its size
 ./silver --banks                       # every sprite bank and its frames
