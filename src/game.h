@@ -19,6 +19,7 @@ enum game_state {
     GAME_STATE_START_LOADED = 7,    /* a loaded game: no fade */
     GAME_STATE_SAVE_MENU = 8,       /* the save page (engine function 0) */
     GAME_STATE_PLAY_SMACKER = 9,    /* a Smacker cut scene, then the game */
+    GAME_STATE_INVENTORY = 10,      /* the inventory page, then the game or the map */
     GAME_STATE_MAP = 11,            /* the map of Jarrah, then the game */
     GAME_STATE_PLAY_GAME_AVI = 12,  /* an AVI, then the game */
     GAME_STATE_NEW_GAME = 15,

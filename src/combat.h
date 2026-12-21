@@ -112,6 +112,10 @@ int combat_play_general(int index, int slot, u32 state);
  * to their most. */
 void combat_heal(int index);
 
+/* silver.exe 0x0048A620 calc_weapon_stat: a weapon's damage in the
+ * character's hands, or a shield's defence; 0 for other items. */
+int combat_item_stat(u32 character, u32 item);
+
 /* Ours, for testing (route.h's hurt): n hit points taken, never below 1. */
 void combat_hurt(int index, int n);
 

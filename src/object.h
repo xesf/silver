@@ -31,6 +31,8 @@
 #define OBJECT_STATE_DOWN 6     /* a hero fallen (0x004DAC14); not sensed, not fought */
 #define OBJECT_STATE_DYING 27   /* its death plays (0x004DA28B); the scripts wait for it */
 #define OBJECT_NAME 0x24        /* the name as given, its kind letter first */
+#define OBJECT_HANDLE 0x68      /* a hero's name on the inventory page (engine function 265; 0x00450AA3) */
+#define OBJECT_PORTRAIT 0xCC    /* its BIGPORTS frame + 1, 0 none (ours: the original keeps the frame's address) */
 #define OBJECT_NAME_SIZE 40     /* with its NUL: "Object Name '%s' Too Long" */
 #define OBJECT_START_WORD 0x60  /* the place word it was made with (0x004C4C98) */
 #define OBJECT_MODEL 0x64       /* field kind 1 */

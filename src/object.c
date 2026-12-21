@@ -233,7 +233,6 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 #define NATIVE_SET_HANDLE 265       /* 0x00446984 (handle.c) */
 #define HANDLES 4                   /* pairs in the table */
 #define HANDLE_NONE (-1)
-#define OBJECT_HANDLE 0x68          /* the pair's first word; what reads it is not known */
 #define FLAGS_1C_ON_PANEL 0x04000000u /* set by engine function 259; read by the panel (not found yet) */
 #define NATIVE_TAG_ALL 264          /* 0x0042A190 */
 #define NATIVE_TEMPLATE_AI 81       /* 0x0048DFC0 */
@@ -1206,8 +1205,8 @@ static s32 native_on_panel(s32 object, s32 b, s32 c, s32 d)
 
 /* silver.exe 0x00446984: f265(character, n), pair n (0 to 3; -1 none)
  * of charstat.sct's table (variable 78): its first word goes in +0x68,
- * its second, unless -1, picks a frame of the panel's sprite bank
- * (0x00592A58) for +0xCC. Ours keeps no frame: nothing draws it yet. */
+ * its second, unless -1, picks a frame of BIGPORTS (0x00592A58) for
+ * +0xCC, the inventory page's portrait. */
 static s32 native_set_handle(s32 object, s32 n, s32 c, s32 d)
 {
     struct object *o = character_checked(object, NATIVE_SET_HANDLE);
@@ -1227,6 +1226,9 @@ static s32 native_set_handle(s32 object, s32 n, s32 c, s32 d)
         wr_u32(p + OBJECT_HANDLE, 0);
     } else if (pair != NULL) {
         wr_u32(p + OBJECT_HANDLE, rd_u32(pair));
+        if ((s32)rd_u32(pair + 4) != HANDLE_NONE) {
+            wr_u32(p + OBJECT_PORTRAIT, rd_u32(pair + 4) + 1);
+        }
     }
     return 0;
 }

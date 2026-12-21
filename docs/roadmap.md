@@ -64,9 +64,9 @@ to Velding, Verdante again for the city key, Rain's tavern, TownGate's
 bell and the boatman to Thaddeus, the vision of Silver's throne room,
 and the Spires as far as the Window (Jag and the dragade).
 
-The map of Jarrah and its travel (game state 11) are done; not yet: its
-opening from the inventory page (state 10, not done; and so by
-touch), the party's placement through
+The map of Jarrah and its travel (game state 11) are done, and the
+inventory page (state 10) that opens it by touch; not yet: the page's
+spell level marks, the party's placement through
 a map arrival (0x0053C225). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
 Next: the rest of the Spires and the orbs that remain, the later

@@ -7,6 +7,7 @@
 
 #include "banks.h"
 #include "input.h"
+#include "invpage.h"
 #include "object.h"
 #include "pie.h"
 #include "piemenu.h"
@@ -73,7 +74,7 @@ static struct {
 static const char *const BANK_NAMES[] = { "C_CARDS", "C_ITEMS", "SMALFONT" };
 static const int BANK_IDS[] = { BANK_CARDS, BANK_ITEMS, BANK_FONT_SMALL };
 
-static const struct sprite_bank *bank(int id)
+const struct sprite_bank *piemenu_bank(int id)
 {
     const struct sprite_bank *b = banks_get(id);
     int i;
@@ -96,7 +97,7 @@ static const struct sprite_bank *bank(int id)
 
 static void draw(int id, int frame, int x, int y)
 {
-    const struct sprite_bank *b = bank(id);
+    const struct sprite_bank *b = piemenu_bank(id);
 
     if (b == NULL || frame < 0 || frame >= b->frame_count) {
         return;
@@ -105,7 +106,7 @@ static void draw(int id, int frame, int x, int y)
                 g_screen.height);
 }
 
-static void draw_icon(u32 icon, int x, int y)
+void piemenu_draw_icon(u32 icon, int x, int y)
 {
     int index = (int)(icon / 2), i;
 
@@ -184,6 +185,13 @@ static void act(void)
     u32 icon, item;
 
     if (!pie_octant_view(s.character, s.node, s.octant, &child, &icon, &count)) {
+        return;
+    }
+    if (child == PIE_INVENT) {
+        /* 0x0044E273: BACKPACK's octant 0 opens the inventory page
+         * (0x004511DC), for the ring's hero (0x005D75CC). */
+        invpage_ask(s.character, 0);
+        piemenu_close();
         return;
     }
     if (child >= 0) {
@@ -303,20 +311,20 @@ void piemenu_draw(void)
             draw(BANK_ITEMS, i == s.octant ? FRAME_OCTANT_ON : FRAME_OCTANT, x, y);
             at(i, RADIUS_CARD, &cx, &cy);
             draw(BANK_CARDS, FRAME_CARD_FIRST + i, cx, cy);
-            draw_icon(item != 0 ? pie_item_icon(item) : icon, x, y);
+            piemenu_draw_icon(item != 0 ? pie_item_icon(item) : icon, x, y);
             continue;
         }
         item = pie_octant_choice(s.character, s.character, s.node, i);
         if (item == 0) {
             draw(BANK_ITEMS, FRAME_OCTANT, x, y);
             if (icon != 0xFFFFFFFFu && count != 0) {
-                draw_icon(icon, x, y);
+                piemenu_draw_icon(icon, x, y);
             }
             continue;
         }
         draw(BANK_ITEMS, i == s.octant && pie_can_ready(s.character, item) ? FRAME_OCTANT_ON : FRAME_OCTANT, x, y);
         if (count != 0) {
-            draw_icon(pie_item_icon(item), x, y);
+            piemenu_draw_icon(pie_item_icon(item), x, y);
         }
     }
 }

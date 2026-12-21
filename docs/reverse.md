@@ -57,7 +57,7 @@ handler that returns a value sets the next state. Names are ours.
 | 6, 8 | `state_in_game_menu` `0x00534454`, `state_save_menu` `0x0053442C` | Both run `menu_state_run` (`0x0053447C`) on a page over the parchment (`menu_parchment_enter(1)`), the speech paused: 6 the in-game menu (`0x0056ACD0`: LOAD, OPTIONS, QUIT, BACK), which Escape opens in the game (`0x00445229`); 8 the save page (`0x0056A570`: four slots, SAVE). `menu_run`'s 2 leaves the game (state 5), 4 or 6 goes back to it (state 1), 5 loads (state 7). |
 | 7, 15 | `game_new_init`, `game_level_enter` | Starts a game (loads `levels.sct`, ...), then state 1. |
 | 9 | `state_cut_smacker` `0x00444520` | A Smacker cut scene, `\silver\intro\<name>.smk` (engine function 203 `native_play_smacker` `0x0041DA5C` names it at `0x00591228`): `cut_smacker_open` (`0x0044455C`) centres it, `cut_smacker_frame` (`0x00444844`) shows a frame a call, fades from 0x22 frames before the end, and after the last goes back to state 1. One wider than 640 pans (`0x00444AA4`). |
-| 10 | `0x00451200` | In `pie.c`: the inventory page (the ring's BACKPACK, octant 0, `0x004511DC`), from which the map opens too. Not done. |
+| 10 | `0x00451200` | In `invpage.c`: the inventory page (the ring's BACKPACK, octant 0, `invpage_ask` `0x004511DC`), from which the map opens too. |
 | 11 | `state_map` `0x00535814` | The map of Jarrah (`teleport.c`): see "The map". Ours: `src/mapscreen.c`. |
 | 12 | `avi_play_file` | An AVI (engine function 204 `native_play_avi` `0x0041DA90` names it at `0x00591210`), then state 1. |
 | 13 | `0x004458EC` | The pause: `in_game_keys` (`0x00445650`) sets it on key 0x35 or the configured one, and draws `PAUSE`. |
@@ -1217,8 +1217,9 @@ sets engine variable 75 (`0x00693490`) to its place table;
 name, a token of the global text's MENU, and MENU's LATER.
 
 Engine function 11 (`map_allow` `0x00536A28`, called by H_Orout as the
-party leaves the Oracle) sets the word engine variable 76 points at
-(`0x006934BC`: levels.sct's first), sets `0x0056B7AC` and goes to
+party leaves the Oracle), when the word engine variable 76 points at
+(`0x006934BC`: levels.sct's first) is 0, sets it, keeps the hero
+`0x00435684` gives in `0x005D75CC`, sets `0x0056B7AC` and goes to
 state 10, the inventory page (`0x004511DC`; the page `0x00451200`
 checks `0x0056B7AC`); 144
 (`map_forbid` `0x00536A70`, in met_beam) clears it. In the game,
@@ -1244,6 +1245,51 @@ palette; 3: 180 ticks; 4: it fades; then the scene change of kind 5
 (`0x00693618`) to the place's level, scene and door (+8), and state 1.
 On arrival kind 5 takes the door like a door's (`0x004B8B0E`) and
 places the party from another list (`0x0053C225`, not known).
+
+## The inventory page
+
+`state_inventory` (`0x00451200`, state 10) shows, over a copy of the
+scene as it was (`0x0055CF50`), a hero's page (`invpage_draw`
+`0x00450990`). The ring's BACKPACK octant 0 (`0x0044E273`) and
+`map_allow` go to it through `invpage_ask` (`0x004511DC`, which only
+sets the state); the hero is `0x005D75CC`. Its first call plays 0x60
+(not when `0x0056B7AC` is set) and loads the MENU words
+(`invpage_load_words` `0x0045235C`: LEVEL, H_POINTS, MAGIC, STRENGTH,
+DEXT, R_SKILL, CONST, WISDOM, A_CLASS, DEFENCE, DAMAGE). With
+`0x0056B7AC` set (engine function 11) it closes after 0x32 ticks, its
+map button blinking (ticks & 7); else Escape or the right button close
+it (0x61), a click in the band x 0 to 0x218, y 0 to 0x60 shows the next
+hero (`0x0044F944`, only with more than one) and a click on the map
+button opens the map (`map_open_from_ring`), or plays 0x66.
+
+- `invpage_draw_stats` (`0x00450A10`): a box (`draw_box` `0x00403599`,
+  an outline in colour 0x0F, its corners rounded) at 0, 0, 0x218 x
+  0x60; the portrait (object +0xCC, a BIGPORTS frame engine function
+  265 picks; else C_CARDS 5 and 0) at 0x2C, 0x20 and +0x68's name
+  centred under it at y 0x42; two columns of statistics at x 0x5E and
+  0x154, a line every 0xB from y 8, the value 0xA8 on: level +4, hit
+  points +0x1C/+0x24, magic +0x20/+0x28, strength +8, dexterity +0xC;
+  ranged skill +0x10, constitution +0x18, wisdom +0x14, armour class
+  +0x2C. The item under the pointer: its name at y 0x44 and
+  `invpage_item_text` (`0x00452148`) at y 0x4E: by kind, a weapon's
+  level (+0x54, if any) and damage, a shield's defence (both
+  `calc_weapon_stat` `0x0048A620`: a weapon's largest of normal, slice
+  and lunge, worked as a hit's, 1.7 times with the hero's favourite;
+  a shield's +0x50's first word), a bow's level, a spell's level
+  (object +0x154), food's +N (+0x50).
+- `invpage_draw_panel` (`0x00450D70`): a box at 0x219, 0 (0x67 x 0x60);
+  the map button (C_ITEMS 10, 11 under the pointer) at 0x235, 0x17 if
+  variable 76's word is set; the money (C_ITEMS 2) at 0x261, 0x17 with
+  watched counter 0's value centred on it; C_ITEMS 0 and 9 at y 0x47
+  with counters 1 and 5 once variables 94 and 95's flags are set.
+- `invpage_draw_column` (`0x00450F58`), for nodes 2 to 11 at x 0x25 +
+  0x3F n, y 0x6A: the node's name, then from y + 0x2A, every 0x2B,
+  each octant's first item: C_ITEMS 4 behind the one under the pointer
+  (its sound `0x0053437C`), the icon, and with more than one, SMALFONT
+  1 and the count's digit at +8 and +14, +12. A spell's level mark
+  (C_ITEMS 12, shaded) is not done.
+- The text is SMALFONT, a letter every 6 pixels (`draw_small_text`
+  `0x00405C7A`; centred, `draw_small_text_centred` `0x0053D6E0`).
 
 ## Food and potions
 

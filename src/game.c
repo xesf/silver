@@ -23,6 +23,7 @@
 #include "fxscript.h"
 #include "input.h"
 #include "level.h"
+#include "invpage.h"
 #include "mapscreen.h"
 #include "menu.h"
 #include "options.h"
@@ -1391,6 +1392,11 @@ static enum game_state in_game_tick(void)
         screen_set_palette(palette);
     }
     screen_draw_bars();
+    if (invpage_asked() && !gameover_active()) {
+        invpage_open();
+        stream_pause_all(1);
+        return GAME_STATE_INVENTORY;
+    }
     if (play.next_state != 0) {
         enum game_state next = play.next_state;
 
@@ -1403,6 +1409,26 @@ static enum game_state in_game_tick(void)
         }
         return next;
     }
+    return GAME_STATE_IN_GAME;
+}
+
+/* ---- the inventory page -------------------------------------------------- */
+
+/* silver.exe 0x00451200 (state 10): the page over the scene as it was;
+ * its map button opens the map (0x005357B0, state 11). */
+static enum game_state inventory_tick(void)
+{
+    enum invpage_result r = invpage_tick();
+
+    screen_draw_bars();
+    if (r == INVPAGE_OPEN) {
+        return GAME_STATE_INVENTORY;
+    }
+    invpage_close();
+    if (r == INVPAGE_MAP && mapscreen_open(play.background.palette, play.level, play.scene)) {
+        return GAME_STATE_MAP;
+    }
+    stream_pause_all(0);
     return GAME_STATE_IN_GAME;
 }
 
@@ -1743,6 +1769,9 @@ static void game_state_step(void)
         break;
     case GAME_STATE_SAVE_MENU:
         g.state = save_menu_tick();
+        break;
+    case GAME_STATE_INVENTORY:
+        g.state = inventory_tick();
         break;
     case GAME_STATE_MAP:
         g.state = map_tick();

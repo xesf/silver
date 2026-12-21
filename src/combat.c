@@ -138,11 +138,11 @@ static void put(u32 address, u32 value)
     }
 }
 
-/* silver.exe 0x0046E4E0: the set by the weapon in the hand, as the
- * offset from the first. */
-static u32 set_of(u32 part)
+/* silver.exe 0x0046E4E0: the set an item is used with, as the offset
+ * from the first (its weapon class is this set's, below). */
+static u32 set_of_item(u32 weapon)
 {
-    u32 weapon = get(part + PART_70_WEAPON), entry;
+    u32 entry;
 
     if (weapon == 0 || (entry = get(weapon + ITEM_OBJECT_ENTRY)) == 0) {
         return 0;
@@ -154,6 +154,12 @@ static u32 set_of(u32 part)
         return 2 * SET_SIZE;
     }
     return 0;
+}
+
+/* The set by the weapon in the hand. */
+static u32 set_of(u32 part)
+{
+    return set_of_item(get(part + PART_70_WEAPON));
 }
 
 /* silver.exe 0x0046E4AC: the weapon class, 0x10000 for set 0 .. 0x50000
@@ -181,6 +187,8 @@ static u32 weapon_class(u32 part)
 /* The weapon's entry. */
 #define WEAPON_DAMAGE_KINDS 0x10
 #define WEAPON_TABLE ITEM_STATS         /* {normal, slice, turn, lunge} damage */
+#define TABLE_SLICE 1                   /* its words */
+#define TABLE_LUNGE 3
 #define WEAPON_LEVEL 0x54               /* (0x0048A8C3); a stacking item's count (items.h) */
 #define WEAPON_KIND_SWORD KIND_1
 #define WEAPON_KIND_7 KIND_7
@@ -876,6 +884,56 @@ void combat_heal(int index)
     if (st != 0) {
         put(st + STATS_HIT_POINTS, get(st + STATS_HIT_POINTS_MOST));
     }
+}
+
+/* silver.exe 0x0048A620 calc_weapon_stat: what the inventory page shows
+ * of a weapon (kinds 1 and 7), its damage in the character's hands, the
+ * largest of its normal, slice and lunge, as a hit's (weapon_damage) but
+ * neither the target's nor the move's; of a shield (kind 3), its
+ * defence. 0 for others ("passed a non weapon or shield"). */
+int combat_item_stat(u32 character, u32 item)
+{
+    u32 st = get(character + OBJECT_STATS), entry = get(item + ITEM_OBJECT_ENTRY), table;
+    u32 kind = get(entry + ITEM_KIND);
+    float d, measure, most;
+    int level, at, i;
+
+    if (st == 0 || entry == 0) {
+        return 0;
+    }
+    if (kind == ITEM_KIND_SHIELD) {
+        return (int)(s32)get(entry + WEAPON_TABLE);
+    }
+    if (kind != WEAPON_KIND_SWORD && kind != WEAPON_KIND_7) {
+        return 0;
+    }
+    level = (int)(s32)get(st + STATS_LEVEL);
+    at = (int)(s32)get(entry + WEAPON_LEVEL);
+    if (at >= level) {
+        measure = stat(st, STATS_STRENGTH);
+        at = level;
+    } else {
+        measure = stat(st, STATS_STRENGTH_BASE);
+        for (i = 1; i < at; i++) {
+            measure = (float)(measure * 0.3 + measure);
+        }
+    }
+    at = at < 1 ? 1 : at > LEVEL_TOP ? LEVEL_TOP : at;
+    table = get(entry + WEAPON_TABLE);
+    d = (float)(s32)get(table);
+    most = (float)(s32)get(table + 4 * TABLE_LUNGE);
+    d = most > d ? most : d;
+    most = (float)(s32)get(table + 4 * TABLE_SLICE);
+    d = most > d ? most : d;
+    for (i = 1; i < at; i++) {
+        d = (float)(d * 0.2 + d);
+    }
+    d = measure / LEVEL_MEASURE[at] * d * 0.5f;
+    if (((set_of_item(item) / SET_SIZE + 1) << 16) == get(st + STATS_FAVOURITE_CLASS)
+        && (u32)items_index(entry) == get(st + STATS_FAVOURITE_ITEM)) {
+        d = (float)(d * 1.7);
+    }
+    return (int)(d + 0.5);
 }
 
 void combat_hurt(int index, int n)

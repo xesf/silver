@@ -41,7 +41,9 @@ Direct control instead of click to move:
 | Ranged weapon, spell (in stance) | aims at the nearest enemy in front; R1 / L1 change target |
 | Next hero; all heroes | d-pad left / right; d-pad up |
 | Answer a question in a conversation (Nee / Ja) | d-pad or stick left / right, then A |
-| The map of Jarrah (once the Oracle allows it) | Select |
+| The inventory page | the ring's BACKPACK, then its first octant |
+| On the inventory page: an item, the map's button; use it; the next hero; close | d-pad; A; R1; B or Y |
+| The map of Jarrah (once the Oracle allows it) | Select, or the inventory page's button |
 | On the map: the next place that way; go there; close | d-pad or stick; A; B or Select |
 | Wide / 4:3 view | R3 |
 | Menu | Start |
@@ -85,7 +87,8 @@ gestures:
 | Use, talk, pick up | tap on the thing |
 | Select heroes | tap a portrait; drag a box |
 | Combat | hold two fingers (stance), swipe with one: the original's gestures |
-| The map | from the inventory page, as the original (`0x004514D7`, the page not done yet); on it, tap a place, drag to scroll |
+| The inventory page | the ring's BACKPACK, then its first octant; tap an item to read it, the statistics for the next hero |
+| The map | the inventory page's button, as the original (`0x004514D7`); on it, tap a place, drag to scroll |
 | Inventory, rings | the on screen buttons |
 
 ## Keyboard and mouse

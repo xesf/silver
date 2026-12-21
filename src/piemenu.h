@@ -18,6 +18,7 @@
 #define SLV_PIEMENU_H
 
 #include "silver.h"
+#include "sprite.h"
 
 /* Opens the ring for hero object `index` around (x, y), frame pixels.
  * silver.exe 0x0044DAB0 select_char_by_player */
@@ -34,5 +35,13 @@ int piemenu_choose(int octant);
 
 /* Draws it over the scene. silver.exe 0x004526CC */
 void piemenu_draw(void);
+
+/* A sprite bank by its id, loaded when first asked (the ring's and the
+ * item icons'). NULL when there is none. */
+const struct sprite_bank *piemenu_bank(int id);
+
+/* An item icon (its entry's +0x34, silver.exe's table 0x00568004) at
+ * frame x y. */
+void piemenu_draw_icon(u32 icon, int x, int y);
 
 #endif /* SLV_PIEMENU_H */
