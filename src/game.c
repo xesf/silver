@@ -413,7 +413,20 @@ static void play_close(void)
 #define START_HERO_LEVEL "VERDANTE"
 #define START_HERO_SCENE "Davhouse"
 
-static const char *g_start_scene;   /* game_options.scene */
+static const char *g_start_scene;   /* The engine functions this file gives the scripts. */
+static void play_set_natives(void)
+{
+    script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
+    script_set_native(NATIVE_SET_HOME, native_set_home);
+    script_set_native(NATIVE_GO_THROUGH_DOOR, native_through_door);
+    script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
+    script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
+    script_set_native(NATIVE_BRIGHTNESS, native_brightness);
+    script_set_native(NATIVE_PLAY_SMACKER, native_play_smacker);
+    script_set_native(NATIVE_PLAY_AVI, native_play_avi);
+}
+
+/* game_options.scene */
 
 static enum game_state game_new(void)
 {
@@ -430,16 +443,9 @@ static enum game_state game_new(void)
         play_close();
         return GAME_STATE_MAIN_MENU;
     }
-    script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
-    script_set_native(NATIVE_SET_HOME, native_set_home);
-    script_set_native(NATIVE_GO_THROUGH_DOOR, native_through_door);
+    play_set_natives();
     memset(s_homes, 0, sizeof(s_homes));
     memset(s_walkers, 0, sizeof(s_walkers));
-    script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
-    script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
-    script_set_native(NATIVE_BRIGHTNESS, native_brightness);
-    script_set_native(NATIVE_PLAY_SMACKER, native_play_smacker);
-    script_set_native(NATIVE_PLAY_AVI, native_play_avi);
     history_new_game();
     door_lock_all();                    /* 0x004464E0 */
     script_set_variable(SCRIPT_VAR_83, -1);     /* 0x00445E58's 0x0042AA7C */
@@ -965,11 +971,7 @@ int game_check_scenes(void)
     history_new_game();
     particle_init_natives();
     fxscript_init_natives();
-    script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
-    script_set_native(NATIVE_EXIT_SCENE, native_exit_scene);
-    script_set_native(NATIVE_SET_HOME, native_set_home);
-    script_set_native(NATIVE_GO_THROUGH_DOOR, native_through_door);
-    script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
+    play_set_natives();
     for (level = 0; level < level_count(); level++) {
         for (scene = 0; scene < level_scene_count(level); scene++) {
             scenes++;
