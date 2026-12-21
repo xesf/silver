@@ -8,6 +8,8 @@
 #include "dialog.h"
 #include "font.h"
 #include "object.h"
+#include "piemenu.h"
+#include "script.h"
 #include "screen.h"
 #include "sprite.h"
 #include "text.h"
@@ -79,6 +81,10 @@ static const char *const PORTRAITS[] = {
 };
 #define PORTRAIT_COUNT ((int)(sizeof(PORTRAITS) / sizeof(PORTRAITS[0])))
 
+static int s_placed;                /* the box's place, for the line s_placed_line */
+static unsigned s_placed_line;
+static int s_place_x, s_place_y;    /* x in the picture, y in the frame */
+
 static struct sprite_bank s_portraits;
 static int s_portraits_loaded;
 
@@ -105,20 +111,30 @@ static int portrait_frame(const char *speaker)
     return -1;
 }
 
-/* silver.exe 0x00403373: the portrait, then its border, about one point.
- * Not done: the right hand side (the box's +0x84), the gate 0x00592A9C
- * and the heroes' mark under it (0x0053D6E0, from engine function 265). */
+/* silver.exe 0x00403373: the portrait, then its border, about one point,
+ * and under it the speaker's name (object +0x68, engine function 265's)
+ * in the small font. Not done: the right hand side (the box's +0x84) and
+ * the gate 0x00592A9C. */
+#define NAME_DY 0x2E                /* 0x004033C8 */
 static void draw_portrait(const char *speaker, int bx, int by)
 {
     int frame = portrait_frame(speaker);
     int x = bx + PORTRAIT_X, y = by + PORTRAIT_Y;
+    u32 object = object_find_speaker(speaker), handle;
+    const u8 *p;
 
-    if (frame < 0 || !s_portraits_loaded || frame >= s_portraits.frame_count) {
-        return;
+    if (frame >= 0 && s_portraits_loaded && frame < s_portraits.frame_count) {
+        sprite_draw(&s_portraits, frame, x, y, g_screen.pixels, g_screen.width, 0, 0, g_screen.width,
+                    g_screen.height);
     }
-    sprite_draw(&s_portraits, frame, x, y, g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
-    sprite_draw(&s_portraits, PORTRAIT_BORDER, x, y, g_screen.pixels, g_screen.width, 0, 0, g_screen.width,
-                g_screen.height);
+    if (s_portraits_loaded) {
+        sprite_draw(&s_portraits, PORTRAIT_BORDER, x, y, g_screen.pixels, g_screen.width, 0, 0, g_screen.width,
+                    g_screen.height);
+    }
+    p = object != 0 ? script_memory(object + OBJECT_HANDLE, 4) : NULL;
+    if (p != NULL && (handle = rd_u32(p)) != 0) {
+        piemenu_small_text(script_string(handle), x, y + NAME_DY, 1);
+    }
 }
 
 int textbox_init(void)
@@ -374,7 +390,17 @@ void textbox_draw(const struct camera *camera, int origin_x, int origin_y, int p
             have_table = 1;
         }
     }
-    place(camera, origin_x, origin_y, picture_width, speaker != NULL ? speaker : "", &bx, &by);
+    /* 0x0042BDD0: the box is placed as the line starts and stays. Ours
+     * keeps its place in the picture, so it moves with the view. */
+    if (!s_placed || s_placed_line != dialog_line_serial()) {
+        place(camera, origin_x, origin_y, picture_width, speaker != NULL ? speaker : "", &bx, &by);
+        s_placed = 1;
+        s_placed_line = dialog_line_serial();
+        s_place_x = bx - origin_x;
+        s_place_y = by;
+    }
+    bx = s_place_x + origin_x;
+    by = s_place_y;
     draw_box(bx, by, have_table ? table : NULL);
     draw_portrait(speaker != NULL ? speaker : "", bx, by);
     for (line = 0; text != NULL && line < lines_fit() && line < LINES_MAX; line++) {

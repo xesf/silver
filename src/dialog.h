@@ -87,6 +87,10 @@ void dialog_update(void);
  * *colour. */
 const char *dialog_subtitle(const char **speaker, const char **colour);
 
+/* Ours: a number that changes as each line starts (the text box is
+ * placed then, 0x0042BDD0). */
+unsigned dialog_line_serial(void);
+
 /* Gives the scripts the conversation and timer functions. */
 void dialog_init_natives(void);
 

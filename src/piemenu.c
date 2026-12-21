@@ -106,6 +106,31 @@ static void draw(int id, int frame, int x, int y)
                 g_screen.height);
 }
 
+/* silver.exe 0x00405C7A: text in SMALFONT, capitals, a letter every 6
+ * pixels; 0x0053D6E0 centres it on x. */
+#define SMALL_GLYPH_W 6
+void piemenu_small_text(const char *text, int x, int y, int centred)
+{
+    const struct sprite_bank *b = piemenu_bank(BANK_FONT_SMALL);
+
+    if (text == NULL || b == NULL) {
+        return;
+    }
+    if (centred) {
+        x -= (int)strlen(text) * SMALL_GLYPH_W / 2;
+    }
+    for (; *text != '\0'; text++, x += SMALL_GLYPH_W) {
+        int c = (unsigned char)*text;
+
+        if (c >= 'a' && c <= 'z') {
+            c -= 'a' - 'A';
+        }
+        if (c != ' ' && c < b->frame_count) {
+            sprite_draw(b, c, x, y, g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
+        }
+    }
+}
+
 void piemenu_draw_icon(u32 icon, int x, int y)
 {
     int index = (int)(icon / 2), i;

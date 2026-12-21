@@ -40,6 +40,10 @@ void piemenu_draw(void);
  * item icons'). NULL when there is none. */
 const struct sprite_bank *piemenu_bank(int id);
 
+/* silver.exe 0x00405C7A, 0x0053D6E0: text in the small font at frame
+ * x y, or centred on x. */
+void piemenu_small_text(const char *text, int x, int y, int centred);
+
 /* An item icon (its entry's +0x34, silver.exe's table 0x00568004) at
  * frame x y. */
 void piemenu_draw_icon(u32 icon, int x, int y);

@@ -63,7 +63,6 @@
 #define COUNT_DX 8
 #define COUNT_DIGIT_DX 14
 #define COUNT_DY 12
-#define GLYPH_W 6                           /* the page's text, a letter every 6 pixels (0x00405C7A) */
 #define HEROES_BAND_W 0x218                 /* a click above y 0x60 left of it: the next hero (0x0045137C) */
 
 #define SHOWING_MAP_TICKS 0x32              /* 0x00451502 */
@@ -238,27 +237,14 @@ static int frame_hit(int bank, int frame, int x, int y)
     return px >= f->x_offset && px < f->x_offset + f->width && py >= f->y_offset && py < f->y_offset + f->height;
 }
 
-/* silver.exe 0x00405C7A: text in capitals, a letter every 6 pixels. */
 static void draw_text(const char *text, int x, int y)
 {
-    const struct sprite_bank *b = piemenu_bank(BANK_TEXT);
-
-    for (; b != NULL && text != NULL && *text != '\0'; text++, x += GLYPH_W) {
-        int c = (unsigned char)*text;
-
-        if (c >= 'a' && c <= 'z') {
-            c -= 'a' - 'A';
-        }
-        if (c != ' ' && c < b->frame_count) {
-            sprite_draw(b, c, fx(x), y, g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
-        }
-    }
+    piemenu_small_text(text, fx(x), y, 0);
 }
 
-/* silver.exe 0x0053D6E0: centred on x. */
 static void draw_text_centred(const char *text, int x, int y)
 {
-    draw_text(text, x - (int)strlen(text) * GLYPH_W / 2, y);
+    piemenu_small_text(text, fx(x), y, 1);
 }
 
 static const char *word(int w)

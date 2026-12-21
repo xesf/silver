@@ -388,6 +388,8 @@ static void box_tick(void)
     }
 }
 
+static unsigned s_line_serial;          /* ours: counts the lines started */
+
 /* silver.exe 0x0042B9F8 dialog_start_line, the parts done. */
 static void start_line(int index)
 {
@@ -397,6 +399,7 @@ static void start_line(int index)
 
     d.line = 1;
     d.line_mode = 0;
+    s_line_serial++;
     slv_log("line %s, %s, at tick %u\n", t->key, t->speaker, (unsigned)g_tick_count);
     if (object_find_speaker(t->speaker) == 0) {
         /* The original does not start it; the line ends next tick. */
@@ -519,6 +522,11 @@ void dialog_update(void)
         }
         break;
     }
+}
+
+unsigned dialog_line_serial(void)
+{
+    return s_line_serial;
 }
 
 const char *dialog_subtitle(const char **speaker, const char **colour)
