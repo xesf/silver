@@ -68,12 +68,25 @@ monastery (Cagen joins), LOCTOMON's mad monks, MonkCave's monk, Whittle's
 scroll, the ethereal potion's look into the past (Ruben's death) and
 Ruben's mill, where Chiaro is met and the lightning orb is found.
 
+Played by hand with save points so far, not yet in the route: from the
+camp to the Turret and Glass' palace (the Bronze Key from the Tarasque
+in SWAMP3 unlocks it), the throne room's blue draco (its take-off, then
+a plain fight), back to the camp (Ben's news of the ambush at Chains,
+Fatbob's password), Mildew's cellar, RAY_SEC's bell rung with a spell,
+the sewers to the valve spanner, the sluice opened in AdeSew02 (Silver
+with Khan and Glass on his throne), the Temple (the skaven kill
+Muscles), the Rat God and the acid orb, River, Rain_W and CLD_RD_3 to
+FLD_KNGT, R_Bridge, Bunks, RayRound and RayStair (Khan's ambush) as far
+as RayJoin. There an orc of a wandering generator stays on a ledge and
+the way on stays shut: the walk zones' links it would come down by
+are not followed yet.
+
 The map of Jarrah and its travel (game state 11) are done, and the
 inventory page (state 10) that opens it by touch; a party arriving by
 a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
-Next: the orbs that remain (acid, time, light), the later
+Next: RayJoin's ledge, then Chains; the orbs that remain (time, light), the later
 levels (the palace, Metalon, Deadgate and the end); the rest of the player's
 magic (the bolts are done: an attack with an orb readied casts at the
 nearest foe; not yet the casts at oneself or a friend, life and time,

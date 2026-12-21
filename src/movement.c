@@ -54,6 +54,7 @@
 #define DROP_GAP 1.0f               /* ours: a floor lower than this is another one */
 #define DROP_STEP 16.0f             /* ours: how far forward each try looks for floor */
 #define DROP_REACH 1024.0f          /* ours: no further */
+#define DROP_WAYS 8                 /* ours: the ways it looks */
 #define DOOR_LETTERS 8              /* 0x0042EC0C: a door is 0 .. 7 */
 
 /* What the flight reads of the object (silver.exe 0x004883DC). */
@@ -1034,7 +1035,8 @@ static s32 native_aim_at(s32 object, s32 other, s32 c, s32 d)
  * when it is near, else 0x23 and a jump down in steps (0x004E19E8,
  * the floor looked up at each, its velocity movement +0x58). Ours: at
  * once, on the first floor below its own (a perch, a walk zone no other
- * joins) straight down or forward along its facing. */
+ * joins) straight down, else the nearest ahead or about it: eight
+ * ways, its facing first. */
 int movement_drop(int i)
 {
     u32 object = object_address(i);
@@ -1052,15 +1054,21 @@ int movement_drop(int i)
     s_fliers[i].count = 0;
     set_moving((u32)object, 0);
     if (s_map != NULL) {
-        float out = 0, fx = sinf(v.angle / DEGREES_A_RADIAN), fz = cosf(v.angle / DEGREES_A_RADIAN);
+        float out;
+        int way;
 
-        for (zone = -1; zone < 0 && out <= DROP_REACH; out += DROP_STEP) {
-            zone = scenemap_zone_below(s_map, v.position[0] + fx * out, v.position[1], v.position[2] + fz * out, DROP_GAP);
-            if (zone >= 0) {
-                v.position[0] += fx * out;
-                v.position[2] += fz * out;
-                v.position[1] = scenemap_floor(s_map, zone, v.position[0], v.position[2]);
-                object_place(i, v.position, v.angle);
+        for (out = 0; zone < 0 && out <= DROP_REACH; out += DROP_STEP) {
+            for (way = 0; zone < 0 && way < DROP_WAYS; way++) {
+                float a = (v.angle + 360.0f * (float)way / DROP_WAYS) / DEGREES_A_RADIAN;
+                float x = v.position[0] + sinf(a) * out, z = v.position[2] + cosf(a) * out;
+
+                zone = scenemap_zone_below(s_map, x, v.position[1], z, DROP_GAP);
+                if (zone >= 0) {
+                    v.position[0] = x;
+                    v.position[2] = z;
+                    v.position[1] = scenemap_floor(s_map, zone, x, z);
+                    object_place(i, v.position, v.angle);
+                }
             }
         }
     }

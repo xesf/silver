@@ -59,6 +59,13 @@ int player_use_spot(int id);
  * need be), of model `model` unless NULL; 0 when none lies there. */
 int player_pick_up(const char *model);
 
+/* Whether the player has a scene to act in (its map and view, which
+ * the frame's camera gives it). */
+int player_in_scene(void);
+
+/* The selected hero wields (pie_ready) its pie's item of that model. */
+int player_ready_named(const char *model);
+
 /* The use action (A): the focused thing used, as the player does. 0 when
  * nothing is in focus. */
 int player_use_focus(void);
@@ -71,9 +78,13 @@ int player_attack(int kind);
 int player_fight(void);
 int player_use_door(int letter);
 
-/* For route.h: the letter of the scene's door to scene `name` (any
- * case), an open one first; -1 when there is none. */
+/* For route.h: the scene's door to scene `name` (any case), an open
+ * one first: its place in the scene map, or -1 when there is none. */
 int player_door_to(const char *name);
+
+/* Uses the scene map's door N (its place in the map: two doors may
+ * share a letter). */
+int player_use_door_at(int n);
 
 /* A script sends a character out by a door (engine function 44): the
  * first selected hero takes the party through it, whatever its flags.

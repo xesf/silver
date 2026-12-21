@@ -2052,3 +2052,42 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`show_queue_clear` `0x0053CBD4`); opening the ring closes the panel.
 - Engine function 241 (`charfx_ethereal_step`, `0x004E7BFC`, charfx.c):
   the ethereal look's step on a character (8 down to 4). Not done.
+
+## Glass' palace to Chains
+
+- Behaviour 2's variant 11 (`ai_variant_draco`, `0x004A1D8C`,
+  ai_drag.c, 26 states, table `0x004A1FFC`): the blue draco of
+  PALACE33. State 0 sets its flags, its death routine (`0x004A3F78`)
+  and the enemy panel; state 1 waits 100 ticks and plays general 0x22
+  under the animation set "dracob" (`char_set_anim` `0x0046DF18`);
+  state 2 waits for its height, then the camera (`0x005D6FD8`) and an
+  effect on the leader, and plays 0x21; state 3 counts 200 ticks while
+  the heroes look up: the leader (character 1, f105) plays 0x0D, 0x40
+  and 0x0E, the second hero 0x41, the third 0x43 (f112 and f126 but the
+  leader). PALACE33 gives the control back once its state is past 3.
+  Done: states 0 to 3 as far as the animations go; then it fights as
+  the hounds do.
+- A shot strikes a hotspot: `projectile_scene_hit` (`0x0050AED4`)
+  casts the shot's way this tick at the scene's polygons
+  (`0x004C082C`), and `scene_note_struck_spot` (`0x004C12D8`) puts the
+  polygon's +0x25, when it is 18 to 25, in script variable 67
+  (`g_spot_struck`, `0x00565D24`). `scene_leave` clears it with
+  variable 39 (`0x004BB503`, `0x004BB50D`). RAY_SEC's bell (hotspot 18)
+  opens the way to the sewers when a shot strikes it. Ours tests the
+  struck hotspots only, and the gamepad's attack aims at the nearest
+  one when no foe is near.
+- Start word 18 (`char_start_drop`, `0x004C51B8`): the face under the
+  character (`0x004DD6B8`, else "No face under %s start position"),
+  then the drop's events (`char_drop_start` `0x004E18A0` among them).
+  Ours drops it at once (movement_drop).
+- Actions 27 (`0x004AE088`, its tick `0x004AE228`): `char_drop_down`,
+  on once it stands. Action 28 (`ai_action_anim_times_start`
+  `0x004AE3E4`, `ai_action_anim_times_tick` `0x004AE5D4`): an animation
+  played so many times (its second argument), started once the
+  character stands; a play counts when the animation starts again or
+  another plays. The action table is `0x00565884`, 12 bytes an action
+  (start, tick, argument count).
+- The Temple's skaven kill Muscles with action 12: ours lets a script's
+  move hit a character of any other side.
+- The variants' table (`0x00564144`, 0xB0 apart) has 11 at
+  `0x004A1D8C`.

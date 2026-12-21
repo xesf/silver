@@ -114,6 +114,7 @@ static struct mover {
     float point[3];
     int playing;                        /* a move plays; the character stands when it ends */
     int strikes;                        /* the move may hit, once, at its middle (ours) */
+    int any_side;                       /* ours: a script's move, which hits whoever is in front */
     int dying;                          /* ours: it leaves the game when its death animation ends */
     int down;                           /* a hero fallen: it pants on the ground */
     int target;                         /* function 199's, its pool index + 1, or 0 */
@@ -405,6 +406,7 @@ static int play(int index, int kind, int general, u32 state)
     charanim_play(index, handle, 0);
     s_moves[index].playing = 1;
     s_moves[index].strikes = !general && state == STATE_MOVE;
+    s_moves[index].any_side = 0;
     return 1;
 }
 
@@ -573,6 +575,15 @@ int combat_busy(int index)
     return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].playing;
 }
 
+int combat_move_any(int index, int kind, const float point[3])
+{
+    if (!combat_move(index, kind, point)) {
+        return 0;
+    }
+    s_moves[index].any_side = 1;
+    return 1;
+}
+
 /* The sides that fight each other: a hero and an enemy. */
 int combat_foes(u32 a, u32 b)
 {
@@ -693,7 +704,10 @@ static void hurt(int attacker, int target)
     }
 }
 
-/* Ours: a move at its middle hits the foes in front within reach; one
+#define SIDES (OBJECT_FLAG_HERO | OBJECT_FLAG_NPC | OBJECT_FLAG_ENEMY)
+
+/* Ours: a move at its middle hits the foes in front within reach (a
+ * script's move, combat_move_any, any character of another side); one
  * dodging or parrying is not hit. A hit counts at part +0x70's +0x3C
  * (as 0x004E09F0 does) and plays "HitFace". Not done: the damage, the
  * knock back. */
@@ -713,7 +727,9 @@ static void strike(int index)
         u32 other = object_address(i), state;
         float dx, dz, d;
 
-        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)) {
+        if (i == index || other == 0 || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)
+            || !(combat_foes(address, other) || (s_moves[index].any_side && (get(other + OBJECT_FLAGS) & SIDES)
+                                                  && !(get(other + OBJECT_FLAGS) & get(address + OBJECT_FLAGS) & SIDES)))) {
             continue;
         }
         dx = t.position[0] - v.position[0];

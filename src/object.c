@@ -70,14 +70,14 @@ enum {
     START_541CA4,               /* 11, 12, 15: a chest already open (treasure.h) */
     START_541A80,               /* 14: a shut chest */
     START_5422EC,               /* 17: not done */
-    START_4C51B8,               /* 18: not done */
+    START_DROP,                 /* 18: 0x004C51B8, it drops to the floor under it */
     START_53DBB0                /* 19: not done */
 };
 static const u8 START_OF_WORD[START_WORDS] = {
     START_NONE, START_STAND, START_STAND, START_STAND, START_STAND, START_STAND,
     START_STAND, START_STAND, START_STAND, START_STAND, START_STAND,
     START_541CA4, START_541CA4, START_STAND, START_541A80, START_541CA4,
-    START_HOVER, START_5422EC, START_4C51B8, START_53DBB0
+    START_HOVER, START_5422EC, START_DROP, START_53DBB0
 };
 #define FLAG_FLIES 0x40000u     /* +0x22 bit 4: behaviour 10 flies it, it hovers */
 #define FLAGS_18_HOVER 0x800u   /* +0x19 bit 8, set by 0x004C4D78; not read yet */
@@ -545,6 +545,17 @@ static void start_state(u8 *object, int index)
         break;
     case START_STAND:
         wr_u32(object + OBJECT_STATE, OBJECT_STANDING);
+        break;
+    case START_DROP:
+        /* silver.exe 0x004C51B8: the face under it (0x004DD6B8, "No face
+         * under %s start position"), then the drop's events
+         * (char_drop_start 0x004E18A0, 0x00425AE4, 0x004C3D44,
+         * 0x004DE63C). Ours: it stands and drops at once (movement_drop,
+         * as f41's). */
+        wr_u32(object + OBJECT_STATE, OBJECT_STANDING);
+        if (!movement_drop(index)) {
+            slv_log("No face under %s start position\n", (const char *)object + OBJECT_NAME);
+        }
         break;
     case START_541A80:
     case START_541CA4:

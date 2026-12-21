@@ -78,7 +78,14 @@ struct scenemap_door {
 struct scenemap_spot {
     int id;                     /* 2 .. 34 */
     float centre[3];            /* its vertices' mean (ours) */
+    int vertex_count;
+    const u8 *vertices;         /* u16 vertex numbers, in the chunk */
 };
+
+/* The hotspots a shot strikes rather than the player uses (0x004C12F2):
+ * script variable 67 takes the number (a bell in Lower Rain's sewers). */
+#define SPOT_STRUCK_FIRST 18
+#define SPOT_STRUCK_LAST 25
 
 /* A walk zone: a convex polygon of the floor. */
 struct scenemap_zone {
@@ -134,6 +141,11 @@ int scenemap_zone_near(const struct scenemap *map, float x, float y, float z);
 /* Of the walk zones under x z, the highest whose floor is below height
  * y by more than `gap`, or -1. */
 int scenemap_zone_below(const struct scenemap *map, float x, float y, float z, float gap);
+
+/* The struck hotspot (SPOT_STRUCK_FIRST .. LAST) the segment a b goes
+ * through: its place in map->spot, or -1 (silver.exe 0x004C082C, the
+ * part that tests a polygon). */
+int scenemap_spot_crossed(const struct scenemap *map, const float a[3], const float b[3]);
 
 /* A zone's floor height at x z. */
 float scenemap_floor(const struct scenemap *map, int zone, float x, float z);

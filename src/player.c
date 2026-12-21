@@ -16,6 +16,7 @@
 #include "level.h"
 #include "movement.h"
 #include "object.h"
+#include "pie.h"
 #include "piemenu.h"
 #include "player.h"
 #include "screen.h"
@@ -218,6 +219,36 @@ static int focus(int index, const struct object_view *hero_view)
     return best;
 }
 
+/* Ours: where an attack goes: the nearest foe, else (as the gamepad
+ * has no pointer to aim with) the nearest hotspot a shot strikes
+ * (SPOT_STRUCK_FIRST .. LAST) within SPOT_AIM_REACH; the hero turns to it;
+ * NULL: straight ahead. */
+#define SPOT_AIM_REACH 2500.0f      /* ours */
+static const float *aim(int index, float at[3])
+{
+    struct object_view v;
+    float best = SPOT_AIM_REACH * SPOT_AIM_REACH;
+    int i, found = 0;
+
+    if (combat_nearest_foe(index, at) >= 0) {
+        return at;
+    }
+    if (s_map == NULL || !object_view(index, &v)) {
+        return NULL;
+    }
+    for (i = 0; i < s_map->spot_count; i++) {
+        const struct scenemap_spot *spot = &s_map->spot[i];
+        float dx = spot->centre[0] - v.position[0], dz = spot->centre[2] - v.position[2];
+
+        if (spot->id >= SPOT_STRUCK_FIRST && spot->id <= SPOT_STRUCK_LAST && dx * dx + dz * dz < best) {
+            best = dx * dx + dz * dz;
+            memcpy(at, spot->centre, 3 * sizeof(float));
+            found = 1;
+        }
+    }
+    return found ? at : NULL;
+}
+
 /* Ours (docs/controls.md): X attacks ahead. In the stance (R2, Ctrl)
  * the hero stands; a flick of either stick (the arrows) left or right
  * slices, up lunges, down slices turning; X attacks, B (Escape) dodges
@@ -232,7 +263,7 @@ static int attack(int index)
         flicked = 0;
         if (input_pressed(INPUT_ATTACK) && !combat_busy(index)) {
             use_cancel(index);
-            combat_move(index, COMBAT_NORMAL_ATTACK, combat_nearest_foe(index, at) >= 0 ? at : NULL);
+            combat_move(index, COMBAT_NORMAL_ATTACK, aim(index, at));
             return 1;
         }
         return 0;
@@ -259,7 +290,7 @@ static int attack(int index)
         kind = COMBAT_NORMAL_ATTACK;
     }
     if (kind != 0) {
-        combat_move(index, kind, combat_nearest_foe(index, at) >= 0 ? at : NULL);
+        combat_move(index, kind, aim(index, at));
     } else if (input_pressed(INPUT_CANCEL)) {
         combat_dodge(index);
     } else if (input_pressed(INPUT_POINTER_PRIMARY)) {
@@ -502,9 +533,9 @@ int player_door_to(const char *name)
             int flags = door_flags(d->letter);
 
             if ((flags & DOOR_CLEARED) && !(flags & (DOOR_LOCKED | DOOR_HIDDEN))) {
-                return d->letter;
+                return i;
             }
-            found = d->letter;
+            found = i;
         }
     }
     return found;
@@ -523,6 +554,31 @@ int player_use_named(const char *name, int nth)
         }
     }
     return 0;
+}
+
+int player_use_door_at(int n)
+{
+    struct object_view v;
+
+    if (hero(&v) < 0 || n < 0 || n >= s_map->door_count) {
+        return 0;
+    }
+    use_door(&s_map->door[n]);
+    return s_door == &s_map->door[n];
+}
+
+int player_in_scene(void)
+{
+    return s_map != NULL && s_camera != NULL;
+}
+
+int player_ready_named(const char *model)
+{
+    struct object_view v;
+    int index = hero(&v);
+    u32 address = index >= 0 ? object_address(index) : 0, item = address != 0 ? pie_item_named(address, model) : 0;
+
+    return item != 0 && pie_ready(address, item);
 }
 
 int player_pick_up(const char *model)
@@ -571,7 +627,7 @@ int player_attack(int kind)
     }
     float at[3];
 
-    return index >= 0 && combat_move(index, kind, combat_nearest_foe(index, at) >= 0 ? at : NULL);
+    return index >= 0 && combat_move(index, kind, aim(index, at));
 }
 
 int player_fight(void)

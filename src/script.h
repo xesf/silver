@@ -108,6 +108,7 @@ enum {
     SCRIPT_VAR_ITEM_COUNT = 35,     /* 0x00691A04: its entries, counted by the engine */
     SCRIPT_VAR_OBJECT = 37,         /* 0x00691A28: the running object, the fields' base */
     SCRIPT_VAR_SPOT_USED = 39,      /* 0x00565BDC: the hotspot the player used last (0x004B3558) */
+    SCRIPT_VAR_SPOT_STRUCK = 67,    /* 0x00565D24: the hotspot a shot struck last (0x004C12D8) */
     SCRIPT_VAR_DOOR_KEYS = 41,      /* 0x0069165C: the locks (chars/door_key.sct, door.c) */
     SCRIPT_VAR_EQUIP_ITEM_1 = 43,
     SCRIPT_VAR_MAP_PLACES = 75,     /* 0x00693490: the map's places (map.sct, mapscreen.h) */
@@ -151,7 +152,7 @@ enum {
  * script is 104344 bytes). */
 #define SCRIPT_ADDR_BASE 0x10000000u
 #define SCRIPT_ADDR_WINDOW_BITS 20
-#define SCRIPT_MAX_LOADED 128
+#define SCRIPT_MAX_LOADED 256        /* up to the heap: the 186 character scripts stay loaded, and the rest */
 #define SCRIPT_NATIVE_ADDR 0x7F000000u   /* SCRIPT_LABEL_NATIVE_ADDRESS values */
 
 /* Engine memory the scripts can address: blocks of up to 64 KiB. */

@@ -19,6 +19,7 @@
 #include "combat.h"
 #include "object.h"
 #include "projectile.h"
+#include "scenemap.h"
 #include "script.h"
 
 #define PROJECTILES_MAX 0x80            /* PROJECT_L's size (0x00445B86) */
@@ -71,6 +72,7 @@ static struct projectile {
 } s_shots[PROJECTILES_MAX];
 
 static u32 s_numbers;
+static const struct scenemap *s_map;
 
 static u32 get(u32 address)
 {
@@ -239,6 +241,16 @@ void projectile_tick(void)
         for (k = 0; k < 3; k++) {
             p->at[k] += p->step[k];
         }
+        /* silver.exe 0x0050AED4: its way this tick strikes a hotspot of
+         * the scene (0x004C082C); 0x004C12D8 notes the number. Not done:
+         * the original's test is of every polygon, and stops it at the
+         * nearest; ours ends it at a hotspot only. */
+        if ((k = scenemap_spot_crossed(s_map, p->was, p->at)) >= 0) {
+            slv_log("projectile: kind %d strikes hotspot %d\n", p->kind, s_map->spot[k].id);
+            script_set_variable(SCRIPT_VAR_SPOT_STRUCK, s_map->spot[k].id);
+            p->used = 0;
+            continue;
+        }
         for (j = 0; j < OBJECT_VIEW_MAX; j++) {
             u32 other = object_address(j), part;
             int kind = object_kind(j);
@@ -265,4 +277,9 @@ void projectile_tick(void)
 void projectile_leave_scene(void)
 {
     memset(s_shots, 0, sizeof(s_shots));
+}
+
+void projectile_set_scene_map(const struct scenemap *map)
+{
+    s_map = map;
 }

@@ -488,6 +488,8 @@ int scenemap_read(struct scenemap *map, const u8 *data, u32 size)
                 edge += rd_u16(data + p + k * POLYGON_SIZE + POLYGON_VERTICES);
             }
             v = data + edge_list + 2 * edge;
+            spot->vertex_count = n;
+            spot->vertices = v;
             memset(spot->centre, 0, sizeof(spot->centre));
             for (k = 0; k < (u32)n; k++) {
                 float at[3];
@@ -685,4 +687,60 @@ const struct scenemap_door *scenemap_door(const struct scenemap *map, int letter
         }
     }
     return NULL;
+}
+
+int scenemap_spot_crossed(const struct scenemap *map, const float a[3], const float b[3])
+{
+    int i, k;
+
+    for (i = 0; map != NULL && i < map->spot_count; i++) {
+        const struct scenemap_spot *spot = &map->spot[i];
+        float n[3] = { 0, 0, 0 }, p[3], first[3], da, db, t;
+        int u, w, inside = 0;
+
+        if (spot->id < SPOT_STRUCK_FIRST || spot->id > SPOT_STRUCK_LAST || spot->vertex_count < 3) {
+            continue;
+        }
+        /* Its plane (Newell's normal). */
+        for (k = 0; k < spot->vertex_count; k++) {
+            float c[3], d[3];
+
+            scenemap_vertex(map, rd_u16(spot->vertices + 2 * k), c);
+            scenemap_vertex(map, rd_u16(spot->vertices + 2 * ((k + 1) % spot->vertex_count)), d);
+            n[0] += (c[1] - d[1]) * (c[2] + d[2]);
+            n[1] += (c[2] - d[2]) * (c[0] + d[0]);
+            n[2] += (c[0] - d[0]) * (c[1] + d[1]);
+        }
+        scenemap_vertex(map, rd_u16(spot->vertices), first);
+        da = n[0] * (a[0] - first[0]) + n[1] * (a[1] - first[1]) + n[2] * (a[2] - first[2]);
+        db = n[0] * (b[0] - first[0]) + n[1] * (b[1] - first[1]) + n[2] * (b[2] - first[2]);
+        if ((da > 0 && db > 0) || (da < 0 && db < 0) || da == db) {
+            continue;
+        }
+        t = da / (da - db);
+        for (k = 0; k < 3; k++) {
+            p[k] = a[k] + t * (b[k] - a[k]);
+        }
+        /* Inside it, seen along the normal's largest axis. */
+        if (fabsf(n[0]) >= fabsf(n[1]) && fabsf(n[0]) >= fabsf(n[2])) {
+            u = 1, w = 2;
+        } else if (fabsf(n[1]) >= fabsf(n[2])) {
+            u = 0, w = 2;
+        } else {
+            u = 0, w = 1;
+        }
+        for (k = 0; k < spot->vertex_count; k++) {
+            float c[3], d[3];
+
+            scenemap_vertex(map, rd_u16(spot->vertices + 2 * k), c);
+            scenemap_vertex(map, rd_u16(spot->vertices + 2 * ((k + 1) % spot->vertex_count)), d);
+            if ((c[w] > p[w]) != (d[w] > p[w]) && p[u] < c[u] + (d[u] - c[u]) * (p[w] - c[w]) / (d[w] - c[w])) {
+                inside = !inside;
+            }
+        }
+        if (inside) {
+            return i;
+        }
+    }
+    return -1;
 }

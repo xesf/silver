@@ -133,7 +133,7 @@ enum {
 #define ACTION_START_MASK 24
 #define ACTION_STOP_MASK 25
 #define ACTION_SET_LEVEL 26
-#define ACTION_27 27                    /* changes the object's flags at f263 (0x004A94E0) */
+#define ACTION_27 27                    /* it drops; changes the object's flags at f263 (0x004A94E0) */
 #define ACTION_ANIM_28 28               /* an animation's name turned into +0xC at f263 */
 #define ACTION_WALK_TO_OBJECT 29        /* the address of a variable holding it */
 #define ACTION_F81 30
@@ -457,6 +457,80 @@ static int action_anim_tick(u32 object, u32 action)
     return 0;
 }
 
+/* silver.exe 0x004AE088: action 27, the character drops from its perch
+ * (char_drop_down, as engine function 41); 0x004AE228 goes on once it
+ * stands. */
+static int action_drop(u32 object, u32 action)
+{
+    (void)action;
+    movement_drop(object_index(object));
+    return 1;
+}
+
+static int action_drop_tick(u32 object, u32 action)
+{
+    if (rd(object + OBJECT_STATE) == OBJECT_STANDING) {
+        return action_next(object, action);
+    }
+    return 0;
+}
+
+/* silver.exe 0x004AE3E4: action 28, an animation played so many times
+ * (its second argument), started once the character stands (else it
+ * waits, 0x004AE5B6: the original's state 18). */
+static float s_anim28_frame[OBJECT_VIEW_MAX];   /* ours: the frame a tick before */
+
+static int action_anim_28(u32 object, u32 action)
+{
+    u32 handle = arg(action, ACTION_28_HANDLE), record = record_of(object, BEHAVIOUR_LIST);
+    int index = object_index(object);
+
+    if (rd(object + OBJECT_STATE) != OBJECT_STANDING || index < 0) {
+        return 0;
+    }
+    script_call(NATIVE_ANIM_PLAY, (s32)object, (s32)handle, 0, 0);
+    wr(record + REC13_ANIM, handle);
+    wr(record + REC13_WAIT, arg(action, 2));
+    s_anim28_frame[index] = 0;
+    return 1;
+}
+
+/* silver.exe 0x004AE5D4: a play counts when another animation plays or
+ * this one starts again (ours: its frame goes back); the action ends
+ * when the count is out. Ours: one that does not loop counts at its
+ * end and starts again. */
+static int action_anim_28_tick(u32 object, u32 action)
+{
+    u32 record = record_of(object, BEHAVIOUR_LIST), handle = rd(record + REC13_ANIM);
+    int index = object_index(object), count = 0;
+    const struct anim *a;
+    float frame;
+
+    if (index < 0) {
+        return action_next(object, action);
+    }
+    if ((u32)charanim_handle(index) != handle) {
+        count = 1;
+    } else if (charanim_ended(index) && charanim_playing(index, &a, &frame) && frame >= (float)(a->frames - 1)
+               && s_anim28_frame[index] >= frame) {
+        count = 1;
+        script_call(NATIVE_ANIM_PLAY, (s32)object, (s32)handle, 0, 0);
+        frame = 0;
+    } else if (charanim_playing(index, &a, &frame) && frame < s_anim28_frame[index]) {
+        count = 1;
+    }
+    if (charanim_playing(index, &a, &frame)) {
+        s_anim28_frame[index] = frame;
+    }
+    if (count && rd(record + REC13_WAIT) > 0) {
+        wr(record + REC13_WAIT, rd(record + REC13_WAIT) - 1);
+    }
+    if (rd(record + REC13_WAIT) == 0) {
+        return action_next(object, action);
+    }
+    return 0;
+}
+
 /* silver.exe 0x004AAE2C: on when the word at the address is set. */
 static int action_wait_word_tick(u32 object, u32 action)
 {
@@ -609,7 +683,7 @@ static int action_move(u32 object, u32 action)
     at[0] = v.position[0] + sinf(v.angle / DEGREES_A_RADIAN_AI) * MOVE_AHEAD;
     at[1] = v.position[1];
     at[2] = v.position[2] + cosf(v.angle / DEGREES_A_RADIAN_AI) * MOVE_AHEAD;
-    combat_move(index, (int)arg(action, 1), at);
+    combat_move_any(index, (int)arg(action, 1), at);
     return 1;
 }
 
@@ -676,6 +750,8 @@ static const struct {
     { ACTION_FLY, action_fly, action_walk_tick },
     { ACTION_WAIT_RANDOM, action_wait_random, action_wait_tick },
     { ACTION_MOVE, action_move, action_move_tick },
+    { ACTION_27, action_drop, action_drop_tick },
+    { ACTION_ANIM_28, action_anim_28, action_anim_28_tick },
     { ACTION_F34, action_f34, action_next },
     { ACTION_F32, action_f32, action_next },
     { ACTION_SET_WORD, action_set_word, action_next },
@@ -1677,6 +1753,110 @@ static void variant_dragade(u32 object)
     }
 }
 
+/* ---- variant 11: the blue draco (ai_drag.c) ---- */
+
+#define VARIANT_DRACO 11                /* 0x004A1D8C, Glass' draco in PALACE33 */
+#define NATIVE_CHARACTER 105            /* 0x0042FC84: f105(id), the character's object */
+#define NATIVE_FIRST_HERO 112           /* 0x00435684: f112(), the first hero */
+#define NATIVE_NEXT_HERO 126            /* 0x004356CC: f126(), the next */
+/* Its states (record 2's +0x08, 26 of them: table 0x004A1FFC). PALACE33
+ * gives the control back once it is past DRACO_HEROES. */
+enum { DRACO_START, DRACO_WAIT, DRACO_TAKEOFF, DRACO_HEROES, DRACO_FIGHT };
+#define DRACO_WAIT_TICKS 100            /* 0x004A2136 */
+#define DRACO_HEROES_TICKS 200          /* 0x004A2309 */
+#define DRACO_ANIM_TAKEOFF 0x22         /* its own general animations (0x004A214A) */
+#define DRACO_ANIM_UP 0x21              /* 0x004A2261 */
+/* The heroes' general animations as it rises, by its tick (0x004A2363
+ * on): the leader's, the second hero's, the third's. */
+#define DRACO_LEADER_ANIM_1 0x0D        /* tick 0 */
+#define DRACO_SECOND_ANIM 0x41          /* tick 30 */
+#define DRACO_LEADER_ANIM_2 0x40        /* tick 50 */
+#define DRACO_THIRD_ANIM 0x43           /* tick 55 */
+#define DRACO_LEADER_ANIM_3 0x0E        /* tick 80 */
+
+static u32 s_draco_ticks;               /* its block's +0x1B4 */
+
+static void draco_hero_play(u32 hero, int slot)
+{
+    if (hero != 0) {
+        combat_play_general(object_index(hero), slot, rd(hero + OBJECT_STATE));
+    }
+}
+
+/* silver.exe 0x004A1D8C: variant 11, the draco that takes off in Glass'
+ * throne room while the heroes look up, then fights. The leader is
+ * character 1 (f105), the second and third the next heroes (f112,
+ * f126) but it. Not done: state 0's flags, its death routine
+ * 0x004A3F78 and the enemy panel (0x004A208C), the animation set
+ * "dracob" (char_set_anim 0x0046DF18), state 2's wait for its height
+ * (ours: its animation's end), the camera (0x005D6FD8) and the effect
+ * on the leader (0x004A21EC), 0x004E4764 on the second and third
+ * heroes (ticks 70 and 90), the leader's fall (state 6, 0x004A1F74),
+ * and states 4 to 25, its flight, swoops and fire: ours fights as the
+ * hounds do. */
+static void variant_draco(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT);
+    int self = object_index(object);
+    u32 leader, second, third, n;
+
+    if (combat_dying(self)) {
+        return;
+    }
+    switch (rd(record + REC_STATE)) {
+    case DRACO_START:
+        s_draco_ticks = 0;
+        wr(record + REC_STATE, DRACO_WAIT);
+        break;
+    case DRACO_WAIT:
+        if (s_draco_ticks++ > DRACO_WAIT_TICKS) {
+            combat_play_general(self, DRACO_ANIM_TAKEOFF, rd(object + OBJECT_STATE));
+            s_draco_ticks = 0;
+            wr(record + REC_STATE, DRACO_TAKEOFF);
+        }
+        break;
+    case DRACO_TAKEOFF:
+        if (!combat_busy(self)) {
+            combat_play_general(self, DRACO_ANIM_UP, rd(object + OBJECT_STATE));
+            s_draco_ticks = 0;
+            wr(record + REC_STATE, DRACO_HEROES);
+        }
+        break;
+    case DRACO_HEROES:
+        leader = (u32)script_call(NATIVE_CHARACTER, LEADER_ID, 0, 0, 0);
+        second = (u32)script_call(NATIVE_FIRST_HERO, 0, 0, 0, 0);
+        third = 0;
+        if (second == leader) {
+            second = (u32)script_call(NATIVE_NEXT_HERO, 0, 0, 0, 0);
+        }
+        if (second != 0) {
+            third = (u32)script_call(NATIVE_NEXT_HERO, 0, 0, 0, 0);
+            if (third == leader) {
+                third = (u32)script_call(NATIVE_NEXT_HERO, 0, 0, 0, 0);
+            }
+        }
+        n = s_draco_ticks++;
+        if (n == 0) {
+            draco_hero_play(leader, DRACO_LEADER_ANIM_1);
+        } else if (n == 30) {
+            draco_hero_play(second, DRACO_SECOND_ANIM);
+        } else if (n == 50) {
+            draco_hero_play(leader, DRACO_LEADER_ANIM_2);
+        } else if (n == 55) {
+            draco_hero_play(third, DRACO_THIRD_ANIM);
+        } else if (n == 80) {
+            draco_hero_play(leader, DRACO_LEADER_ANIM_3);
+        } else if (n == DRACO_HEROES_TICKS) {
+            s_draco_ticks = 0;
+            wr(record + REC_STATE, DRACO_FIGHT);
+        }
+        break;
+    default:
+        variant_hound(object);
+        break;
+    }
+}
+
 /* ---- variant 2: the demon (ai_demb.c) ---- */
 
 #define VARIANT_DEMON 2
@@ -2529,7 +2709,7 @@ static s32 native_demon_comes(s32 object, s32 b, s32 c, s32 d)
 static void behaviour_fight(u32 object)
 {
     u32 variant = rd(block_of(object) + AI_VARIANT);
-    static u8 s_variant_missing[VARIANTS];
+    static u8 s_variant_missing[VARIANTS];   /* ours: logged once */
 
     if (variant == VARIANT_COMPANION) {
         variant_companion(object, 0);
@@ -2545,7 +2725,10 @@ static void behaviour_fight(u32 object)
         variant_dragade(object);
     } else if (variant == VARIANT_FIRE) {
         variant_fire(object);
-    } else if (variant < VARIANTS && s_variant_missing[variant]++ == 0) {
+    } else if (variant == VARIANT_DRACO) {
+        variant_draco(object);
+    } else if (variant < VARIANTS && !s_variant_missing[variant]) {
+        s_variant_missing[variant] = 1;
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);
     }
 }

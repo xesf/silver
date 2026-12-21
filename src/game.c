@@ -628,6 +628,7 @@ static int play_enter_scene(void)
     movement_set_scene_map(&play.map);
     generate_set_scene(&play.map, native_arrival_door(0, 0, 0, 0));
     ground_set_scene_map(&play.map);
+    projectile_set_scene_map(&play.map);
     play.camera_ok = camera_read(&play.camera, play.background.chunk[BACKGROUND_CHUNK_5],
                                  play.background.chunk_size[BACKGROUND_CHUNK_5], play.background.width,
                                  play.background.height);
@@ -1103,6 +1104,8 @@ static void leave_scene(int run_leave_entry)
 {
     piemenu_unlock();                   /* 0x004BB594 */
     show_close(1);                      /* 0x004BB4C2 */
+    script_set_variable(SCRIPT_VAR_SPOT_USED, 0);       /* 0x004BB503 */
+    script_set_variable(SCRIPT_VAR_SPOT_STRUCK, 0);     /* 0x004BB50D */
     if (run_leave_entry && play.script_loaded && !play.script_stopped) {
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_LEAVE);
     }
@@ -1123,6 +1126,7 @@ static void leave_scene(int run_leave_entry)
     charanim_leave_scene();
     object_set_scene_map(NULL);
     movement_set_scene_map(NULL);
+    projectile_set_scene_map(NULL);
     generate_set_scene(NULL, NO_DOOR);
     player_set_scene(NULL, NULL, 0, 0);
     scenemap_free(&play.map);

@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "ground.h"
 #include "items.h"
@@ -1714,6 +1715,26 @@ u32 pie_first_item(u32 owner)
             for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
                 if (p->nodes[n].octants[o].items[k] != 0) {
                     return p->nodes[n].octants[o].items[k];
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+u32 pie_item_named(u32 owner, const char *model)
+{
+    struct pie *p = pie_of(owner, 0);
+    int n, o, k;
+
+    for (n = 0; p != NULL && p->in_use && n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                u32 item = p->nodes[n].octants[o].items[k];
+                const char *name = item != 0 ? items_name(pie_item_index(item)) : NULL;
+
+                if (name != NULL && strcasecmp(name, model) == 0) {
+                    return item;
                 }
             }
         }

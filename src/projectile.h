@@ -35,4 +35,8 @@ void projectile_tick(void);
 /* The scene ends: they go. */
 void projectile_leave_scene(void);
 
+/* The scene's map, for the hotspots a shot strikes; NULL when it goes. */
+struct scenemap;
+void projectile_set_scene_map(const struct scenemap *map);
+
 #endif

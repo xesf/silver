@@ -21,8 +21,9 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY };
 #define ROUTE_NAME_SIZE 32
+#define GOTO_WAIT_TICKS 300             /* a goto waits this long for its door to open */
 
 struct order {
     int tick;
@@ -123,6 +124,8 @@ int route_load(const char *path)
             o.kind = ORDER_PICK;
         } else if (strcmp(word, "answer") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_ANSWER;
+        } else if (strcmp(word, "ready") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
+            o.kind = ORDER_READY;
         } else if (strcmp(word, "pickup") == 0) {
             o.kind = ORDER_PICK_UP;
             if (sscanf(line, "%*d %*s %31s", o.name) != 1) {
@@ -210,7 +213,7 @@ void route_tick(int tick)
             if (!dialog_pick(o->letter)) {
                 slv_log("route: tick %d: portrait %d not picked\n", tick, o->letter);
             }
-        } else if (control_mode() != CONTROL_USER) {
+        } else if (control_mode() != CONTROL_USER || !player_in_scene()) {
             static int held = -1;
 
             if (held != s_next) {
@@ -292,6 +295,10 @@ void route_tick(int tick)
             } else {
                 slv_log("route: tick %d: item %d given\n", tick, o->letter);
             }
+        } else if (o->kind == ORDER_READY) {
+            if (!player_ready_named(o->name)) {
+                slv_log("route: tick %d: no %s readied\n", tick, o->name);
+            }
         } else if (o->kind == ORDER_PICK_UP) {
             if (!player_pick_up(o->name[0] != '\0' ? o->name : NULL)) {
                 slv_log("route: tick %d: nothing picked up\n", tick);
@@ -305,11 +312,19 @@ void route_tick(int tick)
                 slv_log("route: tick %d: nothing in focus\n", tick);
             }
         } else if (o->kind == ORDER_GOTO) {
-            int letter = player_door_to(o->name);
+            int letter = player_door_to(o->name);   /* the door's place in the map */
 
-            if (letter < 0 || !player_use_door(letter)) {
+            static int s_goto_waited;
+
+            if (letter < 0 || !player_use_door_at(letter)) {
+                /* A scene's doors open a moment after it starts (and
+                 * after a fight): the order waits for its door. */
+                if (letter >= 0 && s_goto_waited++ < GOTO_WAIT_TICKS) {
+                    return;
+                }
                 slv_log("route: tick %d: no door to %s used\n", tick, o->name);
             }
+            s_goto_waited = 0;
         } else if (!player_use_door(o->letter)) {
             slv_log("route: tick %d: door %c not used\n", tick, 'A' + o->letter);
         }

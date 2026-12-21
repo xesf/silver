@@ -45,10 +45,14 @@ static u8 s_variables[SCRIPT_VARIABLE_COUNT][4];   /* little endian, as in memor
  * 0x005600D4 lets it). The music code sends its troubles there too. */
 static s32 native_debug_print(s32 text, s32 b, s32 c, s32 d)
 {
+    static s32 s_last;                  /* ours: a line said again at once is logged once */
     const char *t = script_string((u32)text);
 
     (void)b, (void)c, (void)d;
-    slv_log("%s\n", t != NULL ? t : "?");
+    if (text != s_last) {
+        s_last = text;
+        slv_log("%s\n", t != NULL ? t : "?");
+    }
     return 0;
 }
 
@@ -1367,3 +1371,5 @@ int script_restore_images(struct save_in *in)
     }
     return 1;
 }
+SLV_STATIC_ASSERT(SCRIPT_ADDR_BASE + ((u32)SCRIPT_MAX_LOADED << SCRIPT_ADDR_WINDOW_BITS) <= SCRIPT_HEAP_BASE,
+                  script_windows_below_heap);

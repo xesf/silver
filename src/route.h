@@ -10,6 +10,7 @@
  *   TICK spot ID        use the scene's hotspot ID (a lever, ...)
  *   TICK pickup [MODEL] pick up the item on the ground nearest the hero
  *                       (of that model, samulet ..., when named)
+ *   TICK ready MODEL    the hero wields its item of that model (an orb ...)
  *   TICK confirm        the use action (A) on the focused thing
  *   TICK steer DX DZ N  the stick held toward DX DZ (world x z) for N ticks
  *   TICK ring           open the item ring around the hero

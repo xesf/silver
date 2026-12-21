@@ -90,6 +90,10 @@ u32 pie_item_by_name(const char *name, const float at[3], u32 state);
  * in order, as the chest takes them, 0x00542135), or 0. */
 u32 pie_first_item(u32 owner);
 
+/* Ours, for routes: the owner's pie's item of that model (items_name),
+ * or 0. */
+u32 pie_item_named(u32 owner, const char *model);
+
 /* silver.exe 0x0044E8E4 pie_remove_item: takes an item object out of
  * its owner's pie, the item kept. */
 void pie_remove_item(u32 owner, u32 item);

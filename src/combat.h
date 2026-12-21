@@ -55,6 +55,10 @@ const char *combat_move_anim(int index, int kind);
  * has no animation for it. */
 int combat_move(int index, int kind, const float point[3]);
 
+/* Ours: the same for a script's move (action 12): it hits any character
+ * of another side in front, as the Temple's skaven hit Muscles. */
+int combat_move_any(int index, int kind, const float point[3]);
+
 /* A dodge back, as engine function 19 (state 26). 0 when it cannot. */
 int combat_dodge(int index);
 
