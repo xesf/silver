@@ -413,10 +413,17 @@ void movement_tick(void)
     }
 }
 
-/* Where a step from `from` by dx dz lands on the floor; 0 when off it. */
+/* Ours: how far up or down a steered step may go: more than a stair
+ * (the stairs are zones of their own, 50 apart in Davinner), less than
+ * a floor's edge over another (its gallery over the room, 675). */
+#define STEP_CLIMB 128.0f
+
+/* Where a step from `from` by dx dz lands on the floor; 0 when off it
+ * or onto a floor above or below it. */
 static int step_to(const float from[3], float dx, float dz, float out[3])
 {
     int zone = scenemap_zone_near(s_map, from[0] + dx, from[1], from[2] + dz);
+    float climb;
 
     if (zone < 0) {
         return 0;
@@ -424,7 +431,8 @@ static int step_to(const float from[3], float dx, float dz, float out[3])
     out[0] = from[0] + dx;
     out[1] = scenemap_floor(s_map, zone, out[0], from[2] + dz);
     out[2] = from[2] + dz;
-    return 1;
+    climb = out[1] - from[1];
+    return fabsf(climb) <= STEP_CLIMB;
 }
 
 void movement_steer(int object, float dx, float dz)

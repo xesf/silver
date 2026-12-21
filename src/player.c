@@ -98,6 +98,7 @@ static float dist2(const float a[3], const float b[3])
 /* What the pointer is on: an object (its pool index) or an item on the
  * ground (GROUND_FIRST + its slot), the nearest to the eye; -1 none. */
 #define GROUND_FIRST OBJECT_VIEW_MAX
+#define GROUND_CLICK_MIN 24         /* ours: an item lying is clicked in a box this big at least */
 #define SPOT_FIRST (GROUND_FIRST + GROUND_MAX)  /* ours: then a hotspot, + its place in the map */
 #define SPOT_ALWAYS_LAST 18         /* hotspots up to this one are never turned off (0x004B3549) */
 #define SPOT_MASKED_LAST 33         /* the last with a bit in variable 53 (0x00565AF8) */
@@ -122,6 +123,14 @@ static int pointed(int hero_index, int x, int y)
         } else {
             if (!actors_ground_drawn(i - GROUND_FIRST, &x0, &y0, &x1, &y1) || !ground_view(i - GROUND_FIRST, &g)) {
                 continue;
+            }
+            if (x1 - x0 < GROUND_CLICK_MIN) {
+                x0 = (x0 + x1 - GROUND_CLICK_MIN) / 2;
+                x1 = x0 + GROUND_CLICK_MIN;
+            }
+            if (y1 - y0 < GROUND_CLICK_MIN) {
+                y0 = (y0 + y1 - GROUND_CLICK_MIN) / 2;
+                y1 = y0 + GROUND_CLICK_MIN;
             }
             p = g.position;
         }
@@ -496,6 +505,14 @@ int player_pick_up(void)
     return 0;
 }
 
+int player_use_focus(void)
+{
+    struct object_view v;
+    int index = hero(&v), thing = index >= 0 ? focus(index, &v) : -1;
+
+    return thing >= 0 && use(index, thing);
+}
+
 int player_attack(int kind)
 {
     struct object_view v;
@@ -611,5 +628,10 @@ void player_log_where(int tick)
         slv_log("where: door %c at %.0f %.0f %.0f to level %d scene %d door %c, flags 0x%x\n",
                 'A' + d->letter, d->x, d->y, d->z, d->to_level, d->to_scene, 'A' + d->to_door,
                 door_flags(d->letter));
+    }
+    for (index = 0; s_map != NULL && index < s_map->spot_count; index++) {
+        const struct scenemap_spot *sp = &s_map->spot[index];
+
+        slv_log("where: hotspot %d at %.0f %.0f %.0f\n", sp->id, sp->centre[0], sp->centre[1], sp->centre[2]);
     }
 }

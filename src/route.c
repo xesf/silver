@@ -11,6 +11,7 @@
 #include "object.h"
 #include "pie.h"
 #include "piemenu.h"
+#include "movement.h"
 #include "player.h"
 #include "route.h"
 #include "silver.h"
@@ -18,7 +19,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -31,6 +32,8 @@ struct order {
 
 static struct order s_orders[ROUTE_MAX];
 static int s_count, s_next;
+static float s_steer[2];                /* the steer order's direction, until s_steer_until */
+static int s_steer_until;
 
 int route_load(const char *path)
 {
@@ -83,6 +86,11 @@ int route_load(const char *path)
             o.kind = ORDER_ANSWER;
         } else if (strcmp(word, "pickup") == 0) {
             o.kind = ORDER_PICK_UP;
+        } else if (strcmp(word, "steer") == 0
+                   && sscanf(line, "%*d %*s %f %f %d", &o.point[0], &o.point[1], &o.letter) == 3) {
+            o.kind = ORDER_STEER;
+        } else if (strcmp(word, "confirm") == 0) {
+            o.kind = ORDER_CONFIRM;
         } else if (strcmp(word, "give") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_GIVE;
         } else if (strcmp(word, "heal") == 0) {
@@ -107,6 +115,16 @@ int route_load(const char *path)
 
 void route_tick(int tick)
 {
+    if (s_steer_until != 0) {
+        int hero = object_first_selected();
+
+        if (tick < s_steer_until) {
+            movement_steer(hero, s_steer[0], s_steer[1]);
+        } else {
+            movement_steer(hero, 0, 0);
+            s_steer_until = 0;
+        }
+    }
     while (s_next < s_count && s_orders[s_next].tick <= tick) {
         const struct order *o = &s_orders[s_next];
 
@@ -171,6 +189,14 @@ void route_tick(int tick)
         } else if (o->kind == ORDER_PICK_UP) {
             if (!player_pick_up()) {
                 slv_log("route: tick %d: nothing picked up\n", tick);
+            }
+        } else if (o->kind == ORDER_STEER) {
+            s_steer[0] = o->point[0];
+            s_steer[1] = o->point[1];
+            s_steer_until = tick + o->letter;
+        } else if (o->kind == ORDER_CONFIRM) {
+            if (!player_use_focus()) {
+                slv_log("route: tick %d: nothing in focus\n", tick);
             }
         } else if (!player_use_door(o->letter)) {
             slv_log("route: tick %d: door %c not used\n", tick, 'A' + o->letter);

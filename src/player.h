@@ -53,6 +53,10 @@ int player_use_named(const char *name);
  * 1 when variable 39 took it. */
 int player_use_spot(int id);
 int player_pick_up(void);
+
+/* The use action (A): the focused thing used, as the player does. 0 when
+ * nothing is in focus. */
+int player_use_focus(void);
 int player_ring(void);
 /* The hero's move of that kind (combat.h), or PLAYER_DODGE. */
 #define PLAYER_DODGE (-1)
