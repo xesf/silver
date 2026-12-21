@@ -57,7 +57,7 @@ handler that returns a value sets the next state. Names are ours.
 | 6, 8 | `state_in_game_menu` `0x00534454`, `state_save_menu` `0x0053442C` | Both run `menu_state_run` (`0x0053447C`) on a page over the parchment (`menu_parchment_enter(1)`), the speech paused: 6 the in-game menu (`0x0056ACD0`: LOAD, OPTIONS, QUIT, BACK), which Escape opens in the game (`0x00445229`); 8 the save page (`0x0056A570`: four slots, SAVE). `menu_run`'s 2 leaves the game (state 5), 4 or 6 goes back to it (state 1), 5 loads (state 7). |
 | 7, 15 | `game_new_init`, `game_level_enter` | Starts a game (loads `levels.sct`, ...), then state 1. |
 | 9 | `state_cut_smacker` `0x00444520` | A Smacker cut scene, `\silver\intro\<name>.smk` (engine function 203 `native_play_smacker` `0x0041DA5C` names it at `0x00591228`): `cut_smacker_open` (`0x0044455C`) centres it, `cut_smacker_frame` (`0x00444844`) shows a frame a call, fades from 0x22 frames before the end, and after the last goes back to state 1. One wider than 640 pans (`0x00444AA4`). |
-| 10 | `0x00451200` | In `pie.c`: the pie menu (spells and items)? |
+| 10 | `0x00451200` | In `pie.c`: the inventory page (the ring's BACKPACK, octant 0, `0x004511DC`), from which the map opens too. Not done. |
 | 11 | `state_map` `0x00535814` | The map of Jarrah (`teleport.c`): see "The map". Ours: `src/mapscreen.c`. |
 | 12 | `avi_play_file` | An AVI (engine function 204 `native_play_avi` `0x0041DA90` names it at `0x00591210`), then state 1. |
 | 13 | `0x004458EC` | The pause: `in_game_keys` (`0x00445650`) sets it on key 0x35 or the configured one, and draws `PAUSE`. |
@@ -1218,12 +1218,14 @@ name, a token of the global text's MENU, and MENU's LATER.
 
 Engine function 11 (`map_allow` `0x00536A28`, called by H_Orout as the
 party leaves the Oracle) sets the word engine variable 76 points at
-(`0x006934BC`: levels.sct's first) and refreshes the ring; 144
+(`0x006934BC`: levels.sct's first), sets `0x0056B7AC` and goes to
+state 10, the inventory page (`0x004511DC`; the page `0x00451200`
+checks `0x0056B7AC`); 144
 (`map_forbid` `0x00536A70`, in met_beam) clears it. In the game,
 `map_key_pressed` (`0x004B77BC`: the configured key, not the pause key
 0x35) opens the map when that word is set (`map_open_by_key`
-`0x005357DC`, mode 1); the ring opens it too (`map_open_from_ring`
-`0x005357B0` from `0x004514D7`, mode 0).
+`0x005357DC`, mode 1); the inventory page opens it too
+(`map_open_from_ring` `0x005357B0` from `0x004514D7`, mode 0).
 
 `state_map` keeps the scene's view, palette and cursor and shows the
 picture in their place, at x half its spare width, y 0, with the

@@ -105,8 +105,9 @@ static u32 flag_address(void)
     return (u32)script_variable(SCRIPT_VAR_MAP_ALLOWED);
 }
 
-/* silver.exe 0x00536A28: f11(), the map may open. Not done: it also
- * remembers 0x00435684 in 0x005D75CC and refreshes the ring (0x004511DC). */
+/* silver.exe 0x00536A28 map_allow: f11(), the map may open. Not done:
+ * it also remembers 0x00435684 in 0x005D75CC and opens the inventory
+ * page (state 10, 0x004511DC). */
 static s32 native_map_allow(s32 a, s32 b, s32 c, s32 d)
 {
     u8 *p = script_memory(flag_address(), 4);

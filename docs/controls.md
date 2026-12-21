@@ -85,7 +85,7 @@ gestures:
 | Use, talk, pick up | tap on the thing |
 | Select heroes | tap a portrait; drag a box |
 | Combat | hold two fingers (stance), swipe with one: the original's gestures |
-| The map | from the item ring, as the original (`0x004514D7`, not done yet); on it, tap a place, drag to scroll |
+| The map | from the inventory page, as the original (`0x004514D7`, the page not done yet); on it, tap a place, drag to scroll |
 | Inventory, rings | the on screen buttons |
 
 ## Keyboard and mouse
