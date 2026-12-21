@@ -21,4 +21,15 @@
  * (free them with free). 0 when it does not decode. */
 int vorbis_decode(const u8 *data, size_t size, s16 **samples, int *channels, int *rate, int *frames);
 
+/* A stream decoded packet by packet (a movie's sound): its first and
+ * third headers (the comments are not needed), then each audio packet.
+ * The samples a packet gives stay until the next call. */
+struct vorbis_stream;
+
+struct vorbis_stream *vorbis_stream_open(const u8 *id, size_t id_size, const u8 *setup, size_t setup_size);
+int vorbis_stream_channels(const struct vorbis_stream *vs);
+int vorbis_stream_rate(const struct vorbis_stream *vs);
+int vorbis_stream_packet(struct vorbis_stream *vs, const u8 *data, size_t size, const s16 **samples, int *frames);
+void vorbis_stream_close(struct vorbis_stream *vs);
+
 #endif

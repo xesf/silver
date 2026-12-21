@@ -156,6 +156,12 @@ void platform_video_set_mode(int width, int height);
  * distance between rows in bytes. Replaces the DirectDraw flip. */
 void platform_video_present(const u8 *pixels, int pitch);
 
+/* Ours: shows a true colour frame of the size last set, 4 bytes a
+ * pixel (red, green, blue, unused), for the movies that decode to more
+ * than 256 colours. The next platform_video_present goes back to the
+ * indexed frame. */
+void platform_video_present_rgb(const u8 *rgbx, int pitch);
+
 /* 256 colours, 3 bytes each, 0..255. Replaces the DirectDraw
  * palette. */
 void platform_video_set_palette(const u8 *rgb);

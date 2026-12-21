@@ -16,7 +16,8 @@ enum game_state {
     GAME_STATE_PLAY_AVI = 4,        /* then the main menu */
     GAME_STATE_LEAVE_GAME = 5,
     GAME_STATE_START_LOADED = 7,    /* a loaded game: no fade */
-    GAME_STATE_NEW_GAME = 15
+    GAME_STATE_NEW_GAME = 15,
+    GAME_STATE_PLAY_DEFAULT_AVI = 16 /* the intro at the start, then the main menu */
 };
 
 struct game_options {

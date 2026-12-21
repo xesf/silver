@@ -1106,6 +1106,57 @@ static int audio_packet(struct decoder *v, struct bits *b, struct output *o)
     return 1;
 }
 
+/* The identification and setup headers (4.2.2, 4.2.4) into `v`. */
+static int open_decoder(struct decoder *v, const u8 *id, size_t id_size, const u8 *setup, size_t setup_size)
+{
+    struct bits b;
+    int i;
+
+    memset(v, 0, sizeof(*v));
+    b.p = id;
+    b.size = id_size;
+    b.at = 0;
+    b.over = 0;
+    if (get(&b, 8) != PACKET_ID || b.size < 30 || memcmp(b.p + 1, "vorbis", 6) != 0) {
+        return 0;
+    }
+    b.at = 7 * 8;
+    if (get(&b, 32) != 0) {
+        return 0;
+    }
+    v->channels = (int)get(&b, 8);
+    v->rate = (int)get(&b, 32);
+    get(&b, 32);
+    get(&b, 32);
+    get(&b, 32);
+    v->block[0] = 1 << get(&b, 4);
+    v->block[1] = 1 << get(&b, 4);
+    if (v->channels < 1 || v->channels > CHANNELS_MAX || v->rate <= 0 || v->block[0] < 64
+        || v->block[1] > BLOCK_MAX || v->block[0] > v->block[1]) {
+        return 0;
+    }
+    b.p = setup;
+    b.size = setup_size;
+    b.at = 0;
+    b.over = 0;
+    if (get(&b, 8) != PACKET_SETUP || b.size < 7 || memcmp(b.p + 1, "vorbis", 6) != 0) {
+        return 0;
+    }
+    b.at = 7 * 8;
+    if (!read_setup(v, &b)) {
+        return 0;
+    }
+    v->window[0] = make_slope(v->block[0] / 2);
+    v->window[1] = make_slope(v->block[1] / 2);
+    for (i = 0; i < v->channels; i++) {
+        v->previous[i] = malloc(sizeof(float) * BLOCK_MAX);
+        if (v->previous[i] == NULL) {
+            return 0;
+        }
+    }
+    return v->window[0] != NULL && v->window[1] != NULL;
+}
+
 int vorbis_decode(const u8 *data, size_t size, s16 **samples, int *channels, int *rate, int *frames)
 {
     struct packets p;
@@ -1120,50 +1171,8 @@ int vorbis_decode(const u8 *data, size_t size, s16 **samples, int *channels, int
         free_packets(&p);
         return 0;
     }
-    /* 4.2.2 the identification header */
-    b.p = p.data + p.start[0];
-    b.size = p.start[1] - p.start[0];
-    b.at = 0;
-    b.over = 0;
-    if (get(&b, 8) != PACKET_ID || b.size < 30 || memcmp(b.p + 1, "vorbis", 6) != 0) {
-        goto done;
-    }
-    b.at = 7 * 8;
-    if (get(&b, 32) != 0) {
-        goto done;
-    }
-    v.channels = (int)get(&b, 8);
-    v.rate = (int)get(&b, 32);
-    get(&b, 32);
-    get(&b, 32);
-    get(&b, 32);
-    v.block[0] = 1 << get(&b, 4);
-    v.block[1] = 1 << get(&b, 4);
-    if (v.channels < 1 || v.channels > CHANNELS_MAX || v.rate <= 0 || v.block[0] < 64
-        || v.block[1] > BLOCK_MAX || v.block[0] > v.block[1]) {
-        goto done;
-    }
-    /* 4.2.4 the setup header (the comments, packet 1, are skipped) */
-    b.p = p.data + p.start[2];
-    b.size = p.start[3] - p.start[2];
-    b.at = 0;
-    b.over = 0;
-    if (get(&b, 8) != PACKET_SETUP || b.size < 7 || memcmp(b.p + 1, "vorbis", 6) != 0) {
-        goto done;
-    }
-    b.at = 7 * 8;
-    if (!read_setup(&v, &b)) {
-        goto done;
-    }
-    v.window[0] = make_slope(v.block[0] / 2);
-    v.window[1] = make_slope(v.block[1] / 2);
-    for (i = 0; i < v.channels; i++) {
-        v.previous[i] = malloc(sizeof(float) * BLOCK_MAX);
-        if (v.previous[i] == NULL) {
-            goto done;
-        }
-    }
-    if (v.window[0] == NULL || v.window[1] == NULL) {
+    if (!open_decoder(&v, p.data + p.start[0], p.start[1] - p.start[0], p.data + p.start[2],
+                      p.start[3] - p.start[2])) {
         goto done;
     }
     for (i = 3; i < p.count; i++) {
@@ -1190,4 +1199,58 @@ done:
     free_decoder(&v);
     free_packets(&p);
     return ok;
+}
+
+/* ---- packet by packet (a movie's sound) -------------------------------- */
+
+struct vorbis_stream {
+    struct decoder v;
+    struct output o;
+};
+
+struct vorbis_stream *vorbis_stream_open(const u8 *id, size_t id_size, const u8 *setup, size_t setup_size)
+{
+    struct vorbis_stream *vs = calloc(1, sizeof(*vs));
+
+    if (vs != NULL && !open_decoder(&vs->v, id, id_size, setup, setup_size)) {
+        vorbis_stream_close(vs);
+        vs = NULL;
+    }
+    return vs;
+}
+
+int vorbis_stream_channels(const struct vorbis_stream *vs)
+{
+    return vs->v.channels;
+}
+
+int vorbis_stream_rate(const struct vorbis_stream *vs)
+{
+    return vs->v.rate;
+}
+
+int vorbis_stream_packet(struct vorbis_stream *vs, const u8 *data, size_t size, const s16 **samples, int *frames)
+{
+    struct bits b;
+
+    vs->o.frames = 0;
+    b.p = data;
+    b.size = size;
+    b.at = 0;
+    b.over = 0;
+    if (size > 0 && !audio_packet(&vs->v, &b, &vs->o)) {
+        return 0;
+    }
+    *samples = vs->o.samples;
+    *frames = (int)vs->o.frames;
+    return 1;
+}
+
+void vorbis_stream_close(struct vorbis_stream *vs)
+{
+    if (vs != NULL) {
+        free(vs->o.samples);
+        free_decoder(&vs->v);
+        free(vs);
+    }
 }

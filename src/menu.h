@@ -63,7 +63,8 @@ enum menu_action {
 enum menu_result {
     MENU_RESULT_NONE,
     MENU_RESULT_NEW_GAME,       /* START */
-    MENU_RESULT_QUIT            /* QUIT, then YES */
+    MENU_RESULT_QUIT,           /* QUIT, then YES */
+    MENU_RESULT_IDLE_MOVIE      /* no input for a while: the intro (main_menu_tick's) */
 };
 
 struct menu_item;

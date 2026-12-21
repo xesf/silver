@@ -16,6 +16,7 @@
 #include "dialog.h"
 #include "game.h"
 #include "items.h"
+#include "movie.h"
 #include "movieview.h"
 #include "script.h"
 #include "scriptview.h"
@@ -67,6 +68,7 @@ static void usage(void)
            "  --anims            read every animation (.ANM) and TEMPLATE.GBL\n"
            "  --script=<name>    a script as C-like code, e.g. sprites/sprites.SCT\n"
            "  --movie=<name>     with --shot: a frame of a video, e.g. intro/silver2.smk\n"
+           "                     or INTRO.AVI (the Steam release's intro/INTRO.ogv)\n"
            "  --frame=<n>        the frame for --movie (default 0)\n\n"
            "Menu: the mouse, or arrows / d-pad and Return / A, Escape / B to go back.\n"
            "Viewer: arrows or WASD move the camera, Page Up / Page Down change scene.\n"
@@ -184,6 +186,9 @@ int main(int argc, char **argv)
         if (opt.shot == NULL) {
             fprintf(stderr, "silver: --movie needs --shot=<file.ppm>\n");
             return 2;
+        }
+        if (strstr(movie, ".smk") == NULL && strstr(movie, ".SMK") == NULL) {
+            return movie_still(movie, frame, opt.shot);     /* an AVI's name: its .ogv */
         }
         return movieview_still(movie, frame, opt.shot);
     }

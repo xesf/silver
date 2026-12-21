@@ -54,6 +54,7 @@
 #include "sprite.h"
 #include "text.h"
 #include "util.h"
+#include "movie.h"
 
 #define MENU_VIDEO "intro/silver2.smk"     /* 0x00574B00 */
 /* The fixed colours: the original reads "%sfixed.pal" from its install
@@ -88,7 +89,18 @@ static struct {
     enum menu_result leaving;   /* fading out towards it */
     int fade;                   /* ticks of the fade still to run */
     int fading_out;
+    int idle;                   /* 0x0055CA64: ticks left with no input before the intro */
+    int last_pointer_x, last_pointer_y;
+
+    /* A full screen movie (game states 4 and 16). */
+    struct movie *movie;
+    u32 movie_ms;
+    u8 *rgbx;                   /* its frame, true colour */
+    int present_rgbx;           /* this tick shows rgbx, not the screen */
 } g;
+
+#define MENU_IDLE_TICKS 2000    /* 0x00413A52 */
+#define INTRO_MOVIE "INTRO.AVI" /* 0x00575160, 0x00574B6C */
 
 /* ---- the palette fade ------------------------------------------------- */
 
@@ -208,6 +220,16 @@ static enum game_state main_menu_tick(void)
 
     if (g.leaving == MENU_RESULT_NONE) {
         result = menu_step();
+        /* 0x00413999: any input starts the count again; at its end the
+         * intro plays, when there is one. */
+        if (g_input.down != 0 || g_input.pressed != 0 || g_input.pointer_x != g.last_pointer_x
+            || g_input.pointer_y != g.last_pointer_y) {
+            g.idle = MENU_IDLE_TICKS;
+        } else if (--g.idle <= 0 && g.window && movie_available(INTRO_MOVIE)) {
+            result = MENU_RESULT_IDLE_MOVIE;
+        }
+        g.last_pointer_x = g_input.pointer_x;
+        g.last_pointer_y = g_input.pointer_y;
         if (result != MENU_RESULT_NONE) {
             g.leaving = result;
             g.fading_out = 1;
@@ -247,6 +269,9 @@ static enum game_state main_menu_tick(void)
         main_menu_close();
         if (leaving == MENU_RESULT_QUIT) {
             return GAME_STATE_QUIT;
+        }
+        if (leaving == MENU_RESULT_IDLE_MOVIE) {
+            return GAME_STATE_PLAY_AVI;
         }
         return GAME_STATE_NEW_GAME;
     }
@@ -1115,6 +1140,37 @@ static enum game_state game_leave(void)
     return GAME_STATE_MAIN_MENU;
 }
 
+/* ---- full screen movies ----------------------------------------------- */
+
+/* silver.exe 0x00414EF0 avi_play_default (state 16) and avi_play_file
+ * (state 4): the movie, then `next`. Any confirm, cancel or tap skips
+ * it (ours). */
+static enum game_state movie_tick(enum game_state now, enum game_state next)
+{
+    if (g.movie == NULL) {
+        g.movie = movie_open(INTRO_MOVIE);
+        g.movie_ms = 0;
+        if (g.movie == NULL) {
+            slv_log("no movie we can play for %s: skipped\n", INTRO_MOVIE);
+            return next;
+        }
+        if (g.rgbx == NULL) {
+            g.rgbx = malloc((size_t)SCREEN_MAX_WIDTH * SCREEN_HEIGHT * 4);
+        }
+    }
+    g.movie_ms += TICK_MS;
+    if (!movie_update(g.movie, g.movie_ms) || input_pressed(INPUT_CONFIRM) || input_pressed(INPUT_CANCEL)
+        || input_pressed(INPUT_POINTER_PRIMARY) || g.rgbx == NULL) {
+        movie_close(g.movie);
+        g.movie = NULL;
+        g.idle = MENU_IDLE_TICKS;
+        return next;
+    }
+    movie_draw(g.movie, g.rgbx, g_screen.width, g_screen.height);
+    g.present_rgbx = 1;
+    return now;
+}
+
 /* ---- the state machine ------------------------------------------------ */
 
 /* silver.exe 0x0041A16C game_state_step */
@@ -1126,6 +1182,10 @@ static void game_state_step(void)
         break;
     case GAME_STATE_NEW_GAME:
         g.state = game_new();
+        break;
+    case GAME_STATE_PLAY_AVI:
+    case GAME_STATE_PLAY_DEFAULT_AVI:
+        g.state = movie_tick(g.state, GAME_STATE_MAIN_MENU);
         break;
     case GAME_STATE_IN_GAME:
         g.state = in_game_tick();
@@ -1147,7 +1207,11 @@ int game_run(const struct game_options *opt)
 {
     memset(&g, 0, sizeof(g));
     g_start_scene = opt->scene;
-    g.state = opt->new_game ? GAME_STATE_NEW_GAME : GAME_STATE_MAIN_MENU;
+    /* 0x0041A57B: window_create starts with the intro (state 16). A
+     * --shot starts at the menu (ours). */
+    g.state = opt->new_game ? GAME_STATE_NEW_GAME
+              : opt->shot != NULL ? GAME_STATE_MAIN_MENU : GAME_STATE_PLAY_DEFAULT_AVI;
+    g.idle = MENU_IDLE_TICKS;
     g.running = 1;
 
     if (opt->shot != NULL) {
@@ -1176,6 +1240,7 @@ int game_run(const struct game_options *opt)
         return 0;
     }
 
+    g.window = 1;
     if (!platform_video_init("Silver", g_screen.width, g_screen.height)) {
         slv_fatal("Cannot open a window");
     }
@@ -1198,6 +1263,7 @@ int game_run(const struct game_options *opt)
         if (input_pressed(INPUT_TOGGLE_VIEW)) {
             screen_toggle_view();
         }
+        g.present_rgbx = 0;
         game_state_step();
         if (input_pressed(INPUT_SCREENSHOT)) {
             char path[1200];
@@ -1207,7 +1273,11 @@ int game_run(const struct game_options *opt)
                 printf("saved %s\n", path);
             }
         }
-        screen_present();
+        if (g.present_rgbx) {
+            platform_video_present_rgb(g.rgbx, g_screen.width * 4);
+        } else {
+            screen_present();
+        }
         spent = platform_ticks() - start;
         if (spent < TICK_MS) {
             platform_delay(TICK_MS - spent);
@@ -1217,6 +1287,10 @@ int game_run(const struct game_options *opt)
         main_menu_close();
     }
     play_close();
+    movie_close(g.movie);
+    g.movie = NULL;
+    free(g.rgbx);
+    g.rgbx = NULL;
     mixer_close();
     platform_video_shutdown();
     return 0;

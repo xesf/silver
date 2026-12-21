@@ -14,6 +14,8 @@
 #ifndef SLV_MIXER_H
 #define SLV_MIXER_H
 
+#include "silver.h"
+
 #define MIXER_RATE 44100        /* 0x00469F19: 0xAC44 */
 #define MIXER_VOICES 16
 #define MIXER_VOLUME_MAX 127
@@ -44,6 +46,20 @@ void mixer_start(int voice, const struct wave *wave, int loops);
 /* The same for a stream (AIL_open_stream's), which must outlive the
  * voice too. */
 void mixer_start_stream(int voice, struct wave_stream *stream, int loops);
+/* Ours: a voice the caller keeps writing (a movie's sound): a ring of
+ * `size` frames of `channels` samples, which the caller allocates. */
+struct mixer_feed {
+    s16 *ring;
+    u32 size;                   /* frames */
+    int channels;
+    u64 written, played;        /* frames, since the start */
+    int ended;                  /* set: the voice ends once it runs dry */
+};
+void mixer_start_feed(int voice, struct mixer_feed *feed, int rate);
+/* Writes what fits; returns the frames written. */
+int mixer_feed_write(struct mixer_feed *feed, const s16 *samples, int frames);
+u64 mixer_feed_played(const struct mixer_feed *feed);
+
 void mixer_end(int voice);
 void mixer_pause(int voice, int paused);
 void mixer_set_loops(int voice, int loops);

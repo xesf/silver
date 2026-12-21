@@ -19,7 +19,8 @@ struct voice {
     int playing;                /* 0: done */
     int paused;
     const struct wave *wave;    /* a whole wave, or */
-    struct wave_stream *stream; /* one decoded as it plays */
+    struct wave_stream *stream; /* one decoded as it plays, or */
+    struct mixer_feed *feed;    /* one the caller writes as it plays */
     u32 frames;
     int channels;
     u64 position;               /* frames, FRACTION_BITS fixed point */
@@ -41,8 +42,9 @@ static u32 step_for(int rate)
 /* A frame's left and right. */
 static void frame_at(struct voice *v, u32 at, s32 *l, s32 *r)
 {
-    const s16 *p = v->stream != NULL ? wave_stream_frame(v->stream, at)
-                                     : v->wave->samples + (size_t)at * (u32)v->channels;
+    const s16 *p = v->feed != NULL ? v->feed->ring + (size_t)(at % v->feed->size) * (u32)v->channels
+                   : v->stream != NULL ? wave_stream_frame(v->stream, at)
+                                       : v->wave->samples + (size_t)at * (u32)v->channels;
 
     *l = p[0];
     *r = v->channels == 2 ? p[1] : p[0];
@@ -73,6 +75,24 @@ static void mix(s16 *out, int frames, void *user)
                 u32 at = (u32)(voice->position >> FRACTION_BITS), next;
                 s32 frac = (s32)(voice->position & (FRACTION_ONE - 1)), l, r, l2, r2;
 
+                if (voice->feed != NULL) {
+                    /* Ours: a feed waits for more, silent, when it runs dry. */
+                    if ((u64)at + 1 >= voice->feed->written) {
+                        if (voice->feed->ended) {
+                            voice->playing = 0;
+                        }
+                        break;
+                    }
+                    frame_at(voice, at, &l, &r);
+                    frame_at(voice, at + 1, &l2, &r2);
+                    l += (l2 - l) * frac >> FRACTION_BITS;
+                    r += (r2 - r) * frac >> FRACTION_BITS;
+                    sum[2 * f] += l * left / (MIXER_VOLUME_MAX * 64);
+                    sum[2 * f + 1] += r * right / (MIXER_VOLUME_MAX * 64);
+                    voice->position += voice->step;
+                    voice->feed->played = voice->position >> FRACTION_BITS;
+                    continue;
+                }
                 while (at >= voice->frames && voice->loops != 1) {
                     if (voice->loops > 1) {
                         voice->loops--;
@@ -170,6 +190,63 @@ void mixer_start_stream(int voice, struct wave_stream *stream, int loops)
     start(voice, NULL, stream, loops);
 }
 
+void mixer_start_feed(int voice, struct mixer_feed *feed, int rate)
+{
+    struct voice *v = voice_at(voice);
+
+    if (v == NULL) {
+        return;
+    }
+    if (s_mixer.open) {
+        platform_audio_lock();
+    }
+    memset(v, 0, sizeof(*v));
+    v->feed = feed;
+    v->frames = feed->size;
+    v->channels = feed->channels;
+    v->playing = s_mixer.open;
+    v->step = step_for(rate);
+    v->loops = 1;
+    v->volume = MIXER_VOLUME_MAX;
+    v->pan = MIXER_PAN_MIDDLE;
+    if (s_mixer.open) {
+        platform_audio_unlock();
+    }
+}
+
+int mixer_feed_write(struct mixer_feed *feed, const s16 *samples, int frames)
+{
+    int n = 0;
+
+    if (s_mixer.open) {
+        platform_audio_lock();
+    }
+    while (n < frames && feed->written - feed->played < feed->size - 1) {
+        memcpy(feed->ring + (size_t)(feed->written % feed->size) * (u32)feed->channels,
+               samples + (size_t)n * (u32)feed->channels, sizeof(s16) * (u32)feed->channels);
+        feed->written++;
+        n++;
+    }
+    if (s_mixer.open) {
+        platform_audio_unlock();
+    }
+    return n;
+}
+
+u64 mixer_feed_played(const struct mixer_feed *feed)
+{
+    u64 played;
+
+    if (s_mixer.open) {
+        platform_audio_lock();
+    }
+    played = feed->played;
+    if (s_mixer.open) {
+        platform_audio_unlock();
+    }
+    return played;
+}
+
 void mixer_end(int voice)
 {
     struct voice *v = voice_at(voice);
@@ -180,6 +257,7 @@ void mixer_end(int voice)
     platform_audio_lock();
     v->playing = 0;
     v->stream = NULL;
+    v->feed = NULL;
     platform_audio_unlock();
 }
 

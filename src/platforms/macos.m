@@ -36,6 +36,8 @@ static slv_view *s_view;
 static CGColorSpaceRef s_colorspace;
 static u8 s_palette[256 * 3];
 static u8 *s_pixels;            /* the frame, width * height, no padding */
+static u8 *s_rgbx;              /* a true colour frame, 4 bytes a pixel */
+static int s_show_rgbx;         /* 1: s_rgbx is shown */
 static int s_width = 640;
 static int s_height = 480;
 static uint64_t s_start;
@@ -164,14 +166,23 @@ static void update_system_cursor(int inside)
     ctx = [[NSGraphicsContext currentContext] CGContext];
     CGContextSetFillColorWithColor(ctx, CGColorGetConstantColor(kCGColorBlack));
     CGContextFillRect(ctx, NSRectToCGRect(self.bounds));
-    if (s_pixels == NULL || s_colorspace == NULL) {
-        return;
-    }
+    if (s_show_rgbx && s_rgbx != NULL) {
+        CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
 
-    provider = CGDataProviderCreateWithData(NULL, s_pixels, (size_t)s_width * s_height, NULL);
-    image = CGImageCreate((size_t)s_width, (size_t)s_height, 8, 8, (size_t)s_width, s_colorspace,
-                          kCGBitmapByteOrderDefault, provider, NULL, false,
-                          kCGRenderingIntentDefault);
+        provider = CGDataProviderCreateWithData(NULL, s_rgbx, (size_t)s_width * s_height * 4, NULL);
+        image = CGImageCreate((size_t)s_width, (size_t)s_height, 8, 32, (size_t)s_width * 4, rgb,
+                              kCGBitmapByteOrderDefault | (CGBitmapInfo)kCGImageAlphaNoneSkipLast, provider,
+                              NULL, false, kCGRenderingIntentDefault);
+        CGColorSpaceRelease(rgb);
+    } else {
+        if (s_pixels == NULL || s_colorspace == NULL) {
+            return;
+        }
+        provider = CGDataProviderCreateWithData(NULL, s_pixels, (size_t)s_width * s_height, NULL);
+        image = CGImageCreate((size_t)s_width, (size_t)s_height, 8, 8, (size_t)s_width, s_colorspace,
+                              kCGBitmapByteOrderDefault, provider, NULL, false,
+                              kCGRenderingIntentDefault);
+    }
     CGDataProviderRelease(provider);
     if (image == NULL) {
         return;
@@ -404,6 +415,8 @@ void platform_video_shutdown(void)
     s_view = nil;
     free(s_pixels);
     s_pixels = NULL;
+    free(s_rgbx);
+    s_rgbx = NULL;
 }
 
 void platform_video_set_mode(int width, int height)
@@ -415,6 +428,8 @@ void platform_video_set_mode(int width, int height)
     }
     free(s_pixels);
     s_pixels = pixels;
+    free(s_rgbx);                   /* made again at the new size */
+    s_rgbx = NULL;
     s_width = width;
     s_height = height;
     [s_view setNeedsDisplay:YES];
@@ -430,6 +445,30 @@ void platform_video_present(const u8 *pixels, int pitch)
     for (y = 0; y < s_height; y++) {
         memcpy(s_pixels + (size_t)y * s_width, pixels + (size_t)y * pitch, (size_t)s_width);
     }
+    s_show_rgbx = 0;
+    @autoreleasepool {
+        [s_view setNeedsDisplay:YES];
+        [s_view displayIfNeeded];
+    }
+}
+
+void platform_video_present_rgb(const u8 *rgbx, int pitch)
+{
+    int y;
+
+    if (s_pixels == NULL) {
+        return;
+    }
+    if (s_rgbx == NULL) {
+        s_rgbx = malloc((size_t)SLV_MAX(s_width, 1024) * s_height * 4);
+        if (s_rgbx == NULL) {
+            return;
+        }
+    }
+    for (y = 0; y < s_height; y++) {
+        memcpy(s_rgbx + (size_t)y * s_width * 4, rgbx + (size_t)y * pitch, (size_t)s_width * 4);
+    }
+    s_show_rgbx = 1;
     @autoreleasepool {
         [s_view setNeedsDisplay:YES];
         [s_view displayIfNeeded];
