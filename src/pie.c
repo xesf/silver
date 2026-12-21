@@ -1641,11 +1641,49 @@ u32 pie_first_item(u32 owner)
     return 0;
 }
 
+/* Whether the pie holds the item. */
+static int pie_has(const struct pie *p, u32 item)
+{
+    int n, o, k;
+
+    for (n = 0; p->in_use && n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                if (p->nodes[n].octants[o].items[k] == item) {
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+/* The pie holding the item: the owner's, else any (ours: the original
+ * goes straight to the item's octant, +0x108, whoever is named). */
+static struct pie *pie_holding(u32 owner, u32 item)
+{
+    struct pie *first = pie_of(owner, 0);
+    int i;
+
+    if (first != NULL && pie_has(first, item)) {
+        return first;
+    }
+    if (pie_has(&s_global, item)) {
+        return &s_global;
+    }
+    for (i = 0; i < PIES_MAX; i++) {
+        if (pie_has(&s_pies[i], item)) {
+            return &s_pies[i];
+        }
+    }
+    return NULL;
+}
+
 /* silver.exe 0x0044E8E4 pie_remove_item. The original keeps the octant
  * at the item's +0x108 and its node at the octant's +0. */
 void pie_remove_item(u32 owner, u32 item)
 {
-    struct pie *p = pie_of(owner, 0);
+    struct pie *p = pie_holding(owner, item);
     u32 by = get(item + ITEM_OBJECT_EQUIPPED_BY);
     int n, o, k;
 
