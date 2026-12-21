@@ -683,7 +683,11 @@ calls a routine for each kind, and the model in the hand comes after
 Engine function 174 (`char_equipped_item` `0x00504128`) answers the
 item object of an index a character has equipped; 181
 (`native_remove_item` `0x00451D44`) takes an item off its character,
-out of its pie (`pie_remove_item` `0x0044E8E4`) and frees it.
+out of its pie (`pie_remove_item` `0x0044E8E4`) and frees it. The
+pie is the item's own (its octant at +0x108), not the one its
+character names: leaving Davhouse, act 1 takes Grandad out of the game
+(`f178`) and then removes the party's short sword he had equipped
+(`f181`), which is in the party's pie, not his.
 
 ## The item ring
 
