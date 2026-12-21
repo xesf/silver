@@ -2091,3 +2091,40 @@ that walked its AI list to the end goes on (`0x00511710`).
   move hit a character of any other side.
 - The variants' table (`0x00564144`, 0xB0 apart) has 11 at
   `0x004A1D8C`.
+- Floors over one another: `find_face_below_point` (`0x004DDB08`)
+  casts a ray straight down from 250 above the point (`0x00583E64`) at
+  the scene's polygons (`0x004C082C`, mask 0x80): the first floor at or
+  below the point, never one overhead. `char_face_under` (`0x004DD6B8`)
+  tries it about the character when it finds none. CELLS' lower floor
+  lies under a gallery and has a zone of nine corners, not convex.
+- Jeremiah's gift in WOZROOM: engine function 156 (`item_throw`,
+  `0x004F6DC4`) sets an item's velocity (+0x78, whole numbers made
+  floats) and its flight (`item_fly`, `0x004FF4FC`). The lizard boss's
+  list then runs action 37 (`ai_action_pickup_item` `0x004AF7DC`, its
+  tick `0x004AF9C0`): it goes for the item in a variable and takes it
+  (`char_pick_up` `0x004F54F8`), on once the item is gone (`0x0042FBC0`);
+  then action 35 (`0x004AF430`) frees it by an event
+  (`char_free_event` `0x004C68FC`). An action's address arguments are
+  data offsets the loader made addresses (53 is the word at 0xD4).
+  A lizard brings the Gold Key back through door B once the heroes go
+  down and the 20 of a generator are gone.
+- Action 9 (`ai_action_chat_start`, `0x004AB81C`, its tick
+  `0x004ABAB8`): two characters chat (both lists in state 4 and 5, each
+  the other's +0x1C, `dialog_character_id`); not done.
+- Engine function 93 (`char_stop_path`, `0x0048953C`, findpath.c): the
+  character's path emptied (movement +0x40: 0, then 3), its AI +0x1C
+  cleared, its pending 300 tick event dropped (`0x004489E0`). ARCHES
+  calls it when a hero reaches the lever (hotspot 18) to flush the room
+  and raise the stairs.
+- Engine function 152 ("perform special", `0x004375C4`, dialog.c): a
+  character shows a special move, 20 to 27: state 0x22 and the move's
+  routine as its event (`0x005380C0` … `0x00538B7C`), each putting its
+  move in part +0x70 +0x2C and playing it (`char_move_anim`,
+  `char_attack_start`). Specials 20 to 24 play the moves of their
+  number, 25 plays 26 and 26 plays 25; 27 calls `0x00515BE4` (6, 1),
+  not done. Ben shows David the berserker move at the camp (act 8).
+- Engine function 128 (`0x00504E00`, weapon.c): the kind (+4 of the
+  entry +0xE4) of the item readied (part +0x70 +0xF0), else 0. Engine
+  function 224 (`0x00451EA0`, pie.c) looks through the pie's 8 × 9
+  slots for an item. Both not done; the camp only uses them to ready a
+  sword before Ben's lesson.

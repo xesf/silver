@@ -25,6 +25,13 @@ int use_coming_to_talk(int object);
  * it takes it or goes to. */
 int use_ground(int hero, int slot);
 
+/* A character goes for `item` on the ground and takes it (engine
+ * function 202, action 37). 1 when it takes it or goes to. */
+int use_take(int character, u32 item);
+
+/* Whether `item` lies on the ground. */
+int use_on_ground(u32 item);
+
 /* silver.exe 0x004BAD90: the hero walks to the lock's point with the
  * key (aim 6); door_unlock when it gets there. 1 when it goes. */
 int use_unlock(int hero, const float at[3], int letter, u32 key);

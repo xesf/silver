@@ -48,6 +48,11 @@ int ground_place(u32 item, const float at[3]);
  * 155). 0 when it is not on the ground. */
 int ground_slide(u32 item, const float to[3], float speed);
 
+/* silver.exe 0x004F6DC4: the item lying on the ground is thrown with
+ * `velocity` (units a tick) and falls until it rests (engine function
+ * 156). 0 when it is not on the ground. */
+int ground_throw(u32 item, const float velocity[3]);
+
 /* An item on the ground by slot, 0 .. GROUND_MAX - 1: 0 when the slot
  * is empty. */
 int ground_view(int slot, struct ground_view *out);

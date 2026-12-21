@@ -140,6 +140,9 @@ enum {
 #define ACTION_F75 32
 #define ACTION_F236 33
 #define ACTION_SOUND 34                 /* engine function 149 */
+#define ACTION_LEAVE 35                 /* the character is freed */
+#define ACTION_PICK_UP 37               /* the address of a variable holding an item on the ground */
+#define LEAVING_MAX 8                   /* ours: characters freed at the tick's end */
 #define ACTION_ANIM_HANDLE 2            /* action 3's argument */
 #define ACTION_28_HANDLE 3              /* action 28's */
 static const u8 ACTION_ARGS[ACTION_KINDS] = {
@@ -703,6 +706,52 @@ static int action_walk_to_object(u32 object, u32 action)
     return 1;
 }
 
+static u32 s_leaving[LEAVING_MAX];
+static int s_leaving_count;
+
+/* silver.exe 0x004AF430: the character leaves the game; an event
+ * (0x004C68FC, char.c) frees it, after the tick here. */
+static int action_leave(u32 object, u32 action)
+{
+    (void)action;
+    if (s_leaving_count < LEAVING_MAX) {
+        s_leaving[s_leaving_count++] = object;
+    }
+    return 1;
+}
+
+static int action_wait_forever(u32 object, u32 action)
+{
+    (void)object;
+    (void)action;
+    return 0;
+}
+
+/* silver.exe 0x004AF7DC ai_pickup_item: the character goes for the
+ * item on the ground and takes it (char_pick_up, as engine function
+ * 202); its tick (0x004AF9C0) goes on once the item is no longer
+ * lying there (0x0042FBC0). WOZROOM's lizard boss takes the Gold Key
+ * Jeremiah throws. */
+static int action_pick_up(u32 object, u32 action)
+{
+    u32 item = rd(arg(action, 1));
+
+    if (item == 0) {
+        slv_log("ai_script: No item_p in ai_pickup_item\n");
+        return 1;
+    }
+    use_take(object_index(object), item);
+    return 1;
+}
+
+static int action_pick_up_tick(u32 object, u32 action)
+{
+    if (use_on_ground(rd(arg(action, 1)))) {
+        return 0;
+    }
+    return action_next(object, action);
+}
+
 /* silver.exe 0x004AE9E4, 0x004AEF28, 0x004AF0D0, 0x004AF284: engine
  * functions 81, 75, 236 and 149 (a sound). */
 static int action_f81(u32 object, u32 action)
@@ -763,7 +812,9 @@ static const struct {
     { ACTION_F81, action_f81, action_next },
     { ACTION_F75, action_f75, action_next },
     { ACTION_F236, action_f236, action_next },
-    { ACTION_SOUND, action_sound, action_next }
+    { ACTION_SOUND, action_sound, action_next },
+    { ACTION_PICK_UP, action_pick_up, action_pick_up_tick },
+    { ACTION_LEAVE, action_leave, action_wait_forever }
 };
 #define ACTION_DONE_COUNT ((int)(sizeof(ACTIONS) / sizeof(ACTIONS[0])))
 
@@ -3538,6 +3589,14 @@ void ai_tick(void)
             tick_object(objects[i]);
         }
     }
+    for (i = 0; i < s_leaving_count; i++) {
+        int index = object_index(s_leaving[i]);
+
+        if (index >= 0) {
+            object_remove(index);
+        }
+    }
+    s_leaving_count = 0;
 }
 
 /* ---- engine functions ---- */

@@ -21,6 +21,10 @@
 #include "sfx.h"
 
 #define NATIVE_MOVE 13                  /* 0x004350B0 */
+#define NATIVE_SPECIAL 152              /* 0x004375C4 (dialog.c) */
+#define SPECIAL_FIRST 20                /* the specials f152 plays */
+#define SPECIAL_LAST 27
+#define SPECIAL_REACH 200.0f            /* ours: the point ahead the move is aimed at */
 #define NATIVE_DODGE 19             /* 0x004D5FA4 */
 #define NATIVE_FIGHT 199                /* 0x004E2A40 */
 #define NATIVE_STOP_FIGHT 214           /* 0x00514FC0 */
@@ -795,19 +799,23 @@ int combat_nearest_foe(int index, float position[3])
 
 #define FLIER_OUT_OF_REACH (2 * HIT_REACH) /* ours */
 
+static int wand_shot(int index);
+
 int combat_engage(int index)
 {
     struct object_view v, t;
     u32 address = object_address(index);
     float best = 0;
-    int i, found = -1;
+    int i, found = -1, found_reached = 0, shoots;
 
     if (address == 0 || !object_view(index, &v)) {
         return 0;
     }
+    shoots = wand_shot(index) >= 0 || magic_castable(index);
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         u32 other = object_address(i);
-        float dx, dz;
+        float dx, dz, d;
+        int reached;
 
         /* Ours: the player's fight leaves a flier high out of reach. */
         if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down
@@ -815,11 +823,16 @@ int combat_engage(int index)
             || (object_flies(other) && fabsf(t.position[1] - v.position[1]) > FLIER_OUT_OF_REACH)) {
             continue;
         }
+        /* Ours: a foe a way leads to (or any, for one who shoots) before
+         * the nearest, as one on a ledge would hold the fight. */
+        reached = shoots || object_flies(other) || movement_can_reach(index, i);
         dx = t.position[0] - v.position[0];
         dz = t.position[2] - v.position[2];
-        if (found < 0 || dx * dx + dz * dz < best) {
-            best = dx * dx + dz * dz;
+        d = dx * dx + dz * dz;
+        if (found < 0 || (reached && !found_reached) || (reached == found_reached && d < best)) {
+            best = d;
             found = i;
+            found_reached = reached;
         }
     }
     if (found < 0) {
@@ -1166,6 +1179,34 @@ static s32 native_move(s32 object, s32 kind, s32 point, s32 target)
     return 0;
 }
 
+/* silver.exe 0x004375C4 "perform special": f152(character, special
+ * 20 .. 27), the character shows a special move (state 0x22, the move's
+ * routine 0x005380C0 .. 0x00538B7C as its event): specials 20 to 24 play
+ * the moves of their number, 25 plays move 26 and 26 move 25. Not done:
+ * 27 (0x00515BE4 with 6, 1). Ben shows his new move at the camp. */
+static s32 native_special(s32 object, s32 special, s32 c, s32 d)
+{
+    static const int MOVE[SPECIAL_LAST - SPECIAL_FIRST] = { 20, 21, 22, 23, 24, 26, 25 };
+    int index = character(object, NATIVE_SPECIAL);
+    struct object_view v;
+    float at[3];
+
+    (void)c;
+    (void)d;
+    if (index < 0 || !object_view(index, &v)) {
+        return 0;
+    }
+    if (special < SPECIAL_FIRST || special >= SPECIAL_LAST) {
+        slv_log("Perform special %d is not done\n", (int)special);
+        return 0;
+    }
+    at[0] = v.position[0] + sinf(v.angle / DEGREES_A_RADIAN) * SPECIAL_REACH;
+    at[1] = v.position[1];
+    at[2] = v.position[2] + cosf(v.angle / DEGREES_A_RADIAN) * SPECIAL_REACH;
+    combat_move(index, MOVE[special - SPECIAL_FIRST], at);
+    return 0;
+}
+
 /* silver.exe 0x004D5FA4, its event 0x004D60D4: f19(character) dodges
  * back ("DodgeB"). Not done: the room behind it (0x004D69B8), the target
  * forgotten when it is the selected hero. */
@@ -1343,9 +1384,11 @@ void combat_init_natives(void)
     script_set_native(NATIVE_DIE, native_die);
     script_set_native(NATIVE_END_FIGHTS, native_end_fights);
     script_set_native(NATIVE_FIGHT, native_fight);
+    script_set_native(NATIVE_SPECIAL, native_special);
     script_set_native(NATIVE_STOP_FIGHT, native_stop_fight);
     script_set_native(NATIVE_NOT_FIGHTING, native_not_fighting);
     script_set_native(NATIVE_MOVE, native_move);
     script_set_native(NATIVE_DODGE, native_dodge);
     script_set_native(NATIVE_PARRY, native_parry);
 }
+

@@ -73,7 +73,9 @@ pointer points at an octant; the arrows and the d-pad step (left and
 right turn to the next octant, up and down go to the top and bottom
 one: ours, they have no diagonals); A (Enter) or a click chooses, B
 (Escape) or a right click goes back, Y closes. The ring opens around the hero, or the pointer.
-X attacks (a normal attack). Holding R2 (Ctrl) is the stance: the hero
+X attacks (a normal attack) toward the nearest foe; with none near, it
+aims at the nearest hotspot a shot can strike (RAY_SEC's bell, the
+sluice in AdeSew02: ours, as a pad has no pointer to aim with). Holding R2 (Ctrl) is the stance: the hero
 stands; a flick of either stick (the arrows) left or right slices, up
 lunges, down slices turning (the backslash); X attacks, B (Escape)
 dodges back, a click attacks toward the point. Special moves, the
@@ -82,7 +84,9 @@ shield, ranged weapons and the target are not done.
 ## Touch (started: tap to walk)
 
 Touch keeps the original's way of playing, since its combat already is
-gestures:
+gestures. For now the first finger is the pointer and its left button
+(a tap clicks, a drag drags), and a second finger, while the first is
+down, the right button; the table is the aim:
 
 | Action | Touch |
 |---|---|

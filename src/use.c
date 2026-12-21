@@ -212,7 +212,7 @@ static void pick_up(int hero, int slot)
 
 /* silver.exe 0x004B6BFC. Not done: a full pie (0x004B6CB0, 0x00500D94)
  * and the findpath reach (0x0047EA60). */
-int use_ground(int hero, int slot)
+static int go_take(int hero, int slot)
 {
     struct ground_view g;
     u32 item = ground_item(slot);
@@ -220,12 +220,45 @@ int use_ground(int hero, int slot)
     if (item == 0 || object_address(hero) == 0 || !ground_view(slot, &g) || !g.resting) {
         return 0;
     }
-    script_set_variable(SCRIPT_VAR_TALKED_TO, (s32)item);
     if (in_reach(hero, slot)) {
         pick_up(hero, slot);
         return 1;
     }
     return walk_with(hero, g.position, AIM_PICK_UP, -1, slot, item);
+}
+
+int use_ground(int hero, int slot)
+{
+    u32 item = ground_item(slot);
+
+    if (item != 0) {
+        script_set_variable(SCRIPT_VAR_TALKED_TO, (s32)item);
+    }
+    return go_take(hero, slot);
+}
+
+static int ground_slot(u32 item)
+{
+    int slot;
+
+    for (slot = 0; item != 0 && slot < GROUND_MAX; slot++) {
+        if (ground_item(slot) == item) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+int use_on_ground(u32 item)
+{
+    return ground_slot(item) >= 0;
+}
+
+int use_take(int character, u32 item)
+{
+    int slot = ground_slot(item);
+
+    return slot >= 0 && go_take(character, slot);
 }
 
 /* silver.exe 0x004F54F8: f202(character, item, 0), the character goes
@@ -242,13 +275,11 @@ static s32 native_pick_up(s32 character, s32 item, s32 c, s32 d)
         slv_log("Accessing NULL Object (f%d)\n", NATIVE_PICK_UP);
         return 0;
     }
-    for (slot = 0; slot < GROUND_MAX; slot++) {
-        if (ground_item(slot) == (u32)item) {
-            use_ground(hero, slot);
-            return 0;
-        }
+    if ((slot = ground_slot((u32)item)) < 0) {
+        slv_log("f%d: the item is not on the ground\n", NATIVE_PICK_UP);
+        return 0;
     }
-    slv_log("f%d: the item is not on the ground\n", NATIVE_PICK_UP);
+    use_ground(hero, slot);
     return 0;
 }
 

@@ -145,6 +145,7 @@ static u32 s_items_made;
 #define NATIVE_ITEM_COUNT 66            /* 0x00451AE8 */
 #define NATIVE_ITEM_AT 154              /* 0x004F3730 init_item_at_pos */
 #define NATIVE_ITEM_SLIDE 155           /* 0x004F6F1C */
+#define NATIVE_ITEM_THROW 156           /* 0x004F6DC4 item_throw */
 #define NATIVE_READY_INDEX 85           /* 0x004336E4 */
 #define NATIVE_EQUIP_INDEX 86           /* 0x004338A8 */
 #define NATIVE_DROP_INDEX 20            /* 0x005003B4 (weapon.c) */
@@ -1283,6 +1284,31 @@ static s32 native_item_slide(s32 item, s32 point, s32 speed_bits, s32 d)
     return 0;
 }
 
+/* silver.exe 0x004F6DC4 item_throw: f156(item, &x y z), the item's
+ * velocity (+0x78, whole numbers made floats) and its flight
+ * (item_fly 0x004FF4FC as its event routine): WOZROOM's Jeremiah spits
+ * the cell key out. */
+static s32 native_item_throw(s32 item, s32 vector, s32 c, s32 d)
+{
+    const u8 *p = vector != 0 ? script_memory((u32)vector, 12) : NULL;
+    float velocity[3];
+    int i;
+
+    (void)c;
+    (void)d;
+    if (item == 0 || p == NULL) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_ITEM_THROW);
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        velocity[i] = (float)rd_s32(p + 4 * i);
+    }
+    if (!ground_throw((u32)item, velocity)) {
+        slv_log("item_throw: the item is not on the ground\n");
+    }
+    return 0;
+}
+
 /* silver.exe 0x00451AE8: f66(character or 0, index), item_count. */
 static s32 native_item_count(s32 character, s32 index, s32 c, s32 d)
 {
@@ -1569,6 +1595,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_ITEM_COUNT, NULL);
     script_set_native(NATIVE_ITEM_AT, NULL);
     script_set_native(NATIVE_ITEM_SLIDE, NULL);
+    script_set_native(NATIVE_ITEM_THROW, NULL);
     script_set_native(NATIVE_READY_INDEX, NULL);
     script_set_native(NATIVE_EQUIP_INDEX, NULL);
     script_set_native(NATIVE_DROP_INDEX, NULL);
@@ -1613,6 +1640,7 @@ static void new_game(int all)
     script_set_native(NATIVE_ITEM_COUNT, native_item_count);
     script_set_native(NATIVE_ITEM_AT, native_item_at);
     script_set_native(NATIVE_ITEM_SLIDE, native_item_slide);
+    script_set_native(NATIVE_ITEM_THROW, native_item_throw);
     script_set_native(NATIVE_READY_INDEX, native_ready_index);
     script_set_native(NATIVE_EQUIP_INDEX, native_equip_index);
     script_set_native(NATIVE_DROP_INDEX, native_drop_index);

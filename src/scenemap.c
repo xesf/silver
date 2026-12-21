@@ -19,6 +19,7 @@
 #define MAP_SLOTS 0x30              /* door slots, 0x80 bytes each */
 #define MAP_SLOT_SIZE 0x80
 #define MAP_SLOT_STAND 0x10         /* x, y, z where a character stands */
+#define FACE_BELOW_FROM 250.0f      /* 0x00583E64: find_face_below_point casts from this high */
 #define MAP_SLOT_NEAR_NORMAL 0x1C   /* a plane on the scene's side: its normal, */
 #define MAP_SLOT_NEAR_POINT 0x28    /* and a point of it (0x0053AE22) */
 #define MAP_SLOT_DOOR_NORMAL 0x34   /* the door's plane: its normal, */
@@ -285,27 +286,21 @@ void scenemap_vertex(const struct scenemap *map, int vertex, float out[3])
 /* Whether x z is inside a zone (a convex polygon, either winding). */
 static int inside(const struct scenemap *map, const struct scenemap_zone *z, float x, float z_)
 {
-    int k, sign = 0;
+    int k, in = 0;
 
+    /* Even-odd: a zone's outline need not be convex (CELLS' lower
+     * floor has one of 9 corners); the original casts at its triangles. */
     for (k = 0; k < z->vertex_count; k++) {
-        float a[3], b[3], cross;
+        float a[3], b[3];
 
         scenemap_vertex(map, rd_u16(z->vertices + 2 * (u32)k), a);
         scenemap_vertex(map, rd_u16(z->vertices + 2 * (u32)((k + 1) % z->vertex_count)), b);
-        cross = (b[0] - a[0]) * (z_ - a[2]) - (b[2] - a[2]) * (x - a[0]);
-        if (cross > 0) {
-            if (sign < 0) {
-                return 0;
-            }
-            sign = 1;
-        } else if (cross < 0) {
-            if (sign > 0) {
-                return 0;
-            }
-            sign = -1;
+        if ((a[2] > z_) != (b[2] > z_)
+            && x < a[0] + (z_ - a[2]) * (b[0] - a[0]) / (b[2] - a[2])) {
+            in = !in;
         }
     }
-    return 1;
+    return in;
 }
 
 int scenemap_zone_at(const struct scenemap *map, float x, float z)
@@ -320,19 +315,21 @@ int scenemap_zone_at(const struct scenemap *map, float x, float z)
     return -1;
 }
 
+/* silver.exe 0x004DDB08 find_face_below_point: a ray cast down
+ * (0x004C082C) from FACE_BELOW_FROM above the point, so the first floor
+ * it meets. */
 int scenemap_zone_near(const struct scenemap *map, float x, float y, float z)
 {
     int i, best = -1;
-    float gap = 0;
+    float top = 0;
 
     for (i = 0; i < map->zone_count; i++) {
         if (inside(map, &map->zones[i], x, z)) {
-            float d = scenemap_floor(map, i, x, z) - y;
+            float f = scenemap_floor(map, i, x, z);
 
-            d = d < 0 ? -d : d;
-            if (best < 0 || d < gap) {
+            if (f <= y + FACE_BELOW_FROM && (best < 0 || f > top)) {
                 best = i;
-                gap = d;
+                top = f;
             }
         }
     }
@@ -744,3 +741,4 @@ int scenemap_spot_crossed(const struct scenemap *map, const float a[3], const fl
     }
     return -1;
 }
+

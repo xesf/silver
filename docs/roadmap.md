@@ -76,18 +76,22 @@ Fatbob's password), Mildew's cellar, RAY_SEC's bell rung with a spell,
 the sewers to the valve spanner, the sluice opened in AdeSew02 (Silver
 with Khan and Glass on his throne), the Temple (the skaven kill
 Muscles), the Rat God and the acid orb, River, Rain_W and CLD_RD_3 to
-FLD_KNGT, R_Bridge, Bunks, RayRound and RayStair (Khan's ambush) as far
-as RayJoin. There an orc of a wandering generator stays on a ledge and
-the way on stays shut: the walk zones' links it would come down by
-are not followed yet.
+FLD_KNGT, R_Bridge, Bunks, RayRound and RayStair (Khan's ambush),
+RayJoin, Jack2 (its door needs the Barracks Key from PALACE34), Jackjoin
+and Jack3 to Chains: Jeremiah's Gold Key taken by the lizard boss, the
+Duke in his cell, ARCHES' lever, Fuge beaten in CHAIN, the warden's Cell
+Key in MOSSLINK, the Duke and Clay freed, and Glass in her throne room
+sending David to Deadgate; the captain's passage from Dockside, Deadgate's
+skeletons, Ganitos in BONEYRD3, Boney in BONEYRD2, Dead John in PitProp
+naming William, and back at the camp Ben's berserker move (act 8).
 
 The map of Jarrah and its travel (game state 11) are done, and the
 inventory page (state 10) that opens it by touch; a party arriving by
 a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
-Next: RayJoin's ledge, then Chains; the orbs that remain (time, light), the later
-levels (the palace, Metalon, Deadgate and the end); the rest of the player's
+Next: that stretch in the test route; act 9: the orbs that remain (time,
+light), the later levels (Metalon, Atro and the end); the rest of the player's
 magic (the bolts are done: an attack with an orb readied casts at the
 nearest foe; not yet the casts at oneself or a friend, life and time,
 0x005228C4, nor acid's level 3 spread); the bosses' variants and behaviours still missing (variant
@@ -129,6 +133,9 @@ docs/widescreen.md, and the extension art pipeline: export, neighbouring
 views, outpainting, packing. Result: every 640 wide scene with art at the
 sides, shipped as a separate pack.
 
-## 8. Ports
+## 8. Ports (started)
 
-Linux and the Steam Deck, Windows, Android, PS Vita, PSP, in that order.
+Linux and the Steam Deck, Windows, Android, PS Vita, PSP. Android came
+first, from `../sanitarium`'s backend: the APK builds, installs and
+reads the Steam data from the app's folder (docs/platforms.md). Still to
+check on devices: touch play and the pads.

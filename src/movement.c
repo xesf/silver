@@ -25,6 +25,7 @@
 #define NATIVE_FLY_TO 198           /* 0x00488080 */
 #define NATIVE_WALK_TO_CHARACTER 25 /* 0x0042E350 */
 #define NATIVE_WALK_TO_POINT 26     /* 0x0042E720 */
+#define NATIVE_STOP 93              /* 0x0048953C (findpath.c) */
 #define NATIVE_FACE_CHARACTER 23    /* 0x0042F26C */
 #define NATIVE_FACE_EACH_OTHER 227  /* 0x0042F750 */
 #define NATIVE_WALK_OUT 43          /* 0x00432540 */
@@ -556,6 +557,24 @@ static s32 native_walk_out(s32 object, s32 letter, s32 c, s32 d)
         }
     }
     slv_log("f%d: no door %c\n", NATIVE_WALK_OUT, 'A' + letter);
+    return 0;
+}
+
+/* silver.exe 0x0048953C: f93(character), it stops: its path emptied
+ * (movement +0x40: count 0, state 3), its AI's +0x1C cleared, and its
+ * pending 300 tick event dropped (0x004489E0). Ours: it stands. */
+static s32 native_stop(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = object_index((u32)object);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (object == 0 || index < 0) {
+        slv_log("Accessing NULL Object (f%d)\n", NATIVE_STOP);
+        return 0;
+    }
+    object_stand(index);
     return 0;
 }
 
@@ -1193,6 +1212,7 @@ void movement_init_natives(void)
     script_set_native(NATIVE_PATH_MODE, native_path_mode);
     script_set_native(NATIVE_WALK_TO, native_walk_to);
     script_set_native(NATIVE_WALK_TO_POINT, native_walk_to_point);
+    script_set_native(NATIVE_STOP, native_stop);
     script_set_native(NATIVE_ARRIVED, native_arrived);
     script_set_native(NATIVE_FACE, native_face);
     script_set_native(NATIVE_FACE_CHARACTER, native_face_character);

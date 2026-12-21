@@ -187,6 +187,21 @@ int ground_slide(u32 item, const float to[3], float speed)
     return 1;
 }
 
+int ground_throw(u32 item, const float velocity[3])
+{
+    int i;
+
+    for (i = 0; i < GROUND_MAX; i++) {
+        if (s_lying[i].item == item) {
+            memcpy(s_lying[i].velocity, velocity, sizeof(s_lying[i].velocity));
+            s_lying[i].sliding = -1;
+            s_lying[i].resting = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int ground_view(int slot, struct ground_view *out)
 {
     if (slot < 0 || slot >= GROUND_MAX || s_lying[slot].item == 0) {
