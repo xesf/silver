@@ -1,5 +1,6 @@
 /*
- * movieview.c - checks and stills of the Smacker videos (development).
+ * movieview.c - checks and stills of the Smacker videos and the Steam
+ * release's .smg (development).
  * `--movies` decodes every frame of every .smk in the data;
  * `--movie=NAME --frame=N --shot=x.ppm` writes one frame.
  */
@@ -20,6 +21,8 @@ int movieview_list(void)
     memset(&list, 0, sizeof(list));
     datafiles_find(&list, "intro", ".smk", 0);
     datafiles_find(&list, "levels", ".smk", 3);
+    datafiles_find(&list, "intro", ".smg", 0);      /* the Steam release's */
+    datafiles_find(&list, "levels", ".smg", 3);
     for (i = 0; i < list.count; i++) {
         struct smacker smk;
         int f, ok = 1;

@@ -50,9 +50,16 @@ struct smacker {
     size_t first_frame;     /* offset of frame 0 */
     size_t frame_offset;    /* offset of the next frame */
     struct smk_tree *tree[4];
+
+    /* The Steam release's .smg (see smacker.c): */
+    int smg;
+    u8 *delta;              /* a frame's chunk, unpacked */
+    size_t second_frame;    /* offset of frame 1, where a ring goes on */
 };
 
-/* Opens a video, e.g. "intro/silver2.smk". 0 when missing or damaged. */
+/* Opens a video, e.g. "intro/silver2.smk". 0 when missing or damaged.
+ * When there is no .smk but a .smg of the same name (the Steam
+ * release's), that is opened instead. */
 int smacker_open(struct smacker *smk, const char *name);
 
 /* Decodes the next frame into `pixels`. When the last frame has been

@@ -18,6 +18,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "smacker.h"
 #include "util.h"
@@ -412,6 +413,165 @@ static int frame_count_stored(const struct smacker *smk)
     return smk->frame_count + (smk->flags & SMK_FLAG_RING ? 1 : 0);
 }
 
+/* ---- the Steam release's .smg ------------------------------------------
+ *
+ * Ours, worked out from the files against the CD's .smk of the same
+ * names (frames compared pixel for pixel; `--movies` decodes every
+ * one): the same frames, without sound, little endian:
+ *
+ *     0  u32 width, u32 height, u32 frame count, u32 flags (1: a ring
+ *        frame follows the last, as in a .smk)
+ *    16  each frame: two chunks, u32 size then an LZ4 block: the 768
+ *        byte palette, then the width * height pixels. Frame 0 is
+ *        whole; every other frame adds itself to the one before, byte
+ *        by byte (modulo 256), palette and pixels alike.
+ *
+ * The file has no frame rate: ours plays it at SMG_FRAME_MS.
+ */
+
+#define SMG_HEADER_SIZE 16
+#define SMG_FRAME_MS 41         /* ours: 24 frames a second, the CD's .smk's commonest */
+#define SMG_PALETTE_SIZE 768
+#define LZ4_MIN_MATCH 4
+#define LZ4_MORE 15
+#define LZ4_MORE_BYTE 255
+
+/* An LZ4 block into exactly `size` bytes. */
+static int lz4_unpack(const u8 *p, const u8 *end, u8 *out, size_t size)
+{
+    size_t at = 0;
+
+    while (p < end) {
+        int token = *p++;
+        size_t literals = (size_t)(token >> 4), match, offset;
+
+        if (literals == LZ4_MORE) {
+            int b;
+
+            do {
+                if (p >= end) {
+                    return 0;
+                }
+                b = *p++;
+                literals += (size_t)b;
+            } while (b == LZ4_MORE_BYTE);
+        }
+        if (literals > (size_t)(end - p) || literals > size - at) {
+            return 0;
+        }
+        memcpy(out + at, p, literals);
+        p += literals;
+        at += literals;
+        if (p >= end) {
+            break;                              /* the last sequence has no match */
+        }
+        if (end - p < 2) {
+            return 0;
+        }
+        offset = (size_t)p[0] | (size_t)p[1] << 8;
+        p += 2;
+        match = (size_t)(token & 15);
+        if (match == LZ4_MORE) {
+            int b;
+
+            do {
+                if (p >= end) {
+                    return 0;
+                }
+                b = *p++;
+                match += (size_t)b;
+            } while (b == LZ4_MORE_BYTE);
+        }
+        match += LZ4_MIN_MATCH;
+        if (offset == 0 || offset > at || match > size - at) {
+            return 0;
+        }
+        while (match-- > 0) {
+            out[at] = out[at - offset];
+            at++;
+        }
+    }
+    return at == size;
+}
+
+static int smg_open(struct smacker *smk)
+{
+    size_t pos = SMG_HEADER_SIZE;
+    int i, stored;
+
+    if (smk->size < SMG_HEADER_SIZE) {
+        return 0;
+    }
+    smk->smg = 1;
+    smk->width = (int)rd_u32(smk->data);
+    smk->height = (int)rd_u32(smk->data + 4);
+    smk->frame_count = (int)rd_u32(smk->data + 8);
+    smk->flags = (int)rd_u32(smk->data + 12) & SMK_FLAG_RING;
+    smk->frame_ms = SMG_FRAME_MS;
+    if (smk->width <= 0 || smk->height <= 0 || smk->width > 4096 || smk->height > 4096
+        || smk->frame_count <= 0 || smk->frame_count > 100000) {
+        return 0;
+    }
+    stored = frame_count_stored(smk);
+    for (i = 0; i < 2 * stored; i++) {
+        size_t size;
+
+        if (pos == smk->size && i == 2 * smk->frame_count) {
+            smk->flags &= ~SMK_FLAG_RING;       /* a ring frame named but not there */
+            break;
+        }
+        if (smk->size - pos < 4 || (size = rd_u32(smk->data + pos)) > smk->size - pos - 4) {
+            return 0;
+        }
+        pos += 4 + size;
+        if (i == 1) {
+            smk->second_frame = pos;
+        }
+    }
+    smk->first_frame = smk->frame_offset = SMG_HEADER_SIZE;
+    smk->pixels = slv_alloc((size_t)smk->width * (size_t)smk->height);
+    smk->delta = slv_alloc((size_t)smk->width * (size_t)smk->height);
+    return 1;
+}
+
+/* One chunk into `out`: whole for frame 0, else added. */
+static int smg_chunk(struct smacker *smk, u8 *out, size_t size, int whole)
+{
+    size_t length = rd_u32(smk->data + smk->frame_offset), i;
+    const u8 *p = smk->data + smk->frame_offset + 4;
+
+    smk->frame_offset += 4 + length;
+    if (!lz4_unpack(p, p + length, whole ? out : smk->delta, size)) {
+        return 0;
+    }
+    if (!whole) {
+        for (i = 0; i < size; i++) {
+            out[i] = (u8)(out[i] + smk->delta[i]);
+        }
+    }
+    return 1;
+}
+
+static int smg_next(struct smacker *smk)
+{
+    int f = smk->frame, whole = smk->frame_offset == smk->first_frame;
+
+    if (!smg_chunk(smk, smk->palette, SMG_PALETTE_SIZE, whole)
+        || !smg_chunk(smk, smk->pixels, (size_t)smk->width * (size_t)smk->height, whole)) {
+        return 0;
+    }
+    smk->palette_changed = 1;
+    smk->frame = f + 1;
+    if (f == smk->frame_count) {
+        smk->frame = 1;
+        smk->frame_offset = smk->second_frame;
+    } else if (smk->frame == smk->frame_count && !(smk->flags & SMK_FLAG_RING)) {
+        smk->frame = 0;
+        smk->frame_offset = smk->first_frame;
+    }
+    return 1;
+}
+
 int smacker_open(struct smacker *smk, const char *name)
 {
     struct bits b;
@@ -420,8 +580,33 @@ int smacker_open(struct smacker *smk, const char *name)
 
     memset(smk, 0, sizeof(*smk));
     smk->data = slv_load_file(name, &smk->size);
+    if (smk->data != NULL && strlen(name) > 4 && strcasecmp(name + strlen(name) - 4, ".smg") == 0) {
+        if (!smg_open(smk)) {
+            slv_log("%s: not a .smg video\n", name);
+            smacker_close(smk);
+            return 0;
+        }
+        return 1;
+    }
     if (smk->data == NULL) {
-        return 0;
+        size_t n = strlen(name);
+        char smg[256];
+
+        if (n < 4 || n >= sizeof(smg) || strcasecmp(name + n - 4, ".smk") != 0) {
+            return 0;
+        }
+        memcpy(smg, name, n - 4);
+        memcpy(smg + n - 4, ".smg", 5);
+        smk->data = slv_load_file(smg, &smk->size);
+        if (smk->data == NULL) {
+            return 0;
+        }
+        if (!smg_open(smk)) {
+            slv_log("%s: not a .smg video\n", smg);
+            smacker_close(smk);
+            return 0;
+        }
+        return 1;
     }
     if (smk->size < SMK_HEADER_SIZE || memcmp(smk->data, "SMK", 3) != 0
         || (smk->data[3] != '2' && smk->data[3] != '4')) {
@@ -488,7 +673,7 @@ bad:
     return 0;
 }
 
-int smacker_next(struct smacker *smk)
+static int smk_next(struct smacker *smk)
 {
     int f = smk->frame;
     size_t size = rd_u32(smk->frame_size + 4 * f) & ~3u;
@@ -534,6 +719,11 @@ int smacker_next(struct smacker *smk)
     return 1;
 }
 
+int smacker_next(struct smacker *smk)
+{
+    return smk->smg ? smg_next(smk) : smk_next(smk);
+}
+
 void smacker_close(struct smacker *smk)
 {
     int i;
@@ -547,6 +737,7 @@ void smacker_close(struct smacker *smk)
         }
     }
     free(smk->pixels);
+    free(smk->delta);
     free(smk->data);
     memset(smk, 0, sizeof(*smk));
 }
