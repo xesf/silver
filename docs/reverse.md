@@ -600,6 +600,18 @@ and sounds (`0x004E3740`) it names, which it then loads.
 
 ## Items and the pie
 
+A held weapon is its own item object, drawn as its own model (items.c):
+`item_model_load` (`0x004F4090`) loads `chars\items\<name>.CHR` by the
+item's +0x20 name (a first digit dropped) through `item_chr_load`
+(`0x004F4E0C`, the model cache `0x005D83E0`) into the object's +0x114;
+`item_body_new` (`0x004F455C`) gives it a body (+0x64) with
+`item_model_instance` (`0x0046D1A8`: `bones_create`,
+`bones_draw_items`) and a draw list entry (`0x0047817C`). A character's
+equipped items are its part +0x70's +0xE4, +0xF0 (the weapon), +0xFC
+and +0x108. Not read yet: what puts the body in the holder's hand
+each frame. Ours draws no held items.
+
+
 `items_load` (`0x004464F0`, from `game_new_init` after the character
 scripts) runs `\silver\chars\items\weapons.sct`, whose entry 0 sets
 the item table (variable 34, `g_items` `0x00691A08`), and counts it
