@@ -37,7 +37,10 @@ zones, flying, lifts and rafts.
 
 ## 4. The game (in progress)
 
-Done: the main menu and a new game; the script interpreter and most
+Done: the start as the original runs it: the intro movie (game state
+16, again after 2000 idle ticks in the menu), the main menu, a new
+game; the in-game menu Escape opens (state 6: options, quit); the cut
+scenes the scripts play (engine functions 203, 204); the script interpreter and most
 engine functions (`--scene-scripts` lists the 16 the scenes' starts
 still meet; the test route meets a few more later); the scene objects, doors (cleared, locked, secret, keys),
 exits and the game history between scenes; conversations, the
@@ -57,7 +60,9 @@ to Velding, Verdante again for the city key, Rain's tavern, TownGate's
 bell and the boatman to Thaddeus, the vision of Silver's throne room,
 and the Spires as far as the Window (Jag and the dragade).
 
-Next: the rest of the Spires and the orbs that remain, the later
+Next for the start: the options' choices and sliders, saves and
+loads (the menus' slots, state 8's save page), the CD's intro (Indeo 3).
+Then: the rest of the Spires and the orbs that remain, the later
 levels (the palace, Metalon, Deadgate and the end); the map screen and
 its travel (game state 11); saves and loads; the magic as the player
 casts it; the bosses' variants and behaviours still missing (variant
@@ -70,9 +75,11 @@ Result: Silver playable from start to end, as the original.
 Done: our WAV, Ogg Vorbis and Smacker decoders; the mixer (twelve
 channels like the Miles samples); the sound effects of `sfxdefs.SCT`;
 the music and speech streams (fades, two part tracks, speech that
-turns the music down); the game's videos. Not yet: the Steam
-release's other languages (`languages/<name>/`), its `.smg` videos,
-the sound in videos.
+turns the music down); the game's videos. The Steam release's `.smg`
+videos (ours worked out: LZ4 frames) and its `.ogv` movies (our Theora
+decoder, the sound streamed into the mixer). Not yet: the CD's Indeo 3
+AVIs, the Steam release's other languages (`languages/<name>/`), the
+`.smg` videos' frame rates (the files have none).
 
 ## 6. Controls (started)
 
