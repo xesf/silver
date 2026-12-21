@@ -41,6 +41,13 @@ int stream_speech_done(void);
  * window put behind others). */
 void stream_pause_all(int pause);
 
+/* The options' volumes (g_options) to the music playing: `sfx` 1 for
+ * the effects' slider, 0 the music's. */
+void stream_options_music_volume(int sfx);
+
+/* The options' speech volume to the line playing. */
+void stream_options_speech_volume(void);
+
 /* Stops the music and the speech (function 292, 0x0046A7E8). */
 void stream_stop_all(void);
 

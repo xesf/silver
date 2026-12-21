@@ -43,6 +43,7 @@ Direct control instead of click to move:
 | Answer a question in a conversation (Nee / Ja) | d-pad or stick left / right, then A |
 | Wide / 4:3 view | Select |
 | Menu | Start |
+| Options: move a slider, change a choice | d-pad left / right on it (a slider by 1/16 of its range); A changes a choice too |
 
 A gesture's direction is relative to the hero's facing, as the original's
 "forward" and "backward" are. In stance, the hero faces the targeted

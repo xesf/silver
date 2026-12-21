@@ -117,7 +117,23 @@ input, it plays `INTRO.AVI` if there is one (state 4).
 | `0x005321BC` | `menu_line` | Type 16: a literal string in SMALFONT, 6 pixels a character, centred, shade -7. It upper-cases the text first (the call is into the encrypted runtime; SMALFONT has capitals only). |
 | `0x0053437C` | `menu_hover_sound` | Plays sound 1 when the pointer reaches a new item. |
 | `0x0053111C` | `menu_parchment_enter` | The LOAD and OPTIONS pages' open callback (`0x00530E50`): saves the palette, takes `menu.raw`'s (`g_parchment_palette` `0x006924F0`), and draws `menu.raw` (`menu_parchment_draw`, `blit_640x480`). `0x00530E80` goes back. |
+| `0x005324A0` | `menu_choice` | Type 2: the option the variable holds, drawn at x 466. A click on it (or the label's hotkey) moves to the next option, after the last the first, plays sound 2 of race 0x52 in the main menu (state 2) or 0x60 elsewhere, and calls the callback when the value changed. Record: variable, callback, count, options (text record, value; a null record ends them), the text shown. |
+| `0x0053286C` | `menu_slider` | Type 3: SLIDER.SPR's track (frame 0) at x 466 and the knob (frame 1) at (value - min) / (max - min) of the track less the knob; MIN and MAX in the small font under it (`0x00405C7A`, 6 pixels a character). While the button is held over the track (16 pixels more either side), the value follows the pointer's x. Record (0x1C bytes): variable, callback, min, max, MIN and MAX text records, flags (+0x1A: 2 dim knob at min, 8 sound 0x62 on a move, 0x10 at every move, else when the pointer moved 8 pixels from `0x00569DC0`, 0x20 the sound at the new effects volume). |
+| `0x00532C90` | `options_sfx_volume` | SFX_VOL's callback: sets `0x00569DC4`; the music, when it stands for an effect, to half; every effect playing to its volume times this / 255, halved. |
+| `0x00532D80` | `options_music_volume` | MUS_VOL's: the music, when it plays as music, to half the value. |
+| `0x00532DE0` | `options_speech_volume` | SPEC_VOL's: the line playing to half the value. |
+| `0x00532E34` | `options_brightness` | BRIGHT's: `brightness_set(value, 0, 0x7F, 1)`. |
+| `0x0050A00C` | `brightness_set` | Keeps the level to 0 .. 10 in `g_options_brightness` (`0x00569DD0`), then `brightness_palette` on the colours given. |
+| `0x0050A078` | `brightness_palette` | Each colour through `brightness_colour` with the level's gamma (`brightness_gamma`, `0x00568780`: 1.5 down to 0.5 by 0.1, 1.0 at 5); at 1.0 a copy. |
+| `0x0050A210` | `brightness_colour` | floor(pow(c / 255, gamma) * 255 + 0.5), kept to 0 .. 255; 0 stays 0. |
+| `0x00531A68` | `options_left_mouse` | LFTMOUSE's callback (`0x005356D8`): copies one of two 0x70 byte tables (`0x0056AF3C` YES, `0x0056AECC` NO). `mouse_swap_buttons` (`0x004B5180`) swaps the buttons' bits when it is YES. |
 | `0x00531478` | `menu_blend_table` | A 256 entry table (`0x00692B98`): for each colour, the nearest to `colour * 2.3 + colour[120] * 0.4`. Not used yet. |
+
+The options (`0x00569DC4` .. `0x00569DE4`, src/options.c): SFX_VOL,
+MUS_VOL and SPEC_VOL 240, BRIGHT 5, MENU_SET 1 (read by
+`piemenu_input`), AUTO_RAN 1 (read by `0x00508214`), COM_DIA 2 (1 text,
+2 speech; read by the dialog), ENERGY 1 (ALWAYS 0, BATTLES 1; read by
+`0x004543CC`), LFTMOUSE 0.
 
 Items are 24 bytes: the text record, a parameter, the action, the open
 and close callbacks, the type (low 16 bits) and flags (high 16 bits; 4

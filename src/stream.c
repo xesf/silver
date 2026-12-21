@@ -21,6 +21,7 @@
 #include <strings.h>
 
 #include "mixer.h"
+#include "options.h"
 #include "script.h"
 #include "sfx.h"
 #include "stream.h"
@@ -32,10 +33,10 @@
 #define MUSIC_NAME_COMPARE 6            /* 0x0046A14F: strnicmp of the names' first 6 */
 #define MUSIC_PART_TWO_KEEPS_NAME "GNO" /* 0x0057D8C4 */
 
-/* The options' volumes (0 .. 240 here; the menu sets them). */
-#define VOLUME_SFX 240                  /* 0x00569DC4 */
-#define VOLUME_MUSIC 240                /* 0x00569DC8 */
-#define VOLUME_SPEECH 240               /* 0x00569DCC */
+/* The options' volumes (g_options, 0 .. 255; the menu sets them). */
+#define VOLUME_SFX g_options.sfx_volume         /* 0x00569DC4 */
+#define VOLUME_MUSIC g_options.music_volume     /* 0x00569DC8 */
+#define VOLUME_SPEECH g_options.speech_volume   /* 0x00569DCC */
 #define VOLUME_MUSIC_HALF (VOLUME_MUSIC / 2)
 
 /* The fade timer (0x00469FE3: AIL_set_timer_frequency 60). */
@@ -212,6 +213,25 @@ static void set_volume(const struct stream *st, int level)
 {
     if (stream_status(st) == MIXER_PLAYING) {
         mixer_set_volume(st->voice, (int)((float)level * s.volume));
+    }
+}
+
+/* silver.exe 0x00532C90 and 0x00532D80 (their music): the options'
+ * volume to the music playing, at once. `sfx` 1 is the effects' slider,
+ * which moves the music only while it stands for an effect; 0 the
+ * music's, which moves it only while it does not. */
+void stream_options_music_volume(int sfx)
+{
+    if (s.music != NULL && !s.sfx_volume == !sfx) {
+        set_volume(s.music, (sfx ? VOLUME_SFX : VOLUME_MUSIC) / 2);
+    }
+}
+
+/* silver.exe 0x00532DE0: the options' volume to the line playing. */
+void stream_options_speech_volume(void)
+{
+    if (s.speech != NULL && stream_status(s.speech) == MIXER_PLAYING) {
+        mixer_set_volume(s.speech->voice, VOLUME_SPEECH / 2);
     }
 }
 

@@ -66,6 +66,7 @@ static const char *const FIXED_PALETTE[] = { "fixed.pal", "../fixed.pal", "../se
 #define MENU_FONT "FONT"
 #define MENU_SMALL_FONT "SMALFONT"
 #define CURSOR_BANK "MOUSE"
+#define SLIDER_BANK "SLIDER"     /* the options' sliders (0x005D6FA8 + 0xA0) */
 #define CURSOR_FRAME 0                      /* 0x00413A98 */
 #define FADE_TICKS 64                       /* 0x00413E14: 0x40 */
 #define TICK_MS 16                          /* see main_menu below */
@@ -82,6 +83,7 @@ static struct {
     struct background parchment;
     struct font font, small_font;
     struct sprite_bank cursor;
+    struct sprite_bank slider;
     struct text_file text;
     u32 video_clock;            /* ms of video still to show */
     u8 fixed[768];              /* fixed.pal */
@@ -165,6 +167,7 @@ static void menu_assets_free(void)
     font_free(&g.font);
     font_free(&g.small_font);
     sprite_bank_free(&g.cursor);
+    sprite_bank_free(&g.slider);
     text_free(&g.text);
 }
 
@@ -188,7 +191,7 @@ static void main_menu_enter(void)
         slv_fatal("%s is damaged", MENU_VIDEO);
     }
     g.video_clock = 0;
-    menu_open(g_menu_main, &g.font, &g.small_font, &g.text);
+    menu_open(g_menu_main, &g.font, &g.small_font, &g.slider, &g.text);
     g.leaving = MENU_RESULT_NONE;
     g.fade = FADE_TICKS;
     g.fading_out = 0;
@@ -203,8 +206,8 @@ static void menu_assets_load(void)
         slv_fatal("Cannot read %s", MENU_PARCHMENT);
     }
     if (!font_load(&g.font, MENU_FONT) || !font_load(&g.small_font, MENU_SMALL_FONT)
-        || !sprite_bank_load(&g.cursor, CURSOR_BANK)) {
-        slv_fatal("Cannot read the menu's sprites (sprites/FONT.SPR, SMALFONT.SPR, MOUSE.SPR)");
+        || !sprite_bank_load(&g.cursor, CURSOR_BANK) || !sprite_bank_load(&g.slider, SLIDER_BANK)) {
+        slv_fatal("Cannot read the menu's sprites (sprites/FONT.SPR, SMALFONT.SPR, MOUSE.SPR, SLIDER.SPR)");
     }
     if (!text_load(&g.text, TEXT_GLOBAL)) {
         slv_fatal("Cannot read %s", TEXT_GLOBAL);
@@ -1160,7 +1163,7 @@ static enum game_state in_game_menu_tick(void)
     if (!g.in_game_menu) {
         load_fixed_palette();
         menu_assets_load();
-        menu_open(g_menu_in_game, &g.font, &g.small_font, &g.text);
+        menu_open(g_menu_in_game, &g.font, &g.small_font, &g.slider, &g.text);
         menu_keep_parchment();
         stream_pause_all(1);            /* 0x0046AF0C speech_pause */
         sfx_play(SFX_MENU_OPEN);

@@ -25,6 +25,7 @@
 #include "clock.h"
 #include "mixer.h"
 #include "object.h"
+#include "options.h"
 #include "platform.h"
 #include "script.h"
 #include "sfx.h"
@@ -68,7 +69,6 @@ enum sfx_op {
 /* The volume: the entry's (0 .. 255) times the options' (0x00569DC4, out
  * of 255), halved for Miles (0 .. 127). */
 #define SFX_VOLUME_MAX 255
-#define SFX_MASTER_VOLUME 240               /* 0x00569DC4 */
 #define SFX_VOLUME_SCALE 255.0f             /* 0x005745F8 */
 
 /* The pitch: 49 rates a quarter tone apart, 22050 Hz in the middle
@@ -384,10 +384,23 @@ static struct channel *channel_of(s32 handle, int *index)
 
 static int miles_volume(int volume, float scale)
 {
-    float v = (float)SFX_MASTER_VOLUME / SFX_VOLUME_SCALE;
+    float v = (float)g_options.sfx_volume / SFX_VOLUME_SCALE;
 
     v = (float)volume * v * scale;
     return (int)v / 2;
+}
+
+/* silver.exe 0x00532C90 (its loop): the options' volume to every sound
+ * playing. */
+void sfx_options_volume(void)
+{
+    int ch;
+
+    for (ch = 0; ch < SFX_CHANNELS; ch++) {
+        if (mixer_status(ch) == MIXER_PLAYING) {
+            mixer_set_volume(ch, miles_volume(s.channel[ch].volume, s.channel[ch].scale));
+        }
+    }
 }
 
 /* silver.exe 0x0041188C sfx_set_volume (SetSfxVolume) */

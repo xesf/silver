@@ -21,13 +21,14 @@
 #include "silver.h"
 
 struct font;
+struct sprite_bank;
 struct text_file;
 
 /* Item types: the original's numbers. */
 enum menu_item_type {
     MENU_ITEM_BUTTON_1 = 1,     /* text with an action (unused so far) */
-    MENU_ITEM_CHOICE = 2,       /* text and a value to cycle (PREFS) */
-    MENU_ITEM_SLIDER = 3,       /* text and a slider (BRIGHT, volumes) */
+    MENU_ITEM_CHOICE = 2,       /* text and a value to cycle (PREFS), 0x005324A0 */
+    MENU_ITEM_SLIDER = 3,       /* text and a slider (BRIGHT, volumes), 0x0053286C */
     MENU_ITEM_BUTTON = 4,       /* text; its action opens a page */
     MENU_ITEM_SAVE_NAME = 5,    /* LOAD page: not done yet */
     MENU_ITEM_SAVE_LIST = 6,    /* LOAD page: not done yet */
@@ -76,6 +77,36 @@ struct menu_question {
     const char *question, *yes, *no;    /* text keys */
 };
 
+/* A choice's value and its text (0x0056A40C and the like: a text
+ * record, a value). */
+struct menu_option {
+    const char *key;            /* text key */
+    int value;
+};
+
+/* MENU_ITEM_CHOICE's record (0x0056A424 and the like). Choosing it
+ * cycles the variable through the options. */
+struct menu_choice {
+    int *value;                         /* +0x00 */
+    void (*changed)(int value);         /* +0x04: when it changes, or NULL */
+    const struct menu_option *options;  /* +0x0C: ends with a NULL key */
+};
+
+/* MENU_ITEM_SLIDER's flags (+0x1A, the high word of +0x18). */
+#define MENU_SLIDER_DIM_AT_MIN 0x02     /* the knob dimmed at the minimum */
+#define MENU_SLIDER_SOUND 0x08          /* effect 0x62 when it moves */
+#define MENU_SLIDER_NO_WAIT 0x10        /* that effect at every move */
+#define MENU_SLIDER_SFX 0x20            /* that effect at the new effects volume */
+
+/* MENU_ITEM_SLIDER's record (0x0056A39C and the like, 0x1C bytes). */
+struct menu_slider {
+    int *value;                         /* +0x00 */
+    void (*changed)(int value);         /* +0x04: when it changes, or NULL */
+    int min, max;                       /* +0x08, +0x0C */
+    const char *min_key, *max_key;      /* +0x10, +0x14: labels, or NULL */
+    int flags;                          /* MENU_SLIDER_* */
+};
+
 struct menu_item {
     enum menu_item_type type;
     int flags;
@@ -86,6 +117,8 @@ struct menu_item {
     const int *style;                       /* MENU_ITEM_STYLE */
     const char *literal;                    /* MENU_ITEM_LINE */
     const struct menu_question *question;   /* MENU_ITEM_QUESTION */
+    const struct menu_choice *choice;       /* MENU_ITEM_CHOICE */
+    const struct menu_slider *slider;       /* MENU_ITEM_SLIDER */
 };
 
 /* The main menu's page (0x0056ADC0). */
@@ -94,9 +127,11 @@ extern const struct menu_item g_menu_main[];
 /* The page Escape opens in the game, game state 6 (0x0056ACD0). */
 extern const struct menu_item g_menu_in_game[];
 
-/* Opens a menu at `page`. silver.exe 0x0053183C */
+/* Opens a menu at `page`; `slider` is sprites/SLIDER.SPR, the track and
+ * the knob. silver.exe 0x0053183C */
 void menu_open(const struct menu_item *page, const struct font *font,
-               const struct font *small_font, const struct text_file *text);
+               const struct font *small_font, const struct sprite_bank *slider,
+               const struct text_file *text);
 
 /* Every page on the parchment, as the in-game menu has them
  * (menu_parchment_enter(1), 0x0053111C). Call after menu_open. */

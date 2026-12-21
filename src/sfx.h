@@ -40,6 +40,9 @@ s32 sfx_play_race(int number, s32 object, int race);
  * list's samples loaded or freed. */
 void sfx_race(int race, int load);
 
+/* The options' effects volume (g_options) to every sound playing. */
+void sfx_options_volume(void);
+
 /* silver.exe 0x0041188C sfx_set_volume (SetSfxVolume), 0 .. 127. */
 void sfx_set_volume(s32 handle, int volume);
 

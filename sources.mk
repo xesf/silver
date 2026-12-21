@@ -45,7 +45,7 @@ ENGINE_SRC := \
 	src/mixer.c \
 	src/wave.c \
 	src/vorbis.c \
-	src/movie.c \
+	src/movie.c src/options.c \
 	src/ogg.c \
 	src/theora.c \
 	src/scenemap.c \

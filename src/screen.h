@@ -77,6 +77,11 @@ void screen_draw_bars(void);
 void screen_present(void);
 void screen_set_palette(const u8 *rgb);
 
+/* The options' brightness, 0 .. 10 (5 as it is): a gamma on every
+ * colour the host is given, the palette set last again included.
+ * silver.exe 0x0050A078 (ours: on all 256 colours of every palette). */
+void screen_set_brightness(int level);
+
 /* The frame as a PPM file. */
 int screen_write_ppm(const char *path);
 

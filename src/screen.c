@@ -2,6 +2,7 @@
  * screen.c - the frame, its shape, and the wide / 4:3 view (screen.h).
  */
 
+#include <math.h>
 #include <string.h>
 
 #include "platform.h"
@@ -143,10 +144,63 @@ void screen_present(void)
     platform_video_present(g_screen.pixels, g_screen.width);
 }
 
+/* silver.exe 0x00568780: the brightness' gammas, darkest at 0. */
+#define BRIGHTNESS_LEVELS 11
+#define BRIGHTNESS_NORMAL 5
+static const double BRIGHTNESS_GAMMA[BRIGHTNESS_LEVELS] = {
+    1.5, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.5
+};
+#define COLOUR_SCALE 255.0      /* 0x005860C4 */
+#define COLOUR_ROUND 0.5        /* 0x005860CC */
+
+static u8 s_gamma[256];
+static int s_gamma_level = BRIGHTNESS_NORMAL;
+
+static void present_palette(void)
+{
+    u8 out[768];
+    int i;
+
+    if (s_gamma_level == BRIGHTNESS_NORMAL) {
+        platform_video_set_palette(g_screen.palette);
+        return;
+    }
+    for (i = 0; i < 768; i++) {
+        out[i] = s_gamma[g_screen.palette[i]];
+    }
+    platform_video_set_palette(out);
+}
+
+/* silver.exe 0x0050A210: one colour, 0 kept black. */
+static u8 gamma_colour(int c, double gamma)
+{
+    double v;
+
+    if (c == 0) {
+        return 0;
+    }
+    v = floor(pow((double)c / COLOUR_SCALE, gamma) * COLOUR_SCALE + COLOUR_ROUND);
+    return (u8)(v < 0.0 ? 0 : v > 255.0 ? 255 : v);
+}
+
+void screen_set_brightness(int level)
+{
+    int c;
+
+    if (level < 0 || level >= BRIGHTNESS_LEVELS) {
+        return;
+    }
+    s_gamma_level = level;
+    for (c = 0; c < 256; c++) {
+        s_gamma[c] = gamma_colour(c, BRIGHTNESS_GAMMA[level]);
+    }
+    present_palette();
+}
+
 void screen_set_palette(const u8 *rgb)
 {
     memcpy(g_screen.palette, rgb, sizeof(g_screen.palette));
-    platform_video_set_palette(rgb);
+    present_palette();
 }
 
 int screen_write_ppm(const char *path)
