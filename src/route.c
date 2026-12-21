@@ -197,6 +197,7 @@ void route_tick(int tick)
         } else if (o->kind == ORDER_PRESS) {
             u32 bit = 1u << action_named(o->name);
 
+            g_input.last_device = INPUT_DEVICE_KEYBOARD;   /* a key's press */
             s_pressed |= bit;
             g_input.pressed |= bit;
             g_input.down |= bit;

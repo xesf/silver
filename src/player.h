@@ -52,6 +52,9 @@ int player_use_named(const char *name);
 /* The route uses hotspot `id` of the scene (as the use action would);
  * 1 when variable 39 took it. */
 int player_use_spot(int id);
+
+/* The route picks up the item lying nearest the hero (walking there if
+ * need be); 0 when none lies there. */
 int player_pick_up(void);
 
 /* The use action (A): the focused thing used, as the player does. 0 when

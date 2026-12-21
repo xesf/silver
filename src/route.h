@@ -6,7 +6,7 @@
  *   TICK door LETTER    use a door of the scene (A, B, ...)
  *   TICK use NAME       use the object of a character (TREASURE, ...)
  *   TICK spot ID        use the scene's hotspot ID (a lever, ...)
- *   TICK pickup         pick up an item on the ground
+ *   TICK pickup         pick up the item on the ground nearest the hero
  *   TICK confirm        the use action (A) on the focused thing
  *   TICK steer DX DZ N  the stick held toward DX DZ (world x z) for N ticks
  *   TICK ring           open the item ring around the hero
@@ -26,7 +26,7 @@
  *                       fights come when they will; a story's are its own)
  *   TICK hurt N         the heroes' hit points N below their most
  *   TICK where          log the scene, the control mode and the hero
- *   TICK press ACTION   an action pressed for a tick: map, confirm,
+ *   TICK press ACTION   an action pressed for a tick, as a key: map, confirm,
  *                       cancel, up, down, left, right
  *
  * TICK counts the logic ticks from the start of the run. An order

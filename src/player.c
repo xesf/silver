@@ -505,14 +505,24 @@ int player_use_named(const char *name)
 int player_pick_up(void)
 {
     struct object_view v;
-    int index = hero(&v), i;
+    struct ground_view g;
+    int index = hero(&v), i, best = -1;
+    float best_d = 0;
 
     for (i = 0; index >= 0 && i < GROUND_MAX; i++) {
-        if (use_ground(index, i)) {
-            return 1;
+        float dx, dz;
+
+        if (ground_item(i) == 0 || !ground_view(i, &g) || !g.resting) {
+            continue;
+        }
+        dx = g.position[0] - v.position[0];
+        dz = g.position[2] - v.position[2];
+        if (best < 0 || dx * dx + dz * dz < best_d) {
+            best = i;
+            best_d = dx * dx + dz * dz;
         }
     }
-    return 0;
+    return best >= 0 && use_ground(index, best);
 }
 
 int player_use_focus(void)
