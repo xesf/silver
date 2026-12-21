@@ -120,6 +120,12 @@ Things the data does that the loader must allow:
 
 - Type 1 frames end with padding after the picture: leftover memory
   from the tool that wrote them (pieces of other sprites).
+- The Steam release's Russian `FONT` (`languages/russian/silver/sprites`)
+  was made for that release's own port. Its first word gives 38119 bytes, its frames run to 38400,
+  and 369 bytes follow the last frame. The original reads only the
+  size the first word gives. Ours reads a bank whose first word
+  disagrees with the file to the file's end, and leaves the bytes after
+  its last frame.
 - Some animations name frames that the bank does not have, or go to
   entries past their end (`BIGGUNS`, `SPINALL`). The original never
   checks; those animations must never play.

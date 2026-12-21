@@ -24,6 +24,7 @@
 #include "input.h"
 #include "level.h"
 #include "menu.h"
+#include "options.h"
 #include "mixer.h"
 #include "object.h"
 #include "platform.h"
@@ -241,6 +242,13 @@ static enum game_state main_menu_tick(void)
 
     if (g.leaving == MENU_RESULT_NONE) {
         result = menu_step();
+        if (options_language_changed()) {
+            /* Ours: the new language's texts and fonts (and, for some,
+             * its parchment). */
+            menu_assets_free();
+            menu_assets_load();
+            menu_refresh();
+        }
         /* 0x00413999: any input starts the count again; at its end the
          * intro plays, when there is one. */
         if (g_input.down != 0 || g_input.pressed != 0 || g_input.pointer_x != g.last_pointer_x

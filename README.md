@@ -66,14 +66,23 @@ The menu also needs `fixed.pal`, which the CD installer copies from
 `SETUP/FIXED.PAL` on CD 1 into the install folder. Put it in the data
 folder, or in the folder above it (the Steam release has it there).
 
-The Steam release's videos (`.smg`) are in a format the engine does not
-read yet, so the menu runs from the CD release for now.
-
 The engine finds file names in upper or lower case. It looks in `data/`,
-`data/silver/`, then in each folder inside `data/` by name (so
-`data/Classic` and `data/Steam/silver` work), then in the Steam
-install. To use another folder, give `--data=<folder>` or set
-`SILVER_DATA_DIR`.
+`data/silver/`, then in the folders inside `data/` by name: first one
+with a `languages` folder (the Steam release: `data/Steam/silver`), then
+the others (`data/Classic`), then in the Steam install. To use another
+folder, give `--data=<folder>` or set `SILVER_DATA_DIR`.
+
+## Choose the language
+
+A CD has one language. The Steam release has English in `silver/` and
+six more in `languages/` (Brazilian Portuguese, French, German, Italian,
+Russian, Spanish): their texts, and for most their speech and intro.
+Copy `languages/` next to `silver/` (the whole Steam `Resources`
+folder, as `data/Steam`), and choose the language in the main menu:
+OPTIONS, then PREFS, then LANGUAGE. The choice is kept in
+`settings.txt` in the save folder (`~/Library/Application
+Support/Silver` on macOS). `--language=<folder>` (`french`, `german`,
+...) chooses one for a run.
 
 ## Run
 

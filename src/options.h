@@ -29,6 +29,7 @@ struct options {
     int dialog;             /* 0x00569DDC COM_DIA: OPTIONS_DIALOG_* */
     int energy;             /* 0x00569DE0 ENERGY: ALWAYS 0, BATTLES 1 (read by 0x004543CC) */
     int left_mouse;         /* 0x00569DE4 LFTMOUSE: NO 0, YES 1 */
+    int language;           /* ours: platform_language()'s index */
 };
 
 extern struct options g_options;
@@ -44,5 +45,18 @@ void options_set_speech_volume(int volume);
 
 /* silver.exe 0x00532E34 (0x0050A00C): the brightness, to the palette. */
 void options_set_brightness(int level);
+
+/* Ours: the language (an index of platform_language_count()), kept in
+ * the settings file. The texts and fonts already loaded stay: the menu
+ * asks options_language_changed() and loads its own again. */
+void options_set_language(int index);
+
+/* 1 once after a change of language. */
+int options_language_changed(void);
+
+/* Ours: the settings file (settings.txt in the save folder): the
+ * language, as language=<folder>. Reading it sets the language. */
+void options_load_settings(void);
+void options_save_settings(void);
 
 #endif /* SLV_OPTIONS_H */

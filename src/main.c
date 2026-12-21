@@ -17,6 +17,7 @@
 #include "game.h"
 #include "items.h"
 #include "movie.h"
+#include "options.h"
 #include "movieview.h"
 #include "script.h"
 #include "scriptview.h"
@@ -40,6 +41,7 @@ static void usage(void)
 {
     printf("silver %s - a reimplementation of Silver (1999)\n\n"
            "  --data=<folder>    the game's files (default: data/, or the Steam install)\n"
+           "  --language=<name>  a language of the Steam release (french, german, ...)\n"
            "  --new-game         start a new game, not at the main menu\n"
            "  --subtitles        show the conversations' text with their speech\n"
            "  --viewer           the scene viewer instead of the game\n"
@@ -88,6 +90,7 @@ int main(int argc, char **argv)
     int ticks = 0;
     int load_slot = -1, save_slot = -1;
     const char *route = NULL;
+    const char *language = NULL;
     const char *bank = NULL, *movie = NULL;
     struct modelview_options model;
     int i;
@@ -99,6 +102,8 @@ int main(int argc, char **argv)
 
         if ((v = option(argv[i], "--data")) != NULL) {
             platform_set_data_dir(v);
+        } else if ((v = option(argv[i], "--language")) != NULL) {
+            language = v;
         } else if ((v = option(argv[i], "--scene")) != NULL) {
             opt.scene = v;
         } else if ((v = option(argv[i], "--aspect")) != NULL) {
@@ -173,6 +178,15 @@ int main(int argc, char **argv)
             fprintf(stderr, "silver: unknown option %s (--help lists them)\n", argv[i]);
             return 2;
         }
+    }
+    if (language != NULL) {
+        if (!platform_set_language(language)) {
+            fprintf(stderr, "silver: no language %s in %s\n", language, platform_data_dir());
+            return 2;
+        }
+        g_options.language = platform_language();
+    } else if (opt.shot == NULL && !list && !banks && !movies && !texts && !scripts) {
+        options_load_settings();        /* a played game: the player's language */
     }
     if (list) {
         return viewer_list();

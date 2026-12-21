@@ -220,6 +220,24 @@ void platform_set_data_dir(const char *dir);
  * "levels/haven/path/path.pak". */
 int platform_find_data_file(const char *name, char *out, size_t out_size);
 
+/* The game's languages (ours). Index 0 is the data folder's own (its
+ * language file: "English" for the Steam release, "Dutch" for the Dutch
+ * CD); then, by folder name, the Steam release's languages/<folder>/
+ * silver beside the data folder, each named by its own language file.
+ * A CD has its one language only. With a language set,
+ * platform_find_data_file looks in its folder first: it holds the texts
+ * (.eng), the speech, the intro and, for some, fonts, the menu's
+ * parchment and level sounds; the rest comes from the data folder. */
+#define PLATFORM_LANGUAGES_MAX 16
+#define PLATFORM_LANGUAGE_NAME_MAX 32
+int platform_language_count(void);
+const char *platform_language_name(int index);
+const char *platform_language_folder(int index);    /* "" for index 0 */
+int platform_language(void);                        /* the index in use */
+/* By folder name ("" or the data folder's own for index 0, "french",
+ * any case). Returns 0, and keeps the language, when there is none. */
+int platform_set_language(const char *folder);
+
 /* Calls `fn` for each entry of the folder `name` in the data folder (any
  * case), in no set order, without "." and "..". `is_dir` is 1 for a
  * folder. Returns 0 when the folder is missing. For the scene viewer and

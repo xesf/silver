@@ -11,6 +11,7 @@
  * and OPTIONS (0x00530E50 on opening, 0x00530E80 on closing).
  */
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,7 @@
 #include "font.h"
 #include "input.h"
 #include "menu.h"
+#include "platform.h"
 #include "options.h"
 #include "save.h"
 #include "sfx.h"
@@ -94,15 +96,22 @@ static const struct menu_option OPTIONS_ENERGY[] = {   /* 0x0056A4BC */
     { "ALWAYS", 0 }, { "BATTLES", 1 }, { NULL, 0 }
 };
 
-static const struct menu_choice CHOICE_MENU_SET = { &g_options.menu_set, NULL, OPTIONS_NO_YES };  /* 0x0056A424 */
-static const struct menu_choice CHOICE_ENERGY = { &g_options.energy, NULL, OPTIONS_ENERGY };      /* 0x0056A4D4 */
-static const struct menu_choice CHOICE_AUTO_RAN = { &g_options.auto_ran, NULL, OPTIONS_NO_YES };  /* 0x0056A450 */
-static const struct menu_choice CHOICE_DIALOG = { &g_options.dialog, NULL, OPTIONS_DIALOG };      /* 0x0056A47C */
+static const struct menu_choice CHOICE_MENU_SET = { &g_options.menu_set, NULL, OPTIONS_NO_YES, 0 };  /* 0x0056A424 */
+static const struct menu_choice CHOICE_ENERGY = { &g_options.energy, NULL, OPTIONS_ENERGY, 0 };      /* 0x0056A4D4 */
+static const struct menu_choice CHOICE_AUTO_RAN = { &g_options.auto_ran, NULL, OPTIONS_NO_YES, 0 };  /* 0x0056A450 */
+static const struct menu_choice CHOICE_DIALOG = { &g_options.dialog, NULL, OPTIONS_DIALOG, 0 };      /* 0x0056A47C */
 /* 0x0056A4A8: YES swaps the mouse's buttons (0x004B5180), and its
  * callback 0x00531A68 (0x005356D8) copies one of two 0x70 byte tables
  * (0x0056AF3C, 0x0056AECC). Ours keeps the value only: the buttons are
  * mapped to actions apart (input.h). */
-static const struct menu_choice CHOICE_LEFT_MOUSE = { &g_options.left_mouse, NULL, OPTIONS_NO_YES };
+static const struct menu_choice CHOICE_LEFT_MOUSE = { &g_options.left_mouse, NULL, OPTIONS_NO_YES, 0 };
+/* Ours: the languages there are (platform_language_count), by the
+ * names their language files give, in capitals; filled by menu_open. */
+static struct menu_option s_language_options[PLATFORM_LANGUAGES_MAX + 1];
+static char s_language_names[PLATFORM_LANGUAGES_MAX][PLATFORM_LANGUAGE_NAME_MAX];
+static const struct menu_choice CHOICE_LANGUAGE = {
+    &g_options.language, options_set_language, s_language_options, 1
+};
 
 #define SLIDER_VOLUME_FLAGS (MENU_SLIDER_SOUND | MENU_SLIDER_SFX)          /* 0x28 */
 static const struct menu_slider SLIDER_SFX = {          /* 0x0056A39C */
@@ -132,6 +141,10 @@ static const struct menu_item PAGE_PREFS[] = {
     { MENU_ITEM_CHOICE, 0, "AUTO_RAN", 0, NULL, 0, NULL, NULL, NULL, &CHOICE_AUTO_RAN, NULL },
     { MENU_ITEM_CHOICE, 0, "COM_DIA", 0, NULL, 0, NULL, NULL, NULL, &CHOICE_DIALOG, NULL },
     { MENU_ITEM_CHOICE, 0, "LFTMOUSE", 0, NULL, 0, NULL, NULL, NULL, &CHOICE_LEFT_MOUSE, NULL },
+    /* Ours: the texts have no word for it. Hidden with one language. In
+     * capitals, as the names: the Russian fonts draw some small Latin
+     * letters as Cyrillic ones. */
+    { MENU_ITEM_CHOICE, MENU_FLAG_MAIN_MENU_ONLY, NULL, 0, NULL, 0, NULL, "LANGUAGE", NULL, &CHOICE_LANGUAGE, NULL },
     { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL, NULL, NULL },
     { MENU_ITEM_BACK, MENU_FLAG_CENTRED, "BACK", MENU_ACTION_BACK, NULL, 0, NULL, NULL, NULL, NULL, NULL },
     END
@@ -437,6 +450,13 @@ static int choice_index(const struct menu_choice *c)
     return 0;
 }
 
+static const char *choice_text(const struct menu_choice *c)
+{
+    const char *key = c->options[choice_index(c)].key;
+
+    return c->literal ? key : text_of(key);
+}
+
 static int choice_count(const struct menu_choice *c)
 {
     int n = 0;
@@ -731,7 +751,16 @@ static void walk_page(int draw)
     }
     for (item = s.page; item->type != 0; item++) {
         const char *text = item->key != NULL ? text_of(item->key) : NULL;
-        int x = text != NULL ? text_x(item, font_width(s.font, text)) : 0;
+        int x;
+
+        if (((item->flags & MENU_FLAG_MAIN_MENU_ONLY) && !s.main_menu)
+            || (item->type == MENU_ITEM_CHOICE && choice_count(item->choice) < 2)) {
+            continue;                   /* ours: nothing to choose here */
+        }
+        if (text == NULL && item->type == MENU_ITEM_CHOICE) {
+            text = item->literal;       /* ours: a label the texts lack */
+        }
+        x = text != NULL ? text_x(item, font_width(s.font, text)) : 0;
 
         switch (item->type) {
         case MENU_ITEM_STYLE:
@@ -750,11 +779,9 @@ static void walk_page(int draw)
              * label shows the focus too (ours, for the pad). */
             if (draw) {
                 draw_text(text, x, y, s.style[focused(item, -1)]);
-                draw_text(text_of(item->choice->options[choice_index(item->choice)].key),
-                          MENU_VALUE_X, y, s.style[focused(item, -1)]);
+                draw_text(choice_text(item->choice), MENU_VALUE_X, y, s.style[focused(item, -1)]);
             } else {
-                add_target(item, -1, text_of(item->choice->options[choice_index(item->choice)].key),
-                           MENU_VALUE_X, y);
+                add_target(item, -1, choice_text(item->choice), MENU_VALUE_X, y);
             }
             y += line_height();
             break;
@@ -855,12 +882,35 @@ static void set_page(const struct menu_item *page)
     }
 }
 
+/* Ours: the page laid out again (new texts or fonts), the focus kept. */
+void menu_refresh(void)
+{
+    int focus = s.focus;
+
+    walk_page(0);
+    s.focus = focus < s.target_count ? focus : s.target_count - 1;
+}
+
 /* silver.exe 0x0053183C menu_open */
 void menu_open(const struct menu_item *page, const struct font *font,
                const struct font *small_font, const struct sprite_bank *slider,
                const struct text_file *text)
 {
+    int i;
+
     memset(&s, 0, sizeof(s));
+    for (i = 0; i < platform_language_count() && i < PLATFORM_LANGUAGES_MAX; i++) {
+        size_t c;
+
+        snprintf(s_language_names[i], sizeof(s_language_names[i]), "%s", platform_language_name(i));
+        for (c = 0; s_language_names[i][c] != 0; c++) {
+            s_language_names[i][c] = (char)toupper((unsigned char)s_language_names[i][c]);
+        }
+        s_language_options[i].key = s_language_names[i];
+        s_language_options[i].value = i;
+    }
+    s_language_options[i].key = NULL;
+    g_options.language = platform_language();
     s.font = font;
     s.small_font = small_font;
     s.slider = slider;

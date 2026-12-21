@@ -134,7 +134,7 @@ int sprite_bank_load(struct sprite_bank *bank, const char *name)
     char path[64];
     size_t size;
     const u8 *p, *end, *frame_table;
-    int i;
+    int i, stale_size;
 
     memset(bank, 0, sizeof(*bank));
     snprintf(path, sizeof(path), "sprites/%s.SPR", name);
@@ -142,9 +142,15 @@ int sprite_bank_load(struct sprite_bank *bank, const char *name)
     if (bank->data == NULL) {
         return 0;
     }
-    if (size < 4 + BANK_HEADER_SIZE || rd_u32(bank->data) != size - 4) {
+    if (size < 4 + BANK_HEADER_SIZE) {
         goto bad;
     }
+    /* The original reads the size its first word gives (0x0044AB5E).
+     * Ours: the Steam release's Russian FONT (languages/russian, made
+     * for its own port) gives a size its frames run past, and have
+     * bytes after the last frame; such a bank is read to the file's end
+     * and the bytes after are left. */
+    stale_size = rd_u32(bank->data) != size - 4;
     p = bank->data + 4;
     end = bank->data + size;
     bank->id = (int)rd_u32(p);
@@ -199,7 +205,7 @@ int sprite_bank_load(struct sprite_bank *bank, const char *name)
         }
         p += 4 + (size_t)length;
     }
-    if (p != end) {
+    if (p != end && !stale_size) {
         slv_log("%s: %d bytes after the last frame\n", path, (int)(end - p));
         goto bad;
     }

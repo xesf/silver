@@ -52,6 +52,9 @@ enum menu_item_type {
 #define MENU_FLAG_PARCHMENT 0x10000
 /* MENU_ITEM_SAVE_NAME's record +0x16 bit 0: shown, not typed in. */
 #define MENU_FLAG_SHOW_ONLY 0x20000
+/* Ours: shown in the main menu only (the language: the game's texts
+ * and fonts already loaded would stay in the old one). */
+#define MENU_FLAG_MAIN_MENU_ONLY 0x40000
 
 /* Actions (0x00692FE8). */
 enum menu_action {
@@ -113,6 +116,7 @@ struct menu_choice {
     int *value;                         /* +0x00 */
     void (*changed)(int value);         /* +0x04: when it changes, or NULL */
     const struct menu_option *options;  /* +0x0C: ends with a NULL key */
+    int literal;                        /* ours: the keys are shown as they are, not looked up */
 };
 
 /* MENU_ITEM_SLIDER's flags (+0x1A, the high word of +0x18). */
@@ -143,6 +147,10 @@ struct menu_item {
     const struct menu_choice *choice;       /* MENU_ITEM_CHOICE */
     const struct menu_slider *slider;       /* MENU_ITEM_SLIDER */
 };
+
+/* Ours: lays the page out again after its texts or fonts were loaded
+ * again (a new language), keeping the focus. */
+void menu_refresh(void);
 
 /* The main menu's page (0x0056ADC0). */
 extern const struct menu_item g_menu_main[];

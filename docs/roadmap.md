@@ -42,7 +42,8 @@ Done: the start as the original runs it: the intro movie (game state
 game; the in-game menu Escape opens (state 6: options, quit); the options'
 sliders and choices (the volumes, the brightness, the preferences);
 saves and loads (the LOAD page, the save page of engine function 0, and
-SAVE in the in-game menu, ours); the cut
+SAVE in the in-game menu, ours); the Steam release's languages (ours:
+LANGUAGE in PREFS, from the main menu); the cut
 scenes the scripts play (engine functions 203, 204); the script interpreter and most
 engine functions (`--scene-scripts` lists the 16 the scenes' starts
 still meet; the test route meets a few more later); the scene objects, doors (cleared, locked, secret, keys),
@@ -80,7 +81,7 @@ the music and speech streams (fades, two part tracks, speech that
 turns the music down); the game's videos. The Steam release's `.smg`
 videos (ours worked out: LZ4 frames) and its `.ogv` movies (our Theora
 decoder, the sound streamed into the mixer). Not yet: the CD's Indeo 3
-AVIs, the Steam release's other languages (`languages/<name>/`), the
+AVIs, the
 `.smg` videos' frame rates (the files have none).
 
 ## 6. Controls (started)

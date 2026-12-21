@@ -2,7 +2,11 @@
  * options.c - the player's options (options.h).
  */
 
+#include <stdio.h>
+#include <string.h>
+
 #include "options.h"
+#include "platform.h"
 #include "screen.h"
 #include "sfx.h"
 #include "stream.h"
@@ -15,8 +19,14 @@ struct options g_options = {
     1,                                  /* AUTO_RAN: YES */
     OPTIONS_DIALOG_SPEECH,
     1,                                  /* ENERGY: BATTLES */
-    0                                   /* LFTMOUSE: NO */
+    0,                                  /* LFTMOUSE: NO */
+    0                                   /* the data folder's language */
 };
+
+#define SETTINGS_FILE "settings.txt"    /* ours */
+#define SETTING_LANGUAGE "language="
+
+static int s_language_changed;
 
 /* silver.exe 0x00532C90 */
 void options_set_sfx_volume(int volume)
@@ -51,4 +61,59 @@ void options_set_brightness(int level)
     }
     g_options.brightness = level;
     screen_set_brightness(level);
+}
+
+void options_set_language(int index)
+{
+    if (index < 0 || index >= platform_language_count()) {
+        return;
+    }
+    platform_set_language(platform_language_folder(index));
+    g_options.language = platform_language();
+    s_language_changed = 1;
+    options_save_settings();
+}
+
+int options_language_changed(void)
+{
+    int changed = s_language_changed;
+
+    s_language_changed = 0;
+    return changed;
+}
+
+void options_load_settings(void)
+{
+    char path[1200], line[256];
+    FILE *f;
+
+    snprintf(path, sizeof(path), "%s/%s", platform_save_dir(), SETTINGS_FILE);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (strncmp(line, SETTING_LANGUAGE, strlen(SETTING_LANGUAGE)) == 0
+            && !platform_set_language(line + strlen(SETTING_LANGUAGE))) {
+            slv_log("%s: no language %s here\n", SETTINGS_FILE, line + strlen(SETTING_LANGUAGE));
+        }
+    }
+    fclose(f);
+    g_options.language = platform_language();
+}
+
+void options_save_settings(void)
+{
+    char path[1200];
+    FILE *f;
+
+    snprintf(path, sizeof(path), "%s/%s", platform_save_dir(), SETTINGS_FILE);
+    f = fopen(path, "w");
+    if (f == NULL) {
+        slv_log("cannot write %s\n", path);
+        return;
+    }
+    fprintf(f, "%s%s\n", SETTING_LANGUAGE, platform_language_folder(platform_language()));
+    fclose(f);
 }
