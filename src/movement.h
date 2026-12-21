@@ -34,7 +34,13 @@
 /* The scene's map, NULL when there is none. */
 void movement_set_scene_map(const struct scenemap *map);
 
-/* An object (its pool index) walks to a point: 0 when there is no way. */
+/* Whether its walks run (the movement part's +0xA0, engine functions 32
+ * and 34), and that set. */
+int movement_runs(int object);
+void movement_set_run(int object, int on);
+
+/* An object (its pool index) walks to a point, or runs (movement_runs):
+ * 0 when there is no way. */
 int movement_walk_to(int object, const float target[3]);
 
 /* Whether an object is walking. */

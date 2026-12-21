@@ -557,7 +557,8 @@ Data: `g_dialog_sequence` `0x00592A78`, `g_dialog_paused` `0x00592A5C`,
 
 The text box (`src/textbox.h`):
 `dialog_box_plain` (`0x0042AB74`) sets up the box at `0x00592918`,
-`dialog_box_place` (`0x0042BEB4`) puts it by the speaker,
+`dialog_box_place` (`0x0042BEB4`) puts it by the speaker, once, as
+`dialog_start_line` (`0x0042B9F8`, at `0x0042BDD0`) starts the line,
 `dialog_box_fill` (`0x004031A5`) tints the picture under it through the
 line's colour table, found by name by `dialog_colour_find`
 (`0x0042A974`) among the tables `dialog_colour_tables_build`
@@ -565,7 +566,10 @@ line's colour table, found by name by `dialog_colour_find`
 `fonts_set` (`0x00455BB0`) puts FONT (bank 22) in `0x005D7740`.
 `dialog_box_draw_portrait` (`0x00403373`) draws the box's portrait
 (+0x54), then BIGPORTS' frame 0 over it, about the point 32 right and
-44 down from the box's corner (or 33 in from its right with +0x84).
+44 down from the box's corner (or 33 in from its right with +0x84),
+and the speaker's +0x68 (engine function 265's name; most speakers
+have none) in the small font centred 0x2E under that point
+(`0x0053D6E0`), all unless `0x00592A9C` is set.
 The dialog setup keeps BIGPORTS (bank 3) in `dialog_portraits`
 (`0x00592A58`). `dialog_portrait` (`0x0042A908`) gives a name's frame:
 its index in `dialog_portrait_names` (`0x0055FC3C`, 72 names, FRAME
@@ -582,8 +586,14 @@ model's +0x40 at +0x80 and answers when it changes.
 
 A scene change (`f230`) is kind 2 of `0x00693618`; the game loop
 (`0x004453FC`) enters the scene, and `0x004466AC` (`0x004B8A74`,
-`0x004B8750`) puts the view's middle at the position. Only a door
-places the heroes (`0x0053BC98`).
+`0x004B8750`) puts the view's middle at the position. As the scene
+loads, before its script starts (which may move them), the exit's kind
+places the party (`0x004BBFEF` .. `0x004BC073`, the table
+`0x004BC02C`): kinds 1, 3 and 5 by the door (`0x0053BC98`,
+`0x0053C94C`), kind 2 at the position (`start_heros_at_position`
+`0x004BA9A0`: the heroes, `0x005D3CFC`, and the list `0x005D3C84`
+gathered and put there by `0x00486318`, the first at the point on the
+floor, the others spaced by their sizes, stats +0x34), kind 4 nowhere.
 
 `object_new_by_name` (`0x004BC294`, engine function 161) makes the
 object the place (`0x00691860`) is set for: its coordinates are 16.16
@@ -923,8 +933,9 @@ the model's scale (+0x5C) from 16.16, 268 (`0x0042A218`) names part
 +0x80's +0x44 (15 letters, "NULL" without one), 211 is `0x00406B20`
 itself (lo .. hi - 1 at random), 53 (`0x0042F0B8`) turns to a point
 given by address, 32 and 34 (`0x004307B0`, `0x004308E0`) set and
-clear the movement part's +0xA0 (a walk then goes through state 2's
-routine `0x004D32FC`, else state 1's). 19 and 47 (`0x004D5FA4`,
+clear the movement part's +0xA0: its walks run (state 2's routine
+`0x004D32FC`, gen_anim's "Run"), else walk (state 1's). The party
+arriving by a door runs in (`0x0053C669`). 19 and 47 (`0x004D5FA4`,
 `0x004D6AA0`) give a character the state routines `0x004D60D4` (26)
 and `0x004D6BD0` (37); 13 and 226 (`0x004350B0`, `0x00432A20`) start a
 move by kind toward a point: `0x004B656C` finds the character's

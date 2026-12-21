@@ -4,6 +4,7 @@
 # with Sekune), the Oracle. The heal orders stand in for the potions a
 # player drinks. Run (src/route.h):
 #   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_oracle.txt --shot=build/oracle.ppm --ticks=158500
+1 guard
 10000 door C
 11000 use TREASURE
 12500 pickup

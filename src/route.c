@@ -20,7 +20,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR };
 #define ROUTE_NAME_SIZE 32
 
 struct order {
@@ -35,6 +35,12 @@ static struct order s_orders[ROUTE_MAX];
 static int s_count, s_next;
 static float s_steer[2];                /* the steer order's direction, until s_steer_until */
 static int s_steer_until;
+#define CLEAR_MOST 6000                  /* ours: a clear order gives up after these ticks */
+static int s_late;                       /* the ticks clear orders held the route back */
+#define CLEAR_QUIET 300                  /* ours: and is done after these ticks with no foe (waves come) */
+static int s_clearing;                   /* the ticks the clear order has fought */
+static int s_quiet;                      /* the ticks since it last had a foe */
+static int s_guard;                      /* the guard order was given */
 static u32 s_pressed;                   /* the actions a press order holds this tick */
 
 static int action_named(const char *name)
@@ -59,6 +65,10 @@ int route_load(const char *path)
     char line[ROUTE_LINE_MAX];
     int n = 0;
 
+    s_guard = 0;
+    s_late = 0;
+    s_clearing = 0;
+    s_quiet = 0;
     if (f == NULL) {
         slv_log("route: cannot read %s\n", path);
         return 0;
@@ -113,6 +123,10 @@ int route_load(const char *path)
             o.kind = ORDER_GIVE;
         } else if (strcmp(word, "heal") == 0) {
             o.kind = ORDER_HEAL;
+        } else if (strcmp(word, "clear") == 0) {
+            o.kind = ORDER_CLEAR;
+        } else if (strcmp(word, "guard") == 0) {
+            o.kind = ORDER_GUARD;
         } else if (strcmp(word, "press") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
             o.kind = ORDER_PRESS;
             if (action_named(o.name) < 0) {
@@ -145,6 +159,13 @@ void route_tick(int tick)
     g_input.pressed &= ~s_pressed;
     g_input.down &= ~s_pressed;
     s_pressed = 0;
+    if (s_guard && control_mode() == CONTROL_USER) {   /* a story's fights are left to it */
+        int i, hero;
+
+        for (i = 0; (hero = object_hero(i)) >= 0; i++) {
+            combat_heal_if_low(hero);
+        }
+    }
     if (s_steer_until != 0) {
         int hero = object_first_selected();
 
@@ -155,7 +176,7 @@ void route_tick(int tick)
             s_steer_until = 0;
         }
     }
-    while (s_next < s_count && s_orders[s_next].tick <= tick) {
+    while (s_next < s_count && s_orders[s_next].tick + s_late <= tick) {
         const struct order *o = &s_orders[s_next];
 
         if (o->kind == ORDER_WHERE) {
@@ -208,6 +229,23 @@ void route_tick(int tick)
             if (!piemenu_choose(o->letter)) {
                 slv_log("route: tick %d: octant %d not chosen\n", tick, o->letter);
             }
+        } else if (o->kind == ORDER_CLEAR) {
+            int hero = object_first_selected();
+
+            if (hero >= 0 && s_clearing < CLEAR_MOST) {
+                s_quiet = combat_fighting(hero) || combat_engage(hero) ? 0 : s_quiet + 1;
+                if (s_quiet < CLEAR_QUIET && !(s_quiet == 1 && s_clearing == 0)) {
+                    s_clearing++;
+                    s_late++;
+                    return;             /* the rest waits for the fight */
+                }
+            }
+            slv_log("route: tick %d: %s after %d ticks\n", tick, s_clearing < CLEAR_MOST ? "cleared" : "not cleared",
+                    s_clearing);
+            s_clearing = 0;
+            s_quiet = 0;
+        } else if (o->kind == ORDER_GUARD) {
+            s_guard = 1;
         } else if (o->kind == ORDER_HEAL || o->kind == ORDER_HURT) {
             int i, hero;
 

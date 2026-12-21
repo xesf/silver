@@ -350,6 +350,7 @@ static struct {
         int fade;               /* ticks of the fade out still to run (0x00692248) */
     } exit;
     int enter_act;              /* 0x00565D0C: the act the next scene starts in, 0 its own */
+    int arriving;               /* ours: the scene is entered by an exit (play_take_exit) */
     int arrival_door;           /* 0x0056B7C4: the door the party came in by */
     int arrival_kind;           /* ARRIVED_: how (0x00693618 as the scene was entered) */
     int had_scene;              /* 0x005956A0 is not -1: a scene before this one */
@@ -527,6 +528,66 @@ static enum game_state game_new(void)
     return GAME_STATE_IN_GAME;
 }
 
+/* silver.exe 0x0053C198 door_party_walk_in: the party, put at the door's stand point,
+ * runs in (state 2) to its near point (slot +0x28), each hero after the
+ * first a further ARRIVAL_SPACING back along the door's normal (with two
+ * heroes or fewer; more take a formation table, 0x0056B7DC, not read:
+ * ours spaces them so too). Ours: a hero with no way there is put there. */
+#define ARRIVAL_SPACING 200.0f          /* 0x00588FFC */
+static void walk_in(const struct scenemap_door *door)
+{
+    float to[3];
+    int i, k, hero;
+
+    for (k = 0; k < 3; k++) {
+        to[k] = door->near_point[k];
+    }
+    for (i = 0; (hero = object_hero(i)) >= 0; i++) {
+        if (i > 0) {
+            for (k = 0; k < 3; k++) {
+                to[k] -= door->normal[k] * ARRIVAL_SPACING;
+            }
+        }
+        movement_set_run(hero, 1);      /* 0x0053C669: movement +0xA0 */
+        if (!movement_walk_to(hero, to)) {
+            float angle;
+            float at[3];
+
+            if (object_get_place(hero, at, &angle)) {
+                object_place(hero, to, angle);
+            }
+        }
+    }
+}
+
+/* silver.exe 0x004BBFEF .. 0x004BC073, as the scene is entered by an
+ * exit, before its script starts (which may move them again): by a
+ * door, 0x0053BC98 and 0x0053C94C put the party at it and walk it in;
+ * by engine function 230 with a position, start_heros_at_position
+ * (0x004BA9A0) puts the heroes there. Not done: that routine also takes
+ * the list 0x005D3C84 and spaces them by their sizes (0x00486318). */
+static void place_arrivals(void)
+{
+    if (play.exit.by_door) {
+        const struct scenemap_door *door = scenemap_door(&play.map, play.exit.door_letter);
+
+        door_enter_scene(level_scene_entry(play.level, play.scene), play.exit.door_letter);
+        if (door == NULL) {
+            slv_log("Door %c Does Not Exist in Destination Room.\n", 'A' + play.exit.door_letter);
+        } else {
+            float at[3];
+
+            at[0] = door->x;
+            at[1] = door->y;
+            at[2] = door->z;
+            object_place_heroes(at);
+            walk_in(door);
+        }
+    } else if (play.exit.placed) {
+        object_place_heroes(play.exit.position);
+    }
+}
+
 /* silver.exe 0x00444C90 game_level_enter and 0x004BBBD8 scene_enter, the
  * parts done: the scene's background (0x004B7CC8), its script
  * levels/<level>/<scene>/<scene>.SCT and the script's entry 0 once the
@@ -580,6 +641,9 @@ static int play_enter_scene(void)
     }
     snprintf(name, sizeof(name), "levels/%s/%s/%s.SCT", level, scene, scene);
     play.script_loaded = script_load(&play.script, name);
+    if (play.arriving) {
+        place_arrivals();
+    }
     history_enter_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BC083 */
     script_set_variable(SCRIPT_VAR_TICKS, 0);   /* 0x004BC111 */
     control_set(CONTROL_USER);          /* 0x004BC120 (0x0044DF18), before the script's start */
@@ -743,40 +807,9 @@ static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state)
 
 /* silver.exe 0x004453FC (state 2 of 0x00693618): the scene by its names
  * (0x004BAAB0, 0x004BAB4C), then scene_enter. */
-/* silver.exe 0x0053C198 door_party_walk_in: the party, put at the door's stand point,
- * walks in (state 2) to its near point (slot +0x28), each hero after the
- * first a further ARRIVAL_SPACING back along the door's normal (with two
- * heroes or fewer; more take a formation table, 0x0056B7DC, not read:
- * ours spaces them so too). Ours: a hero with no way there is put there. */
-#define ARRIVAL_SPACING 200.0f          /* 0x00588FFC */
-static void walk_in(const struct scenemap_door *door)
-{
-    float to[3];
-    int i, k, hero;
-
-    for (k = 0; k < 3; k++) {
-        to[k] = door->near_point[k];
-    }
-    for (i = 0; (hero = object_hero(i)) >= 0; i++) {
-        if (i > 0) {
-            for (k = 0; k < 3; k++) {
-                to[k] -= door->normal[k] * ARRIVAL_SPACING;
-            }
-        }
-        if (!movement_walk_to(hero, to)) {
-            float angle;
-            float at[3];
-
-            if (object_get_place(hero, at, &angle)) {
-                object_place(hero, to, angle);
-            }
-        }
-    }
-}
-
 static int play_take_exit(void)
 {
-    int level, scene;
+    int level, scene, ok;
 
     play.exit.pending = 0;
     if (play.exit.by_door) {
@@ -798,30 +831,12 @@ static int play_take_exit(void)
     if (play.exit.by_door) {
         play.arrival_door = play.exit.door_letter;  /* 0x004BBF6C */
     }
-    if (!play_enter_scene()) {
-        return 0;
-    }
-    if (play.exit.by_door) {
-        /* 0x004BBF5A, then 0x0053BC98 puts the party at the door. */
-        const struct scenemap_door *door = scenemap_door(&play.map, play.exit.door_letter);
-
-        door_enter_scene(level_scene_entry(play.level, play.scene), play.exit.door_letter);
-        if (door == NULL) {
-            slv_log("Door %c Does Not Exist in Destination Room.\n", 'A' + play.exit.door_letter);
-        } else {
-            float at[3];
-
-            at[0] = door->x;
-            at[1] = door->y;
-            at[2] = door->z;
-            object_place_heroes(at);
-            walk_in(door);
-        }
-    } else if (play.exit.placed) {
-        /* 0x004466AC, 0x004B8A74: engine function 230's position is the
-         * view's: its middle there (0x004B8750, 320 x 240 up and left).
-         * The heroes stay where the scene's start put them: only a door
-         * places them (0x0053BC98, skipped for this exit, 0x004BBFEF). */
+    play.arriving = 1;
+    ok = play_enter_scene();
+    play.arriving = 0;
+    if (ok && !play.exit.by_door && play.exit.placed) {
+        /* 0x004466AC, 0x004B8A74: the view's middle at engine function
+         * 230's position (0x004B8750, 320 x 240 up and left). */
         float x, y, depth;
 
         if (play.camera_ok && camera_project(&play.camera, play.exit.position, &x, &y, &depth)) {
@@ -829,7 +844,7 @@ static int play_take_exit(void)
             play.camera_y = y - (float)(g_screen.height / 2);
         }
     }
-    return 1;
+    return ok;
 }
 
 /* ---- saved games ------------------------------------------------------ */

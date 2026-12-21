@@ -7,6 +7,7 @@
 #include <strings.h>
 
 #include "actors.h"
+#include "clock.h"
 #include "combat.h"
 #include "control.h"
 #include "door.h"
@@ -78,6 +79,9 @@ static void use_door(const struct scenemap_door *door)
         go_out(door, object_first_selected());
     }
 }
+
+#define DOUBLE_CLICK_TICKS 21       /* ours: 0.3 s */
+static u32 s_click_tick = 0x80000000u;  /* the last walk click's tick */
 
 static int hero(struct object_view *v)
 {
@@ -317,8 +321,14 @@ void player_frame(void)
         return;
     }
     if (scenemap_hit(s_map, s_camera->eye, dir, at) >= 0) {
+        /* Ours: a second click or tap soon after the first runs there
+         * (the original's double click; its timing is not read). */
+        int again = g_tick_count - s_click_tick <= (u32)DOUBLE_CLICK_TICKS;
+
+        s_click_tick = g_tick_count;
         use_cancel(index);
         memcpy(s_walk_point, at, sizeof(s_walk_point));
+        movement_set_run(index, again);
         movement_walk_to(index, at);
     }
 }
@@ -557,6 +567,7 @@ int player_walk_to(const float point[3])
     if (index >= 0) {
         use_cancel(index);
         memcpy(s_walk_point, point, sizeof(s_walk_point));
+        movement_set_run(index, 0);
     }
     return index >= 0 && movement_walk_to(index, point);
 }

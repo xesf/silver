@@ -81,6 +81,7 @@ static int walk_with(int hero, const float point[3], enum aim aim, int object, i
 {
     struct aim_of *a;
 
+    movement_set_run(hero, 0);          /* the player's walk (ours: a use never runs) */
     if (!movement_walk_to(hero, point) || (a = aim_of(hero, 1)) == NULL) {
         return 0;
     }

@@ -19,8 +19,8 @@
 #define NATIVE_FACE 54              /* 0x0042EDCC */
 #define NATIVE_FACE_AT 53           /* 0x0042F0B8 */
 #define NATIVE_TURN_TO_POINT_2 231  /* 0x004354E4 (dialog.c) */
-#define NATIVE_WALK_STATE_2 32      /* 0x004307B0 */
-#define NATIVE_WALK_STATE_1 34      /* 0x004308E0 */
+#define NATIVE_RUN 32      /* 0x004307B0 */
+#define NATIVE_WALK 34      /* 0x004308E0 */
 #define NATIVE_FLY_CLEAR 197        /* 0x00487F08 */
 #define NATIVE_FLY_TO 198           /* 0x00488080 */
 #define NATIVE_WALK_TO_CHARACTER 25 /* 0x0042E350 */
@@ -66,8 +66,8 @@
 #define MOVE_FLY_FACING 0xFC        /* 0: along the way, 1, 2: along the flight */
 #define MOVE_FLY_FACING_STRAIGHT 2  /* and the last point flown straight */
 #define AI_MOVING 0x1C              /* set while it walks or flies */
-#define MOVE_WALK_STATE_2 0xA0      /* set: a walk goes through state 2's routine
-                                     * (0x004D32FC), else state 1's; ours walks alike */
+#define MOVE_RUNS 0xA0              /* set: a walk is a run, state 2's routine
+                                     * (0x004D32FC), else state 1's */
 
 /* The flight's numbers (0x004883DC). */
 #define FLY_STEP 0.5f               /* 0x005636C4 */
@@ -83,6 +83,7 @@
 #define FLY_TURN_B4 0.65f           /* 0x0057E818 */
 #define FLY_POINTS_MAX 32
 #define WALK_ANIM "WALK"            /* gen_anim.sct slot 2, "Walk" */
+#define RUN_ANIM "RUN"              /* gen_anim.sct's "Run" */
 #define ROOT_BONES_MAX 64
 #define DEGREES_A_RADIAN 57.29577951308232f
 #define FULL_TURN 360.0f
@@ -155,6 +156,25 @@ static float root_step(const struct anim *a)
     return bones[0].position[2] / (float)(a->frames - 1) * CLOCK_STEP;
 }
 
+static u32 word_at(u32 address);
+
+int movement_runs(int object)
+{
+    u32 move = word_at(object_address(object) + OBJECT_PART_7C);
+
+    return move != 0 && word_at(move + MOVE_RUNS) != 0;
+}
+
+void movement_set_run(int object, int on)
+{
+    u32 move = word_at(object_address(object) + OBJECT_PART_7C);
+    u8 *p = move != 0 ? script_memory(move + MOVE_RUNS, 4) : NULL;
+
+    if (p != NULL) {
+        wr_u32(p, on ? 1u : 0u);
+    }
+}
+
 int movement_walk_to(int object, const float target[3])
 {
     struct object_view v;
@@ -175,7 +195,7 @@ int movement_walk_to(int object, const float target[3])
         m->walking = 0;
         return 0;
     }
-    walk = charanim_load(WALK_ANIM);
+    walk = charanim_load(movement_runs(object) ? RUN_ANIM : WALK_ANIM);
     if (!m->walking) {
         m->had = charanim_handle(object);
     }
@@ -689,8 +709,8 @@ static s32 native_face_at(s32 object, s32 point, s32 c, s32 d)
 }
 
 /* silver.exe 0x004307B0 and 0x004308E0: f32(object) and f34(object) set
- * and clear the movement part's MOVE_WALK_STATE_2. */
-static void set_walk_state_2(s32 object, u32 value)
+ * and clear the movement part's MOVE_RUNS: its walks run, or walk. */
+static void set_runs(s32 object, u32 value)
 {
     u32 move = object != 0 ? word_at((u32)object + OBJECT_PART_7C) : 0;
 
@@ -698,24 +718,24 @@ static void set_walk_state_2(s32 object, u32 value)
         slv_log("Accessing NULL Object\n");
         return;
     }
-    wr_u32(script_memory(move + MOVE_WALK_STATE_2, 4), value);
+    wr_u32(script_memory(move + MOVE_RUNS, 4), value);
 }
 
-static s32 native_walk_state_2(s32 object, s32 b, s32 c, s32 d)
+static s32 native_run(s32 object, s32 b, s32 c, s32 d)
 {
     (void)b;
     (void)c;
     (void)d;
-    set_walk_state_2(object, 1);
+    set_runs(object, 1);
     return 0;
 }
 
-static s32 native_walk_state_1(s32 object, s32 b, s32 c, s32 d)
+static s32 native_walk(s32 object, s32 b, s32 c, s32 d)
 {
     (void)b;
     (void)c;
     (void)d;
-    set_walk_state_2(object, 0);
+    set_runs(object, 0);
     return 0;
 }
 
@@ -1171,8 +1191,8 @@ void movement_init_natives(void)
     script_set_native(NATIVE_FACE_EACH_OTHER, native_face_each_other);
     script_set_native(NATIVE_FLY_CLEAR, native_fly_clear);
     script_set_native(NATIVE_FACE_AT, native_face_at);
-    script_set_native(NATIVE_WALK_STATE_2, native_walk_state_2);
-    script_set_native(NATIVE_WALK_STATE_1, native_walk_state_1);
+    script_set_native(NATIVE_RUN, native_run);
+    script_set_native(NATIVE_WALK, native_walk);
     script_set_native(NATIVE_FLY_TO, native_fly_to);
     script_set_native(NATIVE_WALK_TO_CHARACTER, native_walk_to_character);
     script_set_native(NATIVE_WALK_NEAR, native_walk_near);

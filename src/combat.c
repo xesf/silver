@@ -886,6 +886,15 @@ void combat_heal(int index)
     }
 }
 
+void combat_heal_if_low(int index)
+{
+    u32 st = get(object_address(index) + OBJECT_STATS);
+
+    if (st != 0 && (s32)get(st + STATS_HIT_POINTS) < (s32)get(st + STATS_HIT_POINTS_MOST) / 2) {
+        combat_heal(index);
+    }
+}
+
 /* silver.exe 0x0048A620 calc_weapon_stat: what the inventory page shows
  * of a weapon (kinds 1 and 7), its damage in the character's hands, the
  * largest of its normal, slice and lunge, as a hit's (weapon_damage) but
