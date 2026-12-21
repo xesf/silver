@@ -98,6 +98,9 @@ int route_load(const char *path)
             o.letter = letter - 'A';
         } else if (strcmp(word, "use") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
             o.kind = ORDER_USE;
+            if (sscanf(line, "%*d %*s %*s %d", &o.letter) != 1) {
+                o.letter = 1;           /* the nth of that name */
+            }
         } else if (strcmp(word, "travel") == 0 && sscanf(line, "%*d %*s %31[^\n]", o.name) == 1) {
             o.kind = ORDER_TRAVEL;
         } else if (strcmp(word, "spot") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
@@ -225,7 +228,7 @@ void route_tick(int tick)
                         o->point[2]);
             }
         } else if (o->kind == ORDER_USE) {
-            if (!player_use_named(o->name)) {
+            if (!player_use_named(o->name, o->letter)) {
                 slv_log("route: tick %d: %s not used\n", tick, o->name);
             }
         } else if (o->kind == ORDER_TRAVEL) {

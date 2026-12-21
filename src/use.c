@@ -193,8 +193,8 @@ static int in_reach(int hero, int slot)
 }
 
 /* silver.exe 0x004F57C4, its common way: the hero stops, the item
- * leaves the ground for the party's pie. Not done: its sound by item
- * (0x00410E74), the message (0x0053D4F8) and the special items (keys,
+ * leaves the ground for the party's pie (pie_take, which shows it). Not
+ * done: its sound by item (0x00410E74) and the special items (keys,
  * gold, potions). */
 static void pick_up(int hero, int slot)
 {

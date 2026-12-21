@@ -47,7 +47,9 @@ int player_walk_to(const float point[3]);
 
 /* Gives the scripts engine functions 116 and 220. */
 void player_init_natives(void);
-int player_use_named(const char *name);
+
+/* The route uses the nth object (from 1) named `name`. */
+int player_use_named(const char *name, int nth);
 
 /* The route uses hotspot `id` of the scene (as the use action would);
  * 1 when variable 39 took it. */

@@ -487,7 +487,7 @@ int player_use_spot(int id)
     return 0;
 }
 
-int player_use_named(const char *name)
+int player_use_named(const char *name, int nth)
 {
     struct object_view v;
     int index = hero(&v), i;
@@ -495,7 +495,7 @@ int player_use_named(const char *name)
     for (i = 0; index >= 0 && i < OBJECT_VIEW_MAX; i++) {
         struct object_view o;
 
-        if (i != index && object_view(i, &o) && strcasecmp(o.name, name) == 0) {
+        if (i != index && object_view(i, &o) && strcasecmp(o.name, name) == 0 && --nth <= 0) {
             return use(index, i);
         }
     }

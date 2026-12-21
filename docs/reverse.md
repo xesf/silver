@@ -2017,3 +2017,38 @@ that walked its AI list to the end goes on (`0x00511710`).
   `0x005200FC` removes it as it arrives). With -1 each walks back to
   its place in the scene (`party_walk_back_event` `0x0051FC28`), not
   done.
+
+## MonkCave to the mill
+
+- AI action 12 (`ai_action_move_start` `0x004ABE10`, tick
+  `ai_action_move_tick` `0x004AED6C`): the character does the move of its
+  argument toward a point 10000 ahead along its facing
+  (`char_queue_move_ahead` `0x00432A20`), and the list goes on once it
+  stands again (state 13). LOCTOMON's fast monks attack with it.
+- Engine function 182 (`pie_take_away`, `0x0044E694`): the item leaves
+  the character's pie (`pie_remove_item`) and is freed (`item_free`).
+- Engine functions 73 (`piemenu_lock`, `0x004520A8`) and 82
+  (`piemenu_unlock`, `0x004520E4`): `g_piemenu_locked` (`0x005D75EC`).
+  The first lock closes the ring (`0x0044DED4`) and gives the player
+  control (`0x0044DF18`). While locked, the ring does not open
+  (`select_char_by_player` `0x0044DAC1`) and neither does the map
+  (`0x004B7291`). `scene_leave` unlocks (`0x004BB594`), and so does
+  `piemenu_new` (`0x0044DA2C`). The galleries use it while David is
+  alone in the past.
+- Engine functions 248 (`show_item_index`, `0x0053D4F8`) and 249
+  (`show_item_object`, `0x0053D46C`), and `item_pick_up` for 80 ticks
+  unless the hero's +0x1F bit 0x40 is set: `show_start` (`0x0053CD14`)
+  kind 2 queues the item (16 at most, 16 bytes each at `0x006936B8`,
+  the count at `0x0056B8FC`) and shows the first at once
+  (`show_open` `0x0053D040`). The panel (`0x006937C0`, in the list at
+  `0x005D6F8C`) is at x 608 (552 beside a speaker's picture of kind 1),
+  y 32 (160 with `0x005D39FC`). `show_item_draw` (`0x0053D7C4`) draws
+  C_ITEMS frame 4, then the icon (none for 0x20000), then the entry's
+  +0x28 name centred 26 below in the small font, and counts its time
+  down, except on the inventory page; at 0 `show_close` (`0x0053D63C`).
+  Each tick, `input_dispatch` (`0x004B25ED`) counts down the queue's head
+  (`show_queue_tick` `0x0053CFD0`), then drops it (`show_queue_pop`
+  `0x0053CC48`) and shows the next. `scene_leave` empties the queue
+  (`show_queue_clear` `0x0053CBD4`); opening the ring closes the panel.
+- Engine function 241 (`charfx_ethereal_step`, `0x004E7BFC`, charfx.c):
+  the ethereal look's step on a character (8 down to 4). Not done.

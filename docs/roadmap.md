@@ -62,14 +62,18 @@ the story from the opening on Dockside through Verdante, Haven, the
 gnomes, Rain, Inwiztow (fire magic), Winter (Angus, the ice orb), back
 to Velding, Verdante again for the city key, Rain's tavern, TownGate's
 bell and the boatman to Thaddeus, the vision of Silver's throne room,
-and the Spires as far as the Window (Jag and the dragade).
+the Spires as far as the Window (Jag and the dragade), back by the
+Steproom, the Arena's fire boss and the Fire Tree, the swamps to the
+monastery (Cagen joins), LOCTOMON's mad monks, MonkCave's monk, Whittle's
+scroll, the ethereal potion's look into the past (Ruben's death) and
+Ruben's mill, where Chiaro is met and the lightning orb is found.
 
 The map of Jarrah and its travel (game state 11) are done, and the
 inventory page (state 10) that opens it by touch; a party arriving by
 a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
-Next: the rest of the Spires and the orbs that remain, the later
+Next: the orbs that remain (acid, time, light), the later
 levels (the palace, Metalon, Deadgate and the end); the rest of the player's
 magic (the bolts are done: an attack with an orb readied casts at the
 nearest foe; not yet the casts at oneself or a friend, life and time,

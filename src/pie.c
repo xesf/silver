@@ -13,6 +13,7 @@
 #include "util.h"
 #include "save.h"
 #include "script.h"
+#include "show.h"
 #include "sfx.h"
 
 /* The object (object.c). */
@@ -161,6 +162,7 @@ static u32 s_items_made;
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
 #define NATIVE_FREE_ITEM_OF 176         /* 0x00503294 */
 #define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
+#define NATIVE_TAKE_AWAY 182            /* 0x0044E694 */
 #define NATIVE_FREE_ITEM 238            /* 0x004F7444 */
 #define PART_70_118 0x118               /* nonzero: function 174 answers nothing (0x005042B2); not known */
 #define NO_ITEM_INDEX (-1)
@@ -742,9 +744,8 @@ static void stats_20_add(u32 character, s32 n)
 /* silver.exe 0x004F57C4 item_pick_up, what becomes of an item the hero picks up:
  * into the party's pie, or used up at once (gold, arrows, the magic
  * orb, a fourth throwing weapon). 0 when it could not be taken. Not
- * done: the sound, the floating amount (0x004F5E50) and the message
- * (0x0053D4F8). */
-u32 pie_take(u32 hero, u32 item)
+ * done: the sound and the floating amount (0x004F5E50). */
+static u32 take(u32 hero, u32 item)
 {
     u32 entry = entry_of(item), counter = get(entry + ITEM_COUNTER), icon = get(entry + ITEM_ICON);
     u32 watched = (u32)script_variable(SCRIPT_VAR_WATCHED_COUNTERS);
@@ -792,6 +793,21 @@ u32 pie_take(u32 hero, u32 item)
         counter_add(counter, (s32)get(counter + COUNTER_GIVES));
     }
     return pie_add_item(item, hero);
+}
+
+/* silver.exe 0x004F57C4 item_pick_up: what it took is shown for 80
+ * ticks (show_item_index), unless the hero's FLAGS_1C_NO_SHOW is set. */
+#define FLAGS_1C_NO_SHOW 0x40000000u    /* +0x1F bit 0x40 (0x004F59CC); not named */
+#define SHOW_PICKED_UP 80               /* 0x004F59D2 */
+u32 pie_take(u32 hero, u32 item)
+{
+    int index = items_index(entry_of(item));
+    u32 taken = take(hero, item);
+
+    if (taken != 0 && !(get(hero + OBJECT_FLAGS_1C) & FLAGS_1C_NO_SHOW)) {
+        show_item(index, SHOW_PICKED_UP);
+    }
+    return taken;
 }
 
 /* silver.exe 0x0043646C counter_first_set: f272(n), the first counter (gold) set to n. */
@@ -1108,6 +1124,20 @@ static s32 native_remove_item(s32 item, s32 b, s32 c, s32 d)
     } else {
         pie_remove_item(0, (u32)item);
     }
+    item_free((u32)item);
+    return 0;
+}
+
+/* silver.exe 0x0044E694 pie_take_away: f182(character, item), the
+ * item leaves the character's pie and is freed. */
+static s32 native_take_away(s32 character, s32 item, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (character == 0 || item == 0) {
+        return 0;
+    }
+    pie_remove_item((u32)character, (u32)item);
     item_free((u32)item);
     return 0;
 }
@@ -1548,6 +1578,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_UNEQUIP_ALL, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
     script_set_native(NATIVE_REMOVE_ITEM, NULL);
+    script_set_native(NATIVE_TAKE_AWAY, NULL);
     script_set_native(NATIVE_FREE_ITEM, NULL);
     script_set_native(NATIVE_COUNTER_ADD, NULL);
     script_set_native(NATIVE_COUNTER_FIRST, NULL);
@@ -1594,6 +1625,7 @@ static void new_game(int all)
     script_set_native(NATIVE_DROP_ALL, native_drop_all);
     script_set_native(NATIVE_COUNTER_FIRST_SET, native_counter_first_set);
     script_set_native(NATIVE_REMOVE_ITEM, native_remove_item);
+    script_set_native(NATIVE_TAKE_AWAY, native_take_away);
     script_set_native(NATIVE_FREE_ITEM, native_free_item);
     script_set_native(NATIVE_COUNTER_ADD, native_counter_add);
     script_set_native(NATIVE_COUNTER_FIRST, native_counter_first);

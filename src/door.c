@@ -239,7 +239,7 @@ void door_unlock(int letter, int hero, u32 key)
     }
     set_flags(letter, door_flags(letter) & ~DOOR_LOCKED);
     slv_log("Door unlocked...\n");
-    pie_remove_item(address, key);      /* 0x0044E694 */
+    pie_remove_item(address, key);      /* 0x0044E694 pie_take_away */
     pie_item_free(key);
     model = word(address + OBJECT_MODEL);
     script_call(NATIVE_SFX_PLAY, SOUND_UNLOCKED, 0, 0, model != 0 ? (s32)(model + MODEL_POSITION) : 0);

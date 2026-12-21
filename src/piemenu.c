@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "banks.h"
+#include "control.h"
 #include "input.h"
 #include "invpage.h"
 #include "object.h"
@@ -14,6 +15,7 @@
 #include "screen.h"
 #include "script.h"
 #include "sfx.h"
+#include "show.h"
 
 /* The ring's radii in pixels (silver.exe 0x0044D5D0 fills its point
  * tables with them, 45 degrees apart). */
@@ -160,6 +162,51 @@ static void at(int octant, float radius, int *x, int *y)
     *y = s.y - (int)(cosf(a) * radius);
 }
 
+/* silver.exe 0x005D75EC: set, the player may not open the ring nor
+ * the map (engine function 73, until 82). */
+static int s_locked;
+
+#define NATIVE_LOCK 73                  /* 0x004520A8 */
+#define NATIVE_UNLOCK 82                /* 0x004520E4 */
+
+/* silver.exe 0x004520A8: f73(), the first time the ring closes
+ * (0x0044DED4) and the player has control (0x0044DF18). */
+static s32 native_lock(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a, (void)b, (void)c, (void)d;
+    if (!s_locked) {
+        s_locked = 1;
+        piemenu_close();
+        control_set(CONTROL_USER);
+    }
+    return s_locked;
+}
+
+/* silver.exe 0x004520E4: f82(). */
+static s32 native_unlock(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a, (void)b, (void)c, (void)d;
+    s_locked = 0;
+    return s_locked;
+}
+
+void piemenu_init_natives(void)
+{
+    s_locked = 0;
+    script_set_native(NATIVE_LOCK, native_lock);
+    script_set_native(NATIVE_UNLOCK, native_unlock);
+}
+
+void piemenu_unlock(void)
+{
+    s_locked = 0;
+}
+
+int piemenu_locked(void)
+{
+    return s_locked;
+}
+
 int piemenu_is_open(void)
 {
     return s.open;
@@ -169,9 +216,10 @@ int piemenu_open(int index, int x, int y)
 {
     u32 character = object_address(index);
 
-    if (s.open || character == 0) {
+    if (s.open || character == 0 || s_locked) {    /* 0x0044DAC1 */
         return 0;
     }
+    show_close(0);                      /* 0x0044DBFC */
     memset(&s, 0, sizeof(s));
     s.open = 1;
     s.hero = index;

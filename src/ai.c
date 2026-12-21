@@ -125,6 +125,7 @@ enum {
 #define ACTION_END 8                    /* the list's end */
 #define ACTION_FLY 10                   /* x y z */
 #define ACTION_WAIT_RANDOM 11           /* from, to */
+#define ACTION_MOVE 12                  /* a move (combat.h's kinds) toward ahead */
 #define ACTION_F34 14
 #define ACTION_F32 15
 #define ACTION_SET_WORD 16              /* address, value */
@@ -590,6 +591,36 @@ static int action_set_level(u32 object, u32 action)
     return 1;
 }
 
+/* silver.exe 0x004ABE10 (start) and 0x004AED6C (tick): the move of the
+ * argument (0x00432A20: char_queue_move toward 10000 along the
+ * facing), done when the character stands again (state 13). Ours aims
+ * by its angle, not part +0x7C's facing vector. */
+#define MOVE_AHEAD 10000.0f
+#define DEGREES_A_RADIAN_AI 57.29577951308232f
+static int action_move(u32 object, u32 action)
+{
+    struct object_view v;
+    int index = object_index(object);
+    float at[3];
+
+    if (index < 0 || !object_view(index, &v)) {
+        return 1;
+    }
+    at[0] = v.position[0] + sinf(v.angle / DEGREES_A_RADIAN_AI) * MOVE_AHEAD;
+    at[1] = v.position[1];
+    at[2] = v.position[2] + cosf(v.angle / DEGREES_A_RADIAN_AI) * MOVE_AHEAD;
+    combat_move(index, (int)arg(action, 1), at);
+    return 1;
+}
+
+static int action_move_tick(u32 object, u32 action)
+{
+    if (rd(object + OBJECT_STATE) == OBJECT_STANDING) {
+        return action_next(object, action);
+    }
+    return 0;
+}
+
 /* silver.exe 0x004AE838: walks to the object a variable holds (engine
  * function 25). */
 static int action_walk_to_object(u32 object, u32 action)
@@ -644,6 +675,7 @@ static const struct {
     { ACTION_END, action_start_none, action_end_tick },
     { ACTION_FLY, action_fly, action_walk_tick },
     { ACTION_WAIT_RANDOM, action_wait_random, action_wait_tick },
+    { ACTION_MOVE, action_move, action_move_tick },
     { ACTION_F34, action_f34, action_next },
     { ACTION_F32, action_f32, action_next },
     { ACTION_SET_WORD, action_set_word, action_next },

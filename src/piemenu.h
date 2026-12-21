@@ -25,6 +25,12 @@
 int piemenu_open(int index, int x, int y);
 
 void piemenu_close(void);
+
+/* Engine functions 73 and 82: the ring and the map shut, then open
+ * again. Set while the player may not use them. */
+void piemenu_init_natives(void);
+int piemenu_locked(void);
+void piemenu_unlock(void);
 int piemenu_is_open(void);
 
 /* Once a frame while open: the input. silver.exe 0x0044EBE4 */

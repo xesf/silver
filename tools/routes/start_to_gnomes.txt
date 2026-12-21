@@ -24,10 +24,17 @@
 # chest's Infernum Exstinguere), the Arena's fire boss (ice bolts),
 # the Fire Tree's door opened with the amulet, Frink, SWAMP6, the
 # swamps to the monastery's LOCATION, where Cagen joins as a third hero
-# (the heroes' choice). The
+# (the heroes' choice), LOCTOMON's mad monks, the monastery, MINLEFT
+# and back into LOCATION by door C, which opens the way to MonkCave.
+# There the monk asks for a question to ponder: Whittle's scroll, at the
+# gnomes' library; the ethereal potion he gives for it shows Ruben's
+# death in the gallery, and the Wood Key opens Ruben's mill
+# (OUTERMIL, UNDERMIL: Chiaro, left out) and its chest, the lightning
+# orb.
+# The
 # heal orders stand in for the potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=1340000
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=1600000
 1 guard
 10000 door C
 11000 use TREASURE
@@ -5775,3 +5782,85 @@
 1286100 pick 1
 1286200 pick -1
 1289000 where
+1289000 where
+1289100 door A
+1293000 where
+1293100 clear 10000
+1293200 door B
+1314100 where
+1314200 clear 6000
+1314300 door A
+1320500 where
+1320600 clear 8000
+1320700 door C
+1329000 where
+1329100 clear 8000
+1329200 door B
+1337500 where
+1337600 clear 8000
+1337700 door A
+1345000 where
+1354000 where
+1354100 door B
+1358000 where
+1362200 use MEDMONK
+1368000 door B
+1372500 press map
+1372600 travel Library Entrance
+1376000 where
+1378200 use WHITTLE
+1387000 where
+1389300 press map
+1389400 travel Monastery
+1393000 where
+1393100 clear 6000
+1393200 door A
+1399000 where
+1399100 clear 8000
+1399200 door C
+1407500 where
+1407600 clear 8000
+1407700 door B
+1416000 where
+1416100 clear 6000
+1416200 door A
+1422000 where
+1422100 door B
+1426000 where
+1428200 use MEDMONK
+1440000 where
+1442300 door A
+1448000 pickup keyd
+1452000 where
+1457000 door B
+1463500 press map
+1463600 travel David's House
+1466000 where
+1466100 clear 6000
+1466200 door B
+1472500 where
+1472600 clear 6000
+1472700 door C
+1479000 where
+1479100 clear 6000
+1479200 door A
+1485500 where
+1485600 clear 6000
+1485700 door B
+1492000 where
+1492100 clear 6000
+1492200 door A
+1498500 where
+1498600 clear 6000
+1498700 door A
+1505000 where
+1507100 pick -1
+1511000 where
+1511100 door A
+1516000 where
+1518500 use TREASURE 2
+1520500 pickup lightning
+1522000 pickup apple
+1522600 pickup bread
+1523200 pickup cheese
+1527000 where

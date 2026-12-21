@@ -47,6 +47,7 @@
 #include "movement.h"
 #include "ground.h"
 #include "piemenu.h"
+#include "show.h"
 #include "player.h"
 #include "projectile.h"
 #include "route.h"
@@ -499,6 +500,8 @@ static int play_start_game(void)
     fxscript_init_natives();
     mapscreen_init_natives();
     party_init_natives();
+    piemenu_init_natives();
+    show_init_natives();
     return 1;
 }
 
@@ -1089,6 +1092,7 @@ static void play_tick(void)
     dialog_tick();
     door_tick();
     party_tick();
+    show_tick();
 }
 
 /* Leaves the scene, keeping the level table. silver.exe 0x004BB4AC
@@ -1096,6 +1100,8 @@ static void play_tick(void)
  * loaded (0x00692490). */
 static void leave_scene(int run_leave_entry)
 {
+    piemenu_unlock();                   /* 0x004BB594 */
+    show_close(1);                      /* 0x004BB4C2 */
     if (run_leave_entry && play.script_loaded && !play.script_stopped) {
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_LEAVE);
     }
@@ -1290,6 +1296,8 @@ int game_check_scenes(void)
     fxscript_init_natives();
     mapscreen_init_natives();
     party_init_natives();
+    piemenu_init_natives();
+    show_init_natives();
     play_set_natives();
     for (level = 0; level < level_count(); level++) {
         for (scene = 0; scene < level_scene_count(level); scene++) {
@@ -1364,8 +1372,10 @@ static enum game_state in_game_tick(void)
     }
     /* 0x004B72BD: the map's key opens the map (state 11) once engine
      * function 11 allowed it, the player in control. Not done: the
-     * original's other two conditions (0x0042FE34, 0x0053AD08). */
-    if (input_pressed(INPUT_MAP) && !gameover_active() && !piemenu_is_open() && control_mode() == CONTROL_USER
+     * original's other two conditions (0x0042FE34, 0x0053AD08); 0x004B7291
+     * the lock of engine function 73. */
+    if (input_pressed(INPUT_MAP) && !gameover_active() && !piemenu_is_open() && !piemenu_locked()
+        && control_mode() == CONTROL_USER
         && !play.exit.pending && mapscreen_allowed()
         && mapscreen_open(play.background.palette, play.level, play.scene)) {
         stream_pause_all(1);
@@ -1431,6 +1441,7 @@ static enum game_state in_game_tick(void)
                             (int)play.camera_y, &origin_x, &origin_y);
         textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
+    show_draw();
     piemenu_draw();
     if ((play.brightness_changed || play.exit.fade > 0) && !gameover_active()) {
         set_bright_palette();           /* 0x00444E4F */
