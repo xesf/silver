@@ -148,12 +148,16 @@ static void matrix_mul(render3d_matrix a, const render3d_matrix b, const render3
     }
 }
 
-static void draw_held(int index, const struct cast *holder, const float *place, const struct camera *cam,
-                      struct render3d_target *target, int *x0, int *y0, int *x1, int *y1)
+#define HELD_MAX 2
+
+/* The held items' models, posed on the holder's bones, as parts to draw
+ * with it; how many. */
+static int held_parts(int index, const struct cast *holder, const float *place, struct render3d_part *parts)
 {
     static const u32 SLOTS[] = { PART_70_LEFT, PART_70_WEAPON };
     u32 part = word(object_address(index) + OBJECT_PART_70);
     size_t s;
+    int count = 0;
 
     for (s = 0; part != 0 && s < sizeof(SLOTS) / sizeof(SLOTS[0]); s++) {
         u32 item = word(part + SLOTS[s]), entry = word(item + ITEM_OBJECT_ENTRY);
@@ -178,14 +182,12 @@ static void draw_held(int index, const struct cast *holder, const float *place, 
             matrix_mul(m, holder->bones[bone], c->bones[b]);
             memcpy(c->bones[b], m, sizeof(m));
         }
-        render3d_draw(&c->model, c->bones, place, cam, target);
-        if (target->drawn_x0 < target->drawn_x1) {
-            *x0 = SLV_MIN(*x0, target->drawn_x0);
-            *y0 = SLV_MIN(*y0, target->drawn_y0);
-            *x1 = SLV_MAX(*x1, target->drawn_x1);
-            *y1 = SLV_MAX(*y1, target->drawn_y1);
-        }
+        parts[count].model = &c->model;
+        parts[count].bones = (const render3d_matrix *)c->bones;
+        parts[count].place = place;
+        count++;
     }
+    return count;
 }
 
 int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1)
@@ -246,20 +248,23 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         render3d_pose_held(&c->model, a, frame, c->bones,
                            order[i].index < GROUND_FIRST && movement_holds_root(order[i].index));
         render3d_place(place, v.position, v.angle);
-        render3d_draw(&c->model, c->bones, place, cam, target);
+        {
+            /* The character and what it holds, sorted as one. */
+            struct render3d_part parts[1 + HELD_MAX];
+            int count = 1;
+
+            parts[0].model = &c->model;
+            parts[0].bones = (const render3d_matrix *)c->bones;
+            parts[0].place = place;
+            if (order[i].index < GROUND_FIRST) {
+                count += held_parts(order[i].index, c, place, parts + 1);
+            }
+            render3d_draw_parts(parts, count, cam, target);
+        }
         s_drawn[order[i].index].x0 = target->drawn_x0;
         s_drawn[order[i].index].y0 = target->drawn_y0;
         s_drawn[order[i].index].x1 = target->drawn_x1;
         s_drawn[order[i].index].y1 = target->drawn_y1;
-        if (order[i].index < GROUND_FIRST) {
-            struct box *d = &s_drawn[order[i].index];
-
-            draw_held(order[i].index, c, place, cam, target, &d->x0, &d->y0, &d->x1, &d->y1);
-            target->drawn_x0 = d->x0;
-            target->drawn_y0 = d->y0;
-            target->drawn_x1 = d->x1;
-            target->drawn_y1 = d->y1;
-        }
         if (scene->depth != NULL) {
             scenedepth_cover(scene->depth, order[i].depth, scene->picture, scene->picture_width,
                              scene->picture_height, target->pixels, target->pitch, target->origin_x,

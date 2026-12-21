@@ -38,6 +38,16 @@ void render3d_pose_held(const struct model *m, const struct anim *anim, float fr
 void render3d_draw(const struct model *m, const render3d_matrix *bones, const float *place, const struct camera *cam,
                    struct render3d_target *target);
 
+/* Several models drawn as one: their polygons sorted together, so that
+ * a held item and its holder hide each other as they stand. */
+struct render3d_part {
+    const struct model *model;
+    const render3d_matrix *bones;
+    const float *place;
+};
+void render3d_draw_parts(const struct render3d_part *parts, int part_count, const struct camera *cam,
+                         struct render3d_target *target);
+
 /* A placement: at x y z, turned `heading` degrees about y from +z
  * towards +x. */
 void render3d_place(render3d_matrix place, const float pos[3], float heading);

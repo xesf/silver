@@ -265,7 +265,7 @@ static void fill_poly(const struct fill *f, const struct corner *c, int n)
 
 struct item {
     float depth;
-    int mesh, poly;
+    int part, mesh, poly;
 };
 
 static int compare_items(const void *a, const void *b)
@@ -292,71 +292,94 @@ void render3d_place(render3d_matrix place, const float pos[3], float heading)
 void render3d_draw(const struct model *m, const render3d_matrix *bones, const float *place, const struct camera *cam,
                    struct render3d_target *target)
 {
-    float **eye = slv_alloc((size_t)m->mesh_count * sizeof(float *) + 1);
+    struct render3d_part part;
+
+    part.model = m;
+    part.bones = bones;
+    part.place = place;
+    render3d_draw_parts(&part, 1, cam, target);
+}
+
+void render3d_draw_parts(const struct render3d_part *parts, int part_count, const struct camera *cam,
+                         struct render3d_target *target)
+{
+    float ***eyes = slv_alloc((size_t)part_count * sizeof(float **) + 1);
     struct item *items;
-    int count = 0, total = 0, b, k, i, n;
+    int count = 0, total = 0, b, k, i, n, q;
 
     target->drawn_x0 = target->drawn_y0 = 0x7FFFFFFF;
     target->drawn_x1 = target->drawn_y1 = -0x7FFFFFFF;
 
     /* Every mesh's vertices in the camera's space. */
-    for (b = 0; b < m->bone_count; b++) {
-        for (k = 0; k < m->bones[b].mesh_count; k++) {
-            int mi = m->bones[b].meshes[k];
-            const struct model_mesh *mesh = &m->meshes[mi];
+    for (q = 0; q < part_count; q++) {
+        const struct model *m = parts[q].model;
+        float **eye = eyes[q] = slv_alloc((size_t)m->mesh_count * sizeof(float *) + 1);
 
-            if (eye[mi] != NULL || (mesh->flags & MODEL_MESH_HIDDEN)) {
-                continue;
-            }
-            eye[mi] = slv_alloc((size_t)mesh->vertex_count * 3 * sizeof(float) + 1);
-            for (i = 0; i < mesh->vertex_count; i++) {
-                float w[3], p[3];
+        for (b = 0; b < m->bone_count; b++) {
+            for (k = 0; k < m->bones[b].mesh_count; k++) {
+                int mi = m->bones[b].meshes[k];
+                const struct model_mesh *mesh = &m->meshes[mi];
 
-                matrix_apply(bones[b], &mesh->vertices[i * 3], w);
-                if (place != NULL) {
-                    matrix_apply(place, w, p);
-                } else {
-                    memcpy(p, w, sizeof(p));
+                if (eye[mi] != NULL || (mesh->flags & MODEL_MESH_HIDDEN)) {
+                    continue;
                 }
-                camera_to_eye(cam, p, &eye[mi][i * 3]);
+                eye[mi] = slv_alloc((size_t)mesh->vertex_count * 3 * sizeof(float) + 1);
+                for (i = 0; i < mesh->vertex_count; i++) {
+                    float w[3], p[3];
+
+                    matrix_apply(parts[q].bones[b], &mesh->vertices[i * 3], w);
+                    if (parts[q].place != NULL) {
+                        matrix_apply(parts[q].place, w, p);
+                    } else {
+                        memcpy(p, w, sizeof(p));
+                    }
+                    camera_to_eye(cam, p, &eye[mi][i * 3]);
+                }
+                total += mesh->poly_count;
             }
-            total += mesh->poly_count;
         }
     }
 
-    /* The polygons in front of the eye, far first. */
+    /* The polygons in front of the eye, far first, all the parts' together:
+     * a held weapon goes behind its holder when it is further. */
     items = slv_alloc((size_t)total * sizeof(*items) + 1);
-    for (k = 0; k < m->mesh_count; k++) {
-        const struct model_mesh *mesh = &m->meshes[k];
+    for (q = 0; q < part_count; q++) {
+        const struct model *m = parts[q].model;
 
-        if (eye[k] == NULL) {
-            continue;
-        }
-        for (i = 0; i < mesh->poly_count; i++) {
-            const struct model_poly *p = &mesh->polys[i];
-            float depth = 0;
-            int ok = 1;
+        for (k = 0; k < m->mesh_count; k++) {
+            const struct model_mesh *mesh = &m->meshes[k];
 
-            for (n = 0; n < p->count; n++) {
-                float d = eye[k][mesh->corners[p->first + n].vertex * 3 + 2];
-
-                ok &= d > NEAR_DEPTH;
-                depth += d;
+            if (eyes[q][k] == NULL) {
+                continue;
             }
-            if (ok && count < total) {
-                items[count].depth = depth / (float)p->count;
-                items[count].mesh = k;
-                items[count].poly = i;
-                count++;
+            for (i = 0; i < mesh->poly_count; i++) {
+                const struct model_poly *p = &mesh->polys[i];
+                float depth = 0;
+                int ok = 1;
+
+                for (n = 0; n < p->count; n++) {
+                    float d = eyes[q][k][mesh->corners[p->first + n].vertex * 3 + 2];
+
+                    ok &= d > NEAR_DEPTH;
+                    depth += d;
+                }
+                if (ok && count < total) {
+                    items[count].depth = depth / (float)p->count;
+                    items[count].part = q;
+                    items[count].mesh = k;
+                    items[count].poly = i;
+                    count++;
+                }
             }
         }
     }
     qsort(items, (size_t)count, sizeof(*items), compare_items);
 
     for (i = 0; i < count; i++) {
+        const struct model *m = parts[items[i].part].model;
         const struct model_mesh *mesh = &m->meshes[items[i].mesh];
         const struct model_poly *p = &mesh->polys[items[i].poly];
-        const float *e = eye[items[i].mesh];
+        const float *e = eyes[items[i].part][items[i].mesh];
         struct corner c[CORNERS_MAX];
         struct fill f;
         float turn;
@@ -391,10 +414,13 @@ void render3d_draw(const struct model *m, const render3d_matrix *bones, const fl
         fill_poly(&f, c, n);
     }
 
-    for (k = 0; k < m->mesh_count; k++) {
-        free(eye[k]);
+    for (q = 0; q < part_count; q++) {
+        for (k = 0; k < parts[q].model->mesh_count; k++) {
+            free(eyes[q][k]);
+        }
+        free(eyes[q]);
     }
-    free(eye);
+    free(eyes);
     free(items);
 }
 
