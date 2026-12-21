@@ -83,7 +83,7 @@ static void read_pads(void)
 {
     struct pad_state pad;
     float mx = 0, my = 0, cx = 0, cy = 0;
-    int i;
+    int i, analog = 0;
 
     s_pad_down = 0;
     for (i = 0; i < PAD_MAX; i++) {
@@ -104,6 +104,7 @@ static void read_pads(void)
         if (b & (1u << PAD_L1)) s_pad_down |= 1u << INPUT_PAGE_PREV;
         mx += stick(pad.axes[PAD_AXIS_LX]);
         my += stick(pad.axes[PAD_AXIS_LY]);
+        analog |= mx != 0 || my != 0;
         cx += stick(pad.axes[PAD_AXIS_RX]);
         cy += stick(pad.axes[PAD_AXIS_RY]);
         if (b & (1u << PAD_LEFT)) mx -= 1;
@@ -116,6 +117,7 @@ static void read_pads(void)
     }
     mx += (float)(s_arrow[3] - s_arrow[2]);
     my += (float)(s_arrow[1] - s_arrow[0]);
+    g_input.move_analog = analog;
     g_input.move_x = mx > 1 ? 1 : mx < -1 ? -1 : mx;
     g_input.move_y = my > 1 ? 1 : my < -1 ? -1 : my;
     g_input.camera_x = cx > 1 ? 1 : cx < -1 ? -1 : cx;

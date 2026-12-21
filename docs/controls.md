@@ -67,9 +67,11 @@ are not done. The stick (the arrows) walks the hero over the floor's
 zones, up or down at most 128 a step: up and down stairs, whose steps
 are zones 50 apart, but never off a gallery's edge or up onto it
 (`movement.c`).
-Y (Tab, a right click) opens the item ring: the left stick, arrows or
-pointer pick an octant, A or a click chooses, B or a right click goes
-back, Y closes. The ring opens around the hero, or the pointer.
+Y (Tab, a right click) opens the item ring: the left stick or the
+pointer points at an octant; the arrows and the d-pad step (left and
+right turn to the next octant, up and down go to the top and bottom
+one: ours, they have no diagonals); A (Enter) or a click chooses, B
+(Escape) or a right click goes back, Y closes. The ring opens around the hero, or the pointer.
 X attacks (a normal attack). Holding R2 (Ctrl) is the stance: the hero
 stands; a flick of either stick (the arrows) left or right slices, up
 lunges, down slices turning (the backslash); X attacks, B (Escape)

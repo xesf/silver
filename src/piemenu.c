@@ -60,6 +60,8 @@ static const struct {
 
 #define FLAGS_18_ONLY_FOOD 0x10000000u  /* 0x0044F208: only BACKPACK and FOOD open; the flag is not known */
 #define STICK_PICKS 0.5f            /* ours: the stick picks an octant past this */
+#define OCTANT_TOP 0                /* octants go round clockwise from the top */
+#define OCTANT_BOTTOM 4
 
 static struct {
     int open;
@@ -287,8 +289,24 @@ void piemenu_frame(void)
         if (s.distance >= RADIUS_CENTRE) {
             pick(octant_of_direction(dx, dy));
         }
-    } else if (g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y > STICK_PICKS * STICK_PICKS) {
-        pick(octant_of_direction(g_input.move_x, g_input.move_y));
+    } else if (g_input.move_analog) {
+        if (g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y > STICK_PICKS * STICK_PICKS) {
+            pick(octant_of_direction(g_input.move_x, g_input.move_y));
+            s.distance = RADIUS_OCTANT;
+        }
+    } else {
+        /* Ours: the arrows and d-pad have four directions and a diagonal
+         * needs two at once, so they step instead: left and right turn
+         * the choice an octant, up and down go to the top and bottom. */
+        if (input_pressed(INPUT_LEFT)) {
+            pick(s.octant - 1);
+        } else if (input_pressed(INPUT_RIGHT)) {
+            pick(s.octant + 1);
+        } else if (input_pressed(INPUT_UP)) {
+            pick(OCTANT_TOP);
+        } else if (input_pressed(INPUT_DOWN)) {
+            pick(OCTANT_BOTTOM);
+        }
         s.distance = RADIUS_OCTANT;
     }
     if (input_pressed(INPUT_INVENTORY)) {

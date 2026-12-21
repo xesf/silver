@@ -77,6 +77,8 @@ struct input_state {
      * and the right stick. */
     float move_x, move_y;
     float camera_x, camera_y;
+    int move_analog;    /* move_x, move_y came from a stick, not only from
+                         * the d-pad or arrows (four directions) */
 
     enum input_device last_device;
 
