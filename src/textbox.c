@@ -9,6 +9,7 @@
 #include "font.h"
 #include "object.h"
 #include "screen.h"
+#include "sprite.h"
 #include "text.h"
 #include "textbox.h"
 
@@ -57,6 +58,69 @@ static int s_global_loaded;
 #define SHADE_FOCUS 0               /* the one the action gives: under the pointer */
 static int s_loaded;
 
+/* The speaker's portrait, left in the box (0x00403373). */
+#define PORTRAITS_BANK "BIGPORTS"   /* bank 3: dialog setup 0x0042AA7C keeps it in 0x00592A58 */
+#define PORTRAIT_BORDER 0           /* FRAME: drawn over every portrait */
+#define PORTRAIT_X 32               /* 0x00592A68: the portrait's middle from the box's left */
+#define PORTRAIT_Y (48 - 4)         /* 0x00592A64, less 4 (0x00403380): from the box's top */
+#define PORTRAIT_NAME_MAX 32
+
+/* silver.exe 0x0055FC3C: the portraits' names; a name's index is its
+ * frame of the bank. */
+static const char *const PORTRAITS[] = {
+    "FRAME", "DAVID", "JUG", "SILVER", "FUGE", "CAGEN", "JENNIFER", "PROF_VEL", "PEDRO", "YELIMP",
+    "MANNY", "SEKUNE", "TYRONIS", "IMPNERD", "GRANDAD", "PROFESS", "REBELA", "IMP", "WHITTLE",
+    "JANITOR", "VILLAGER", "BUZUKI", "REBEL", "DEMONB", "DUKE", "OLDVILL", "OLDWOMAN", "FRINK",
+    "OLDBEARD", "CLAY", "RICHARD", "WILLIAM", "SGRUNT", "FATBOB", "JOHN", "BEN", "TERRY", "VILOWFAT",
+    "VILLOW", "VILLAGER", "VILLAGRB", "CHIARO", "ICE", "GUARD", "VILLBOY", "VIVIENNE", "DRUNKWIZ",
+    "MAYOR", "FLATNOSE", "OTHIAS", "ORACLE", "JAG", "GLASS", "CAPTAIN", "BOATMAN", "GANITOS", "KHAN",
+    "NEMESIS", "THADDEUS", "PRIEST", "MOSS", "MEDMONK", "STIPE", "TAVMAN", "CHRONICL", "SCRUTTOC",
+    "DEADJOHN", "VILLOLD", "APOCALYP", "JEREMIAH", "WEREWOLF", "ALBERT",
+};
+#define PORTRAIT_COUNT ((int)(sizeof(PORTRAITS) / sizeof(PORTRAITS[0])))
+
+static struct sprite_bank s_portraits;
+static int s_portraits_loaded;
+
+/* silver.exe 0x0042A908 dialog_portrait: the frame for a name, or -1.
+ * dialog_load (0x0042C7C2) drops one digit at the speaker's end first. */
+static int portrait_frame(const char *speaker)
+{
+    char name[PORTRAIT_NAME_MAX];
+    size_t n = strlen(speaker);
+    int i;
+
+    if (n == 0 || n >= sizeof(name)) {
+        return -1;
+    }
+    memcpy(name, speaker, n + 1);
+    if (name[n - 1] >= '0' && name[n - 1] <= '9') {
+        name[n - 1] = 0;
+    }
+    for (i = 0; i < PORTRAIT_COUNT; i++) {
+        if (strcmp(name, PORTRAITS[i]) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* silver.exe 0x00403373: the portrait, then its border, about one point.
+ * Not done: the right hand side (the box's +0x84), the gate 0x00592A9C
+ * and the heroes' mark under it (0x0053D6E0, from engine function 265). */
+static void draw_portrait(const char *speaker, int bx, int by)
+{
+    int frame = portrait_frame(speaker);
+    int x = bx + PORTRAIT_X, y = by + PORTRAIT_Y;
+
+    if (frame < 0 || !s_portraits_loaded || frame >= s_portraits.frame_count) {
+        return;
+    }
+    sprite_draw(&s_portraits, frame, x, y, g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
+    sprite_draw(&s_portraits, PORTRAIT_BORDER, x, y, g_screen.pixels, g_screen.width, 0, 0, g_screen.width,
+                g_screen.height);
+}
+
 int textbox_init(void)
 {
     if (!s_loaded) {
@@ -65,6 +129,9 @@ int textbox_init(void)
     }
     if (!s_global_loaded) {
         s_global_loaded = text_load(&s_global, TEXT_GLOBAL);
+    }
+    if (!s_portraits_loaded) {
+        s_portraits_loaded = sprite_bank_load(&s_portraits, PORTRAITS_BANK);
     }
     return s_loaded;
 }
@@ -78,6 +145,10 @@ void textbox_free(void)
     if (s_global_loaded) {
         text_free(&s_global);
         s_global_loaded = 0;
+    }
+    if (s_portraits_loaded) {
+        sprite_bank_free(&s_portraits);
+        s_portraits_loaded = 0;
     }
 }
 
@@ -305,6 +376,7 @@ void textbox_draw(const struct camera *camera, int origin_x, int origin_y, int p
     }
     place(camera, origin_x, origin_y, picture_width, speaker != NULL ? speaker : "", &bx, &by);
     draw_box(bx, by, have_table ? table : NULL);
+    draw_portrait(speaker != NULL ? speaker : "", bx, by);
     for (line = 0; text != NULL && line < lines_fit() && line < LINES_MAX; line++) {
         char buffer[512];
         int length;

@@ -563,6 +563,17 @@ line's colour table, found by name by `dialog_colour_find`
 (`0x0042A974`) among the tables `dialog_colour_tables_build`
 (`0x0042CC84`) makes with `dialog_colour_table` (`0x0042B420`).
 `fonts_set` (`0x00455BB0`) puts FONT (bank 22) in `0x005D7740`.
+`dialog_box_draw_portrait` (`0x00403373`) draws the box's portrait
+(+0x54), then BIGPORTS' frame 0 over it, about the point 32 right and
+44 down from the box's corner (or 33 in from its right with +0x84).
+The dialog setup keeps BIGPORTS (bank 3) in `dialog_portraits`
+(`0x00592A58`). `dialog_portrait` (`0x0042A908`) gives a name's frame:
+its index in `dialog_portrait_names` (`0x0055FC3C`, 72 names, FRAME
+first). `dialog_load` (`0x0042C4D0`) looks up each line's speaker, one
+digit at its end dropped, and `object_new_character` (`0x004C4774`)
+gives each character its own (+0xCC). The text shows with the speech
+by default in ours (an option of ours, SUBTITLES in PREFS): the
+original's default, speech alone, leaves the box out.
 
 An animation without loop flag (`.ANM` +0x08 = 0; 362 of 1595 loop)
 ends at its last frame: the player clears its animation
@@ -570,7 +581,9 @@ ends at its last frame: the player clears its animation
 model's +0x40 at +0x80 and answers when it changes.
 
 A scene change (`f230`) is kind 2 of `0x00693618`; the game loop
-(`0x004453FC`) enters the scene and `0x004BAA98` places the party.
+(`0x004453FC`) enters the scene, and `0x004466AC` (`0x004B8A74`,
+`0x004B8750`) puts the view's middle at the position. Only a door
+places the heroes (`0x0053BC98`).
 
 `object_new_by_name` (`0x004BC294`, engine function 161) makes the
 object the place (`0x00691860`) is set for: its coordinates are 16.16

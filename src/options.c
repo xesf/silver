@@ -20,11 +20,13 @@ struct options g_options = {
     OPTIONS_DIALOG_SPEECH,
     1,                                  /* ENERGY: BATTLES */
     0,                                  /* LFTMOUSE: NO */
-    0                                   /* the data folder's language */
+    0,                                  /* the data folder's language */
+    1                                   /* ours: the text shows with the speech, as the portraits do */
 };
 
 #define SETTINGS_FILE "settings.txt"    /* ours */
 #define SETTING_LANGUAGE "language="
+#define SETTING_SUBTITLES "subtitles="
 
 static int s_language_changed;
 
@@ -74,6 +76,12 @@ void options_set_language(int index)
     options_save_settings();
 }
 
+void options_set_subtitles(int on)
+{
+    g_options.subtitles = on != 0;
+    options_save_settings();
+}
+
 int options_language_changed(void)
 {
     int changed = s_language_changed;
@@ -97,6 +105,8 @@ void options_load_settings(void)
         if (strncmp(line, SETTING_LANGUAGE, strlen(SETTING_LANGUAGE)) == 0
             && !platform_set_language(line + strlen(SETTING_LANGUAGE))) {
             slv_log("%s: no language %s here\n", SETTINGS_FILE, line + strlen(SETTING_LANGUAGE));
+        } else if (strncmp(line, SETTING_SUBTITLES, strlen(SETTING_SUBTITLES)) == 0) {
+            g_options.subtitles = line[strlen(SETTING_SUBTITLES)] != '0';
         }
     }
     fclose(f);
@@ -115,5 +125,6 @@ void options_save_settings(void)
         return;
     }
     fprintf(f, "%s%s\n", SETTING_LANGUAGE, platform_language_folder(platform_language()));
+    fprintf(f, "%s%d\n", SETTING_SUBTITLES, g_options.subtitles);
     fclose(f);
 }

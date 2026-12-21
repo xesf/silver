@@ -87,10 +87,6 @@ void dialog_update(void);
  * *colour. */
 const char *dialog_subtitle(const char **speaker, const char **colour);
 
-/* The original's option (0x00569DDC): lines as speech only (0, its
- * default) or as speech and text (1). */
-void dialog_set_subtitles(int on);
-
 /* Gives the scripts the conversation and timer functions. */
 void dialog_init_natives(void);
 

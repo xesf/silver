@@ -30,6 +30,7 @@ struct options {
     int energy;             /* 0x00569DE0 ENERGY: ALWAYS 0, BATTLES 1 (read by 0x004543CC) */
     int left_mouse;         /* 0x00569DE4 LFTMOUSE: NO 0, YES 1 */
     int language;           /* ours: platform_language()'s index */
+    int subtitles;          /* ours: 1 shows the text with the speech */
 };
 
 extern struct options g_options;
@@ -50,6 +51,9 @@ void options_set_brightness(int level);
  * the settings file. The texts and fonts already loaded stay: the menu
  * asks options_language_changed() and loads its own again. */
 void options_set_language(int index);
+
+/* Ours: the text with the speech (1) or not (0), kept in the settings. */
+void options_set_subtitles(int on);
 
 /* 1 once after a change of language. */
 int options_language_changed(void);

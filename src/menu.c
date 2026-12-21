@@ -109,6 +109,10 @@ static const struct menu_choice CHOICE_LEFT_MOUSE = { &g_options.left_mouse, NUL
  * names their language files give, in capitals; filled by menu_open. */
 static struct menu_option s_language_options[PLATFORM_LANGUAGES_MAX + 1];
 static char s_language_names[PLATFORM_LANGUAGES_MAX][PLATFORM_LANGUAGE_NAME_MAX];
+/* Ours: the text with the speech (options.h). */
+static const struct menu_choice CHOICE_SUBTITLES = {
+    &g_options.subtitles, options_set_subtitles, OPTIONS_NO_YES, 0
+};
 static const struct menu_choice CHOICE_LANGUAGE = {
     &g_options.language, options_set_language, s_language_options, 1
 };
@@ -141,7 +145,9 @@ static const struct menu_item PAGE_PREFS[] = {
     { MENU_ITEM_CHOICE, 0, "AUTO_RAN", 0, NULL, 0, NULL, NULL, NULL, &CHOICE_AUTO_RAN, NULL },
     { MENU_ITEM_CHOICE, 0, "COM_DIA", 0, NULL, 0, NULL, NULL, NULL, &CHOICE_DIALOG, NULL },
     { MENU_ITEM_CHOICE, 0, "LFTMOUSE", 0, NULL, 0, NULL, NULL, NULL, &CHOICE_LEFT_MOUSE, NULL },
-    /* Ours: the texts have no word for it. Hidden with one language. In
+    /* Ours: the texts have no word for it. */
+    { MENU_ITEM_CHOICE, 0, NULL, 0, NULL, 0, NULL, "SUBTITLES", NULL, &CHOICE_SUBTITLES, NULL },
+    /* Ours: the texts have no word for it either. Hidden with one language. In
      * capitals, as the names: the Russian fonts draw some small Latin
      * letters as Cyrillic ones. */
     { MENU_ITEM_CHOICE, MENU_FLAG_MAIN_MENU_ONLY, NULL, 0, NULL, 0, NULL, "LANGUAGE", NULL, &CHOICE_LANGUAGE, NULL },

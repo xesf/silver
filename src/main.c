@@ -43,7 +43,7 @@ static void usage(void)
            "  --data=<folder>    the game's files (default: data/, or the Steam install)\n"
            "  --language=<name>  a language of the Steam release (french, german, ...)\n"
            "  --new-game         start a new game, not at the main menu\n"
-           "  --subtitles        show the conversations' text with their speech\n"
+           "  --no-subtitles     the conversations' speech without their text\n"
            "  --viewer           the scene viewer instead of the game\n"
            "  --scene=<name>     the scene viewer at a scene, e.g. haven/PATH; with\n"
            "                     --new-game the game there, once Davhouse made the hero\n"
@@ -85,6 +85,7 @@ int main(int argc, char **argv)
 {
     struct viewer_options opt;
     enum screen_aspect aspect = SCREEN_ASPECT_16_10;
+    int no_subtitles = 0;
     int letterbox = 1;                  /* ours, for now: the original's 4:3 view first (--wide) */
     int list = 0, banks = 0, movies = 0, texts = 0, scripts = 0, frame = 0, viewer = 0;
     int new_game = 0;
@@ -124,8 +125,8 @@ int main(int argc, char **argv)
             save_slot = atoi(v);
         } else if ((v = option(argv[i], "--route")) != NULL) {
             route = v;
-        } else if (strcmp(argv[i], "--subtitles") == 0) {
-            dialog_set_subtitles(1);
+        } else if (strcmp(argv[i], "--no-subtitles") == 0) {
+            no_subtitles = 1;
         } else if (strcmp(argv[i], "--new-game") == 0) {
             new_game = 1;
         } else if ((v = option(argv[i], "--script")) != NULL) {
@@ -190,6 +191,9 @@ int main(int argc, char **argv)
         g_options.language = platform_language();
     } else if (opt.shot == NULL && !list && !banks && !movies && !texts && !scripts) {
         options_load_settings();        /* a played game: the player's language */
+    }
+    if (no_subtitles) {
+        g_options.subtitles = 0;
     }
     if (list) {
         return viewer_list();

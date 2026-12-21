@@ -133,7 +133,6 @@ static struct {
 
 static int s_answer = ANSWER_NONE;          /* 0x005929AC */
 
-static int s_subtitles;                     /* ours: the text with the speech too */
 static s32 s_mark;                          /* 0x00592A8C */
 
 static int upper(int c)
@@ -404,7 +403,7 @@ static void start_line(int index)
         slv_log("Character '%s' Not Found In Hero/NPC Lists\n", t->speaker);
         return;
     }
-    d.line_mode = g_options.dialog | (s_subtitles ? LINE_TEXT : 0);  /* COM_DIA, 0x00569DDC */
+    d.line_mode = g_options.dialog | (g_options.subtitles ? LINE_TEXT : 0);  /* COM_DIA, 0x00569DDC */
     if (d.goes_on) {
         d.line_mode = LINE_TEXT;
     } else if (key[0] != 0 && strchr(CHOICE_MARKS, key[0]) != NULL) {
@@ -520,11 +519,6 @@ void dialog_update(void)
         }
         break;
     }
-}
-
-void dialog_set_subtitles(int on)
-{
-    s_subtitles = on;
 }
 
 const char *dialog_subtitle(const char **speaker, const char **colour)
