@@ -18,6 +18,7 @@
 #include "history.h"
 #include "level.h"
 #include "object.h"
+#include "save.h"
 #include "script.h"
 
 #define NATIVE_ADD_MISC 7               /* 0x0051DFFC */
@@ -374,4 +375,110 @@ void history_free(void)
     script_set_native(NATIVE_KEEP_HERE, NULL);
     script_set_native(NATIVE_KEEP_AWAY, NULL);
     script_set_native(NATIVE_BRING_BACK, NULL);
+}
+
+/* ---- saved games -------------------------------------------------------- */
+
+#define SAVE_HISTORY "HIST"
+
+static void save_record(struct save_out *out, const struct object_record *r)
+{
+    int i;
+
+    save_u32(out, r->flags);
+    save_u32(out, r->start_word);
+    save_u32(out, r->flags18);
+    save_u32(out, r->flags1c);
+    save_u32(out, r->id);
+    for (i = 0; i < 3; i++) {
+        save_s32(out, r->at[i]);
+    }
+    save_s32(out, r->angle);
+    save_u32(out, r->stats_4);
+    save_u32(out, r->hit_points);
+    save_u32(out, r->stats_20);
+    save_u32(out, r->part80);
+    for (i = 0; i < OBJECT_RECORD_EQUIPPED; i++) {
+        save_s32(out, r->equipped[i]);
+    }
+    save_u32(out, r->ai_mask);
+    save_s32(out, r->ai_variant);
+    for (i = 0; i < OBJECT_RECORD_ITEMS * 2; i++) {
+        save_s32(out, r->items[i]);
+    }
+}
+
+static void load_record(struct save_in *in, struct object_record *r)
+{
+    int i;
+
+    r->flags = load_u32(in);
+    r->start_word = load_u32(in);
+    r->flags18 = load_u32(in);
+    r->flags1c = load_u32(in);
+    r->id = load_u32(in);
+    for (i = 0; i < 3; i++) {
+        r->at[i] = load_s32(in);
+    }
+    r->angle = load_s32(in);
+    r->stats_4 = load_u32(in);
+    r->hit_points = load_u32(in);
+    r->stats_20 = load_u32(in);
+    r->part80 = load_u32(in);
+    for (i = 0; i < OBJECT_RECORD_EQUIPPED; i++) {
+        r->equipped[i] = load_s32(in);
+    }
+    r->ai_mask = load_u32(in);
+    r->ai_variant = load_s32(in);
+    for (i = 0; i < OBJECT_RECORD_ITEMS * 2; i++) {
+        r->items[i] = load_s32(in);
+    }
+}
+
+void history_save(struct save_out *out)
+{
+    int i, j;
+
+    save_chunk_begin(out, SAVE_HISTORY);
+    save_u32(out, (u32)s_count);
+    for (i = 0; i < s_count; i++) {
+        save_s32(out, s_misc[i].level);
+        save_s32(out, s_misc[i].scene);
+        save_s32(out, s_misc[i].id);
+        for (j = 0; j < MISC_WORDS; j++) {
+            save_s32(out, s_misc[i].words[j]);
+        }
+    }
+    save_u32(out, (u32)s_kept_count);
+    for (i = 0; i < s_kept_count; i++) {
+        save_s32(out, s_kept[i].level);
+        save_s32(out, s_kept[i].scene);
+        save_record(out, &s_kept[i].object);
+    }
+    save_chunk_end(out);
+}
+
+int history_load_saved(struct save_in *in)
+{
+    int i, j;
+
+    if (!save_chunk(in, SAVE_HISTORY)) {
+        return 0;
+    }
+    s_count = (int)load_count(in, RECORDS_MAX);
+    for (i = 0; i < s_count; i++) {
+        s_misc[i].level = load_s32(in);
+        s_misc[i].scene = load_s32(in);
+        s_misc[i].id = load_s32(in);
+        for (j = 0; j < MISC_WORDS; j++) {
+            s_misc[i].words[j] = load_s32(in);
+        }
+    }
+    s_kept_count = (int)load_count(in, RECORDS_MAX - (u32)s_count);
+    for (i = 0; i < s_kept_count; i++) {
+        s_kept[i].level = load_s32(in);
+        s_kept[i].scene = load_s32(in);
+        load_record(in, &s_kept[i].object);
+    }
+    return !in->failed;
 }

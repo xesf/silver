@@ -31,4 +31,10 @@ u32 clock_random(void);
 /* silver.exe 0x00406B20: lo .. hi - 1; lo when hi <= lo. */
 s32 clock_random_range(s32 lo, s32 hi);
 
+/* Saved games (save.h): the ticks, the clock, the random numbers. */
+struct save_out;
+struct save_in;
+void clock_save(struct save_out *out);
+int clock_load_saved(struct save_in *in);
+
 #endif /* SLV_CLOCK_H */

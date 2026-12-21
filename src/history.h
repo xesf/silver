@@ -19,4 +19,10 @@ void history_enter_scene(int level, int scene);
 /* Its engine functions taken from the scripts. */
 void history_free(void);
 
+/* Saved games (save.h): the misc and kept records. */
+struct save_out;
+struct save_in;
+void history_save(struct save_out *out);
+int history_load_saved(struct save_in *in);
+
 #endif /* SLV_HISTORY_H */

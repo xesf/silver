@@ -21,6 +21,7 @@
 #include "scroll.h"
 #include "pie.h"
 #include "scenemap.h"
+#include "save.h"
 #include "script.h"
 #include "treasure.h"
 #include "player.h"
@@ -2129,6 +2130,22 @@ void object_place(int index, const float position[3], float angle)
     s_objects[index].angle = angle;
 }
 
+int object_get_place(int index, float position[3], float *angle)
+{
+    const u8 *model;
+    int i;
+
+    if (index < 0 || index >= OBJECTS_MAX || s_objects[index].address == 0
+        || (model = script_memory(s_objects[index].parts[0], PARTS[0][1])) == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        position[i] = rd_f32(model + MODEL_POSITION + 4 * (u32)i);
+    }
+    *angle = s_objects[index].angle;
+    return 1;
+}
+
 /* What a history record keeps of an object (silver.exe 0x0051E5B4). */
 #define RECORD_FLAGS_18_KEPT 0xF3FFF7FEu    /* 0x0051E684 */
 #define RECORD_FLAGS_1C_KEPT 0xFFFEFF38u    /* 0x0051E695 */
@@ -2414,4 +2431,122 @@ int object_view(int index, struct object_view *out)
     out->angle = o->angle;
     out->hero = o->list == LIST_HERO;
     return 1;
+}
+
+/* ---- saved games -------------------------------------------------------- */
+
+#define SAVE_OBJECTS "OBJS"
+
+void object_save(struct save_out *out)
+{
+    int i, j, n = 0;
+
+    save_chunk_begin(out, SAVE_OBJECTS);
+    save_u32(out, s_place);
+    save_u32(out, s_whole_position);
+    save_u32(out, s_hero_cursor);
+    save_s32(out, s_made);
+    save_u32(out, (u32)s_selected_count);
+    for (i = 0; i < s_selected_count; i++) {
+        save_u32(out, s_selected[i]);
+    }
+    save_u32(out, s_first_selected);
+    save_u32(out, LIST_COUNT);
+    for (i = 0; i < LIST_COUNT; i++) {
+        save_s32(out, s_list_count[i]);
+    }
+    save_u32(out, (u32)s_script_count);
+    for (i = 0; i < s_script_count; i++) {
+        save_string(out, s_scripts[i].name);
+    }
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        n += s_objects[i].address != 0;
+    }
+    save_u32(out, (u32)n);
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        const struct object *o = &s_objects[i];
+
+        if (o->address == 0) {
+            continue;
+        }
+        save_u32(out, (u32)i);
+        save_u32(out, o->address);
+        for (j = 0; j < PART_COUNT; j++) {
+            save_u32(out, o->parts[j]);
+        }
+        save_s32(out, o->list);
+        save_s32(out, o->order);
+        save_string(out, o->base);
+        save_f32(out, o->angle);
+        save_u32(out, o->own_anims);
+        save_u32(out, (u32)o->set_anim_count);
+        for (j = 0; j < o->set_anim_count; j++) {
+            save_u32(out, o->set_anims[j]);
+        }
+    }
+    save_chunk_end(out);
+}
+
+/* After script_restore_memory: the heap holds the objects already. The
+ * character scripts are loaded again (script_restore_images moves them
+ * to their slots). */
+int object_load_saved(struct save_in *in)
+{
+    int i, j, n;
+
+    if (!save_chunk(in, SAVE_OBJECTS)) {
+        return 0;
+    }
+    memset(s_objects, 0, sizeof(s_objects));
+    s_place = load_u32(in);
+    s_whole_position = load_u32(in);
+    s_hero_cursor = load_u32(in);
+    s_made = load_s32(in);
+    s_selected_count = (int)load_count(in, SELECTED_MAX);
+    for (i = 0; i < s_selected_count; i++) {
+        s_selected[i] = load_u32(in);
+    }
+    s_first_selected = load_u32(in);
+    if (load_u32(in) != LIST_COUNT) {
+        return 0;
+    }
+    for (i = 0; i < LIST_COUNT; i++) {
+        s_list_count[i] = load_s32(in);
+    }
+    n = (int)load_count(in, CHARACTER_SCRIPTS_MAX);
+    for (i = 0; i < n && !in->failed; i++) {
+        char name[OBJECT_NAME_SIZE];
+
+        load_string(in, name, sizeof(name));
+        if (character_script(name) == NULL) {
+            return 0;
+        }
+    }
+    n = (int)load_count(in, OBJECTS_MAX);
+    for (i = 0; i < n && !in->failed; i++) {
+        u32 index = load_u32(in);
+        struct object *o;
+
+        if (index >= OBJECTS_MAX || s_objects[index].address != 0) {
+            return 0;
+        }
+        o = &s_objects[index];
+        o->address = load_u32(in);
+        for (j = 0; j < PART_COUNT; j++) {
+            o->parts[j] = load_u32(in);
+        }
+        o->list = load_s32(in);
+        o->order = load_s32(in);
+        load_string(in, o->base, sizeof(o->base));
+        o->angle = load_f32(in);
+        o->own_anims = load_u32(in);
+        o->set_anim_count = (int)load_count(in, SET_ANIMS_MAX);
+        for (j = 0; j < o->set_anim_count; j++) {
+            o->set_anims[j] = load_u32(in);
+        }
+        if (o->list < 0 || o->list >= LIST_COUNT) {
+            return 0;
+        }
+    }
+    return !in->failed;
 }

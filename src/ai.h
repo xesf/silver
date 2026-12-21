@@ -82,4 +82,10 @@ void ai_generated(u32 object, s32 value);
  * start, or to hold paused when `held`. The address after them. */
 u32 ai_template(u32 object, u32 at, int held);
 
+/* Saved games (save.h): the objects with an AI, the waypoints, the bosses' globals. */
+struct save_out;
+struct save_in;
+void ai_save(struct save_out *out);
+int ai_load_saved(struct save_in *in);
+
 #endif

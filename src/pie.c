@@ -11,6 +11,7 @@
 #include "object.h"
 #include "pie.h"
 #include "util.h"
+#include "save.h"
 #include "script.h"
 
 /* The object (object.c). */
@@ -1905,4 +1906,99 @@ void pie_check(void)
     }
     printf("with the whole start list (0x00562D74 set): %d items\n", items);
     pie_free_all();
+}
+
+/* ---- saved games -------------------------------------------------------- */
+
+#define SAVE_PIES "PIES"
+
+static void save_pie(struct save_out *out, const struct pie *p)
+{
+    int n, o, i;
+
+    save_u32(out, p->owner);
+    save_s32(out, p->in_use);
+    for (n = 0; n < PIE_NODES; n++) {
+        save_s32(out, p->nodes[n].used);
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            const struct octant *oc = &p->nodes[n].octants[o];
+
+            save_s32(out, oc->child);
+            save_u32(out, oc->icon);
+            save_s32(out, oc->count);
+            for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+                save_u32(out, oc->items[i]);
+            }
+            save_s32(out, oc->total);
+        }
+    }
+}
+
+static void load_pie(struct save_in *in, struct pie *p)
+{
+    int n, o, i;
+
+    p->owner = load_u32(in);
+    p->in_use = load_s32(in);
+    for (n = 0; n < PIE_NODES; n++) {
+        p->nodes[n].used = load_s32(in);
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            struct octant *oc = &p->nodes[n].octants[o];
+
+            oc->child = load_s32(in);
+            oc->icon = load_u32(in);
+            oc->count = (int)load_count(in, PIE_OCTANT_ITEMS);
+            for (i = 0; i < PIE_OCTANT_ITEMS; i++) {
+                oc->items[i] = load_u32(in);
+            }
+            oc->total = load_s32(in);
+            if (oc->child != NO_CHILD && (oc->child < 0 || oc->child >= PIE_NODES)) {
+                in->failed = 1;
+            }
+        }
+    }
+}
+
+void pie_save(struct save_out *out)
+{
+    int i;
+
+    save_chunk_begin(out, SAVE_PIES);
+    save_pie(out, &s_global);
+    save_u32(out, PIES_MAX);
+    for (i = 0; i < PIES_MAX; i++) {
+        save_pie(out, &s_pies[i]);
+    }
+    save_u32(out, ITEM_OBJECTS_MAX);
+    for (i = 0; i < ITEM_OBJECTS_MAX; i++) {
+        save_u32(out, s_item_objects[i]);
+        save_u32(out, s_item_order[i]);
+    }
+    save_u32(out, s_items_made);
+    save_chunk_end(out);
+}
+
+int pie_load_saved(struct save_in *in)
+{
+    int i;
+
+    if (!save_chunk(in, SAVE_PIES)) {
+        return 0;
+    }
+    load_pie(in, &s_global);
+    if (load_u32(in) != PIES_MAX) {
+        return 0;
+    }
+    for (i = 0; i < PIES_MAX; i++) {
+        load_pie(in, &s_pies[i]);
+    }
+    if (load_u32(in) != ITEM_OBJECTS_MAX) {
+        return 0;
+    }
+    for (i = 0; i < ITEM_OBJECTS_MAX; i++) {
+        s_item_objects[i] = load_u32(in);
+        s_item_order[i] = load_u32(in);
+    }
+    s_items_made = load_u32(in);
+    return !in->failed;
 }

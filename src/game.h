@@ -29,6 +29,8 @@ struct game_options {
     int shot_ticks;     /* with shot: this many logic ticks more first */
     const char *scene;  /* with new_game: go on to this LEVEL/SCENE once the hero is made */
     const char *route;  /* with shot: route.h's orders for the hero */
+    int load_slot;      /* start with this slot's saved game; -1 none */
+    int save_slot;      /* with shot: save into this slot after the ticks; -1 none */
 };
 
 /* Runs the game from the main menu until the player quits. */
@@ -39,5 +41,10 @@ int game_run(const struct game_options *opt);
  * what stopped and the engine functions the scripts wait for. 0 when
  * every scene loads. */
 int game_check_scenes(void);
+
+/* Saved games (save.h): the game into a slot, a slot's game. 0 when
+ * it cannot. silver.exe 0x00528948, 0x005292BC */
+int game_save(int slot, const char *description);
+int game_load(int slot);
 
 #endif /* SLV_GAME_H */

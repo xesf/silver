@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "datafiles.h"
+#include "save.h"
 #include "script.h"
 #include "util.h"
 
@@ -1205,4 +1206,164 @@ s32 script_call(int id, s32 a, s32 b, s32 c, s32 d)
 u32 script_native_missing(int id)
 {
     return id >= 0 && id < SCRIPT_NATIVE_COUNT ? s_native_missing[id] : 0;
+}
+
+/* ---- saved games -------------------------------------------------------- */
+
+#define SAVE_VARS "VARS"
+#define SAVE_HEAP "HEAP"
+#define SAVE_SCRIPTS "SCRS"
+
+void script_save(struct save_out *out)
+{
+    u32 i, n = 0;
+
+    save_chunk_begin(out, SAVE_VARS);
+    save_u32(out, SCRIPT_VARIABLE_COUNT);
+    save_bytes(out, s_variables, sizeof(s_variables));
+    save_u32(out, SCRIPT_OBJECT_KINDS);
+    for (i = 0; i < SCRIPT_OBJECT_KINDS; i++) {
+        save_u32(out, s_objects[i]);
+    }
+    save_chunk_end(out);
+
+    save_chunk_begin(out, SAVE_HEAP);
+    for (i = 0; i < SCRIPT_HEAP_BLOCKS; i++) {
+        n += s_heap[i] != NULL;
+    }
+    save_u32(out, n);
+    for (i = 0; i < SCRIPT_HEAP_BLOCKS; i++) {
+        if (s_heap[i] != NULL) {
+            save_u32(out, i);
+            save_u32(out, s_heap_size[i]);
+            save_bytes(out, s_heap[i], s_heap_size[i]);
+        }
+    }
+    save_chunk_end(out);
+
+    save_chunk_begin(out, SAVE_SCRIPTS);
+    for (i = 0, n = 0; i < SCRIPT_MAX_LOADED; i++) {
+        n += s_loaded[i] != NULL;
+    }
+    save_u32(out, n);
+    for (i = 0; i < SCRIPT_MAX_LOADED; i++) {
+        if (s_loaded[i] != NULL) {
+            save_u32(out, i);
+            save_string(out, s_loaded[i]->name);
+            save_u32(out, s_loaded[i]->size);
+            save_bytes(out, s_loaded[i]->bytes, s_loaded[i]->size);
+        }
+    }
+    save_chunk_end(out);
+}
+
+int script_restore_memory(struct save_in *in)
+{
+    u32 i, n;
+
+    if (!save_chunk(in, SAVE_VARS) || load_u32(in) != SCRIPT_VARIABLE_COUNT) {
+        return 0;
+    }
+    load_bytes(in, s_variables, sizeof(s_variables));
+    if (load_u32(in) != SCRIPT_OBJECT_KINDS) {
+        return 0;
+    }
+    for (i = 0; i < SCRIPT_OBJECT_KINDS; i++) {
+        s_objects[i] = load_u32(in);
+    }
+
+    if (!save_chunk(in, SAVE_HEAP)) {
+        return 0;
+    }
+    for (i = 0; i < SCRIPT_HEAP_BLOCKS; i++) {
+        free(s_heap[i]);
+        s_heap[i] = NULL;
+        s_heap_size[i] = 0;
+    }
+    n = load_count(in, SCRIPT_HEAP_BLOCKS);
+    for (i = 0; i < n && !in->failed; i++) {
+        u32 index = load_u32(in), size = load_u32(in);
+
+        if (index >= SCRIPT_HEAP_BLOCKS || s_heap[index] != NULL || size == 0
+            || size > (1u << SCRIPT_HEAP_BLOCK_BITS) || size > in->chunk_end - in->at) {
+            in->failed = 1;
+            break;
+        }
+        s_heap[index] = slv_alloc(size);
+        s_heap_size[index] = size;
+        load_bytes(in, s_heap[index], size);
+    }
+    return !in->failed;
+}
+
+/* Every script the save had, in its slot, with its bytes. The owners
+ * have loaded them, anywhere: each is moved to its saved slot (the saved
+ * bytes hold that slot's addresses). Scripts loaded but not in the save
+ * are loaded again in the slots left. */
+int script_restore_images(struct save_in *in)
+{
+    struct script *was[SCRIPT_MAX_LOADED], *claimed[SCRIPT_MAX_LOADED];
+    u32 i, n, offsets[SCRIPT_MAX_LOADED], sizes[SCRIPT_MAX_LOADED];
+    int j;
+
+    if (!save_chunk(in, SAVE_SCRIPTS)) {
+        return 0;
+    }
+    memcpy(was, s_loaded, sizeof(was));
+    memset(claimed, 0, sizeof(claimed));
+    n = load_count(in, SCRIPT_MAX_LOADED);
+    for (i = 0; i < n && !in->failed; i++) {
+        char name[sizeof(((struct script *)0)->name)];
+        u32 slot = load_u32(in), size;
+
+        load_string(in, name, sizeof(name));
+        size = load_u32(in);
+        if (in->failed || slot >= SCRIPT_MAX_LOADED || claimed[slot] != NULL
+            || size > in->chunk_end - in->at) {
+            in->failed = 1;
+            break;
+        }
+        for (j = 0; j < SCRIPT_MAX_LOADED; j++) {
+            if (was[j] != NULL && strcmp(was[j]->name, name) == 0 && was[j]->size == size) {
+                break;
+            }
+        }
+        if (j == SCRIPT_MAX_LOADED) {
+            slv_log("save: the script %s is not loaded\n", name);
+            in->failed = 1;
+            break;
+        }
+        claimed[slot] = was[j];
+        was[j] = NULL;
+        offsets[slot] = in->at;
+        sizes[slot] = size;
+        in->at += size;
+    }
+    if (in->failed) {
+        return 0;
+    }
+    memset(s_loaded, 0, sizeof(s_loaded));
+    for (j = 0; j < SCRIPT_MAX_LOADED; j++) {
+        struct script *s = claimed[j];
+
+        if (s != NULL) {
+            s->slot = j;
+            s->address = SCRIPT_ADDR_BASE + ((u32)j << SCRIPT_ADDR_WINDOW_BITS);
+            memcpy(s->bytes, in->data + offsets[j], sizes[j]);
+            s_loaded[j] = s;
+        }
+    }
+    for (j = 0; j < SCRIPT_MAX_LOADED; j++) {
+        if (was[j] != NULL) {
+            char name[sizeof(was[j]->name)];
+
+            memcpy(name, was[j]->name, sizeof(name));
+            was[j]->slot = -1;          /* already out of s_loaded */
+            free(was[j]->bytes);
+            if (!script_load(was[j], name)) {
+                return 0;
+            }
+        }
+    }
+    return 1;
 }

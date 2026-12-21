@@ -231,3 +231,43 @@ first pointing at {name, place word}. Each character has
 `chars/<name>/<name>.SCT`, whose entry 1 and entry 0 fill the object's
 parts (entry 0 its statistics, field kind 3). The other words of both
 tables are not known yet.
+
+## Saved games (ours, .slv)
+
+The original writes `SAVEGAME\<n>.SAV`, its number as 8 digits
+(`0x00529200`): a 0x8C byte header of offsets, then copies of its
+memory (`savegame_save` `0x00528948`): the level and scene
+(`0x005C9B14`, `0x005C9B10`), the scene's and two global scripts'
+images (`0x00565D00`, `0x005D39E8`, `0x005D3A00`), the pies
+(`0x0045020C`), each hero's 8 bytes of flags and its 0x120 byte
+statistics part, the game history with the heroes and the scene kept
+as if it were left (`history_keep_object`, `history_leave_scene`,
+`0x0051F928`), two floats, the music's name and position, and the
+timers (`0x00692408`, 0x18 bytes). Ours does not read those files: its
+memory is not the original's.
+
+Ours writes `<save folder>/<n, 8 digits>.slv` (`src/save.c`): the
+8 bytes `SLVSAVE1`, then chunks, each a 4 character tag, a u32 size
+and the data, little endian:
+
+| Tag | Module | What |
+|---|---|---|
+| `HEAD` | game.c | version 1, the description (u32 length, bytes), the level, the scene |
+| `GAME` | game.c | the arrival door and kind, a scene before, the homes and walkers, each hero's place and angle |
+| `VARS` | script.c | the 102 variables, the 13 object kinds' addresses |
+| `HEAP` | script.c | every heap block: its index, size and bytes |
+| `SCRS` | script.c | every loaded script: its slot, name, size and bytes |
+| `OBJS` | object.c | the objects' table, the selection, the lists' counts, the character scripts' names |
+| `PIES` | pie.c | the global pie and the characters', the item objects |
+| `HIST` | history.c | the misc and kept records |
+| `AI  ` | ai.c | the objects with an AI, the waypoints, the bosses' globals |
+| `DIAL` | dialog.c | the hero who talked last, the mark |
+| `CLOK` | clock.c | the ticks, the clock, the random number state |
+
+A save leaves the scene, as a load enters it, without its leave entry
+(`0x00692490`), writes the chunks, then enters the scene again; a load
+starts a game, puts the chunks back, moves each script to its saved
+slot (the saved bytes hold that slot's addresses), and enters the
+scene. Checked: a game saved on the test route in Rain (`--route`,
+`--ticks=600000`, `--save=98`) loads (`--load=98`) to the same frame,
+byte for byte.

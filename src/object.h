@@ -89,6 +89,9 @@ int object_view(int index, struct object_view *out);
 /* Moves an object: its model's position, and its facing (degrees). */
 void object_place(int index, const float position[3], float angle);
 
+/* Where an object stands and its angle; 0 when it is not. */
+int object_get_place(int index, float position[3], float *angle);
+
 /* The name of an object's own animation in a slot (its script's
  * SCRIPT_VAR_OWN_ANIMS), and its character's folder: chars/<character>/
  * <name>.ANM. NULL when it has none there. */
@@ -184,5 +187,13 @@ void object_place_heroes(const float position[3]);
 u32 object_find_speaker(const char *speaker);
 
 void object_shutdown(void);
+
+/* Saved games (save.h): the objects' table, the selection and the
+ * character scripts' names. object_load_saved goes after
+ * script_restore_memory and before script_restore_images. */
+struct save_out;
+struct save_in;
+void object_save(struct save_out *out);
+int object_load_saved(struct save_in *in);
 
 #endif /* SLV_OBJECT_H */

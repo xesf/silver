@@ -55,6 +55,8 @@
 #include "text.h"
 #include "util.h"
 #include "movie.h"
+#include "pie.h"
+#include "save.h"
 
 #define MENU_VIDEO "intro/silver2.smk"     /* 0x00574B00 */
 /* The fixed colours: the original reads "%sfixed.pal" from its install
@@ -344,6 +346,7 @@ static struct {
 } play;
 
 static void play_leave_scene(void);
+static void play_leave_scene_for_save(void);
 static s32 native_exit_scene(s32 level, s32 scene, s32 position, s32 state);
 static s32 native_set_home(s32 object, s32 level, s32 scene, s32 act);
 static s32 native_through_door(s32 object, s32 letter, s32 c, s32 d);
@@ -446,7 +449,9 @@ static void play_set_natives(void)
 
 /* game_options.scene */
 
-static enum game_state game_new(void)
+/* The game's start, for a new game and for a load: the tables, the
+ * global scripts, the engine functions. 0 when it cannot. */
+static int play_start_game(void)
 {
     play_close();
     clock_reset();
@@ -457,9 +462,8 @@ static enum game_state game_new(void)
     stream_init();
     if (!level_load_tables() || !object_load_globals()
         || !level_find_start(&play.level, &play.scene)) {
-        slv_log("a new game could not start\n");
         play_close();
-        return GAME_STATE_MAIN_MENU;
+        return 0;
     }
     play_set_natives();
     memset(s_homes, 0, sizeof(s_homes));
@@ -469,6 +473,15 @@ static enum game_state game_new(void)
     script_set_variable(SCRIPT_VAR_83, -1);     /* 0x00445E58's 0x0042AA7C */
     particle_init_natives();
     fxscript_init_natives();
+    return 1;
+}
+
+static enum game_state game_new(void)
+{
+    if (!play_start_game()) {
+        slv_log("a new game could not start\n");
+        return GAME_STATE_MAIN_MENU;
+    }
     play.arrival_door = 0;              /* 0x004BA3D6 */
     play.arrival_kind = ARRIVED_START;
     play.had_scene = 0;                 /* 0x00445E08 */
@@ -748,6 +761,179 @@ static int play_take_exit(void)
     return 1;
 }
 
+/* ---- saved games ------------------------------------------------------ */
+
+#define SAVE_GAME "GAME"
+#define SAVE_HEROES_MAX 16              /* ours: the heroes whose places are kept */
+
+/* Where the heroes stood: a scene's start may move them, and a load
+ * puts them back. */
+struct hero_places {
+    int count;
+    int index[SAVE_HEROES_MAX];
+    float at[SAVE_HEROES_MAX][3];
+    float angle[SAVE_HEROES_MAX];
+};
+
+static void take_hero_places(struct hero_places *h)
+{
+    int i, index;
+
+    h->count = 0;
+    for (i = 0; h->count < SAVE_HEROES_MAX && (index = object_hero(i)) >= 0; i++) {
+        if (object_get_place(index, h->at[h->count], &h->angle[h->count])) {
+            h->index[h->count++] = index;
+        }
+    }
+}
+
+/* silver.exe 0x005292BC (its end): the scene entered again, as a load
+ * enters it, and the heroes where they stood. */
+static int enter_saved_scene(const struct hero_places *h)
+{
+    int i;
+
+    play.exit.pending = 0;
+    play.enter_act = 0;
+    if (!play_enter_scene()) {
+        return 0;
+    }
+    for (i = 0; i < h->count; i++) {
+        object_place(h->index[i], h->at[i], h->angle[i]);
+    }
+    return 1;
+}
+
+static void save_game_chunk(struct save_out *out, const struct hero_places *h)
+{
+    int i, j;
+
+    save_chunk_begin(out, SAVE_GAME);
+    save_s32(out, play.arrival_door);
+    save_s32(out, play.arrival_kind);
+    save_s32(out, play.had_scene);
+    save_u32(out, HOMES_MAX);
+    for (i = 0; i < HOMES_MAX; i++) {
+        save_u32(out, s_homes[i].object);
+        save_s32(out, s_homes[i].level);
+        save_s32(out, s_homes[i].scene);
+        save_s32(out, s_homes[i].door);
+        save_u32(out, s_walkers[i]);
+    }
+    save_u32(out, (u32)h->count);
+    for (i = 0; i < h->count; i++) {
+        save_s32(out, h->index[i]);
+        for (j = 0; j < 3; j++) {
+            save_f32(out, h->at[i][j]);
+        }
+        save_f32(out, h->angle[i]);
+    }
+    save_chunk_end(out);
+}
+
+static int load_game_chunk(struct save_in *in, struct hero_places *h)
+{
+    int i, j;
+
+    if (!save_chunk(in, SAVE_GAME)) {
+        return 0;
+    }
+    play.arrival_door = load_s32(in);
+    play.arrival_kind = load_s32(in);
+    play.had_scene = load_s32(in);
+    if (load_u32(in) != HOMES_MAX) {
+        return 0;
+    }
+    for (i = 0; i < HOMES_MAX; i++) {
+        s_homes[i].object = load_u32(in);
+        s_homes[i].level = load_s32(in);
+        s_homes[i].scene = load_s32(in);
+        s_homes[i].door = load_s32(in);
+        s_walkers[i] = load_u32(in);
+    }
+    h->count = (int)load_count(in, SAVE_HEROES_MAX);
+    for (i = 0; i < h->count; i++) {
+        h->index[i] = load_s32(in);
+        for (j = 0; j < 3; j++) {
+            h->at[i][j] = load_f32(in);
+        }
+        h->angle[i] = load_f32(in);
+    }
+    return !in->failed;
+}
+
+/* silver.exe 0x00528948 savegame_save: the game into a slot, with its
+ * description. The scene is left and entered again (ours: see
+ * play_leave_scene_for_save). 0 when it cannot be written. */
+int game_save(int slot, const char *description)
+{
+    struct save_out out;
+    struct hero_places h;
+    int ok;
+
+    if (!play.scene_loaded) {
+        return 0;
+    }
+    take_hero_places(&h);
+    play_leave_scene_for_save();
+    save_out_begin(&out);
+    save_chunk_begin(&out, SAVE_HEAD);
+    save_u32(&out, SAVE_VERSION);
+    save_string(&out, description);
+    save_s32(&out, script_variable(SCRIPT_VAR_LEVEL));
+    save_s32(&out, script_variable(SCRIPT_VAR_SCENE));
+    save_chunk_end(&out);
+    save_game_chunk(&out, &h);
+    script_save(&out);
+    object_save(&out);
+    pie_save(&out);
+    history_save(&out);
+    ai_save(&out);
+    dialog_save(&out);
+    clock_save(&out);
+    ok = save_write_slot(slot, &out);
+    save_out_free(&out);
+    slv_log("save: slot %d %s\n", slot, ok ? "written" : "not written");
+    if (!enter_saved_scene(&h)) {
+        slv_log("save: the scene does not load again\n");
+    }
+    return ok;
+}
+
+/* silver.exe 0x005292BC savegame_load: a slot's game, its scene entered.
+ * 0 when there is none or it does not load; the game is then closed. */
+int game_load(int slot)
+{
+    struct save_in in;
+    struct hero_places h;
+    u32 size = 0;
+    u8 *data = save_read_slot(slot, &size);
+    int ok;
+
+    if (data == NULL) {
+        slv_log("load: no save in slot %d\n", slot);
+        return 0;
+    }
+    memset(&in, 0, sizeof(in));
+    in.data = data;
+    in.size = size;
+    ok = save_chunk(&in, SAVE_HEAD) && load_u32(&in) == SAVE_VERSION && play_start_game();
+    ok = ok && load_game_chunk(&in, &h) && script_restore_memory(&in) && object_load_saved(&in)
+         && pie_load_saved(&in) && history_load_saved(&in) && ai_load_saved(&in)
+         && dialog_load_saved(&in) && clock_load_saved(&in) && script_restore_images(&in);
+    free(data);
+    if (ok) {
+        play.level = script_variable(SCRIPT_VAR_LEVEL);
+        play.scene = script_variable(SCRIPT_VAR_SCENE);
+        ok = enter_saved_scene(&h);
+    }
+    if (!ok) {
+        slv_log("load: slot %d does not load\n", slot);
+        play_close();
+    }
+    return ok;
+}
+
 /* The player went through a door (0x0053AA32: exit kind 1). */
 static void play_door_exit(void)
 {
@@ -807,10 +993,10 @@ static void play_tick(void)
 
 /* Leaves the scene, keeping the level table. silver.exe 0x004BB4AC
  * scene_leave runs the script's entry 2 first, unless a save is being
- * loaded (0x00692490; saves are not done). */
-static void play_leave_scene(void)
+ * loaded (0x00692490). */
+static void leave_scene(int run_leave_entry)
 {
-    if (play.script_loaded && !play.script_stopped) {
+    if (run_leave_entry && play.script_loaded && !play.script_stopped) {
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_LEAVE);
     }
     sfx_leave_scene();
@@ -841,6 +1027,19 @@ static void play_leave_scene(void)
     }
     script_set_object(SCRIPT_OBJECT_SCENE, 0);
     play.script_loaded = play.scene_loaded = play.script_stopped = 0;
+}
+
+static void play_leave_scene(void)
+{
+    leave_scene(1);
+}
+
+/* Ours: a save leaves the scene as a load enters it, without its leave
+ * entry (0x00692490), so that the game after a save is the game after
+ * its load. */
+static void play_leave_scene_for_save(void)
+{
+    leave_scene(0);
 }
 
 /* The engine functions most waited for, first. */
@@ -1427,6 +1626,9 @@ int game_run(const struct game_options *opt)
               : opt->shot != NULL ? GAME_STATE_MAIN_MENU : GAME_STATE_PLAY_DEFAULT_AVI;
     g.idle = MENU_IDLE_TICKS;
     g.running = 1;
+    if (opt->load_slot >= 0) {
+        g.state = game_load(opt->load_slot) ? GAME_STATE_IN_GAME : GAME_STATE_MAIN_MENU;
+    }
 
     if (opt->shot != NULL) {
         int t;
@@ -1443,6 +1645,12 @@ int game_run(const struct game_options *opt)
         }
         if (opt->route != NULL) {
             route_left();
+        }
+        if (opt->save_slot >= 0) {
+            if (!game_save(opt->save_slot, "--save")) {
+                slv_log("--save: slot %d not written\n", opt->save_slot);
+            }
+            game_state_step();
         }
         if (!screen_write_ppm(opt->shot)) {
             slv_fatal("Cannot write %s", opt->shot);

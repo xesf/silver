@@ -16,6 +16,7 @@
 #include "movement.h"
 #include "object.h"
 #include "projectile.h"
+#include "save.h"
 #include "script.h"
 #include "use.h"
 
@@ -3171,4 +3172,56 @@ void ai_free_natives(void)
         script_set_native(NATIVES[i].id, NULL);
     }
     s_count = 0;
+}
+
+/* ---- saved games -------------------------------------------------------- */
+
+#define SAVE_AI "AI  "
+
+void ai_save(struct save_out *out)
+{
+    int i, j;
+
+    save_chunk_begin(out, SAVE_AI);
+    save_u32(out, (u32)s_count);
+    for (i = 0; i < s_count; i++) {
+        save_u32(out, s_objects[i]);
+    }
+    save_u32(out, (u32)s_waypoints);
+    for (i = 0; i < s_waypoints; i++) {
+        for (j = 0; j < 3; j++) {
+            save_s32(out, s_waypoint[i][j]);
+        }
+    }
+    save_s32(out, s_dragade_ticks);
+    save_s32(out, s_demon.wait);
+    save_s32(out, s_demon.turn);
+    save_s32(out, s_demon.volleys);
+    save_f32(out, s_demon.frame_was);
+    save_chunk_end(out);
+}
+
+int ai_load_saved(struct save_in *in)
+{
+    int i, j;
+
+    if (!save_chunk(in, SAVE_AI)) {
+        return 0;
+    }
+    s_count = (int)load_count(in, AI_OBJECTS_MAX);
+    for (i = 0; i < s_count; i++) {
+        s_objects[i] = load_u32(in);
+    }
+    s_waypoints = (int)load_count(in, WAYPOINTS_MAX);
+    for (i = 0; i < s_waypoints; i++) {
+        for (j = 0; j < 3; j++) {
+            s_waypoint[i][j] = load_s32(in);
+        }
+    }
+    s_dragade_ticks = load_s32(in);
+    s_demon.wait = load_s32(in);
+    s_demon.turn = load_s32(in);
+    s_demon.volleys = load_s32(in);
+    s_demon.frame_was = load_f32(in);
+    return !in->failed;
 }

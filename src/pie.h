@@ -122,4 +122,10 @@ const char *pie_item_model(u32 item);
 /* `--items`: adds the start items and prints the global pie. */
 void pie_check(void);
 
+/* Saved games (save.h): the pies, the items made. */
+struct save_out;
+struct save_in;
+void pie_save(struct save_out *out);
+int pie_load_saved(struct save_in *in);
+
 #endif /* SLV_PIE_H */

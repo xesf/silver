@@ -110,4 +110,10 @@ int dialog_question(int *yes);
  * when none is asked. */
 int dialog_answer(int yes);
 
+/* Saved games (save.h): who talked last, the mark. */
+struct save_out;
+struct save_in;
+void dialog_save(struct save_out *out);
+int dialog_load_saved(struct save_in *in);
+
 #endif

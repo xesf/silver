@@ -216,4 +216,13 @@ s32 script_call(int id, s32 a, s32 b, s32 c, s32 d);
  * not done. */
 u32 script_native_missing(int id);
 
+/* Saved games (save.h): the variables, the heap and every script's
+ * bytes. A load restores the memory (variables and heap) first; then,
+ * once the scripts' owners have loaded them again, their images. */
+struct save_out;
+struct save_in;
+void script_save(struct save_out *out);
+int script_restore_memory(struct save_in *in);
+int script_restore_images(struct save_in *in);
+
 #endif /* SLV_SCRIPT_H */

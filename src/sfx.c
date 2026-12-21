@@ -150,6 +150,10 @@ struct event {
     s32 race, number;       /* +0x80, +0x84 */
 };
 
+/* A heap block for the place a sound plays at (ours: made once a game,
+ * as the heap is new with each game and each load). */
+static u32 s_at;
+
 static struct {
     int loaded;
     struct script defs;
@@ -817,7 +821,6 @@ static s32 native_play_override(s32 character, s32 number, s32 c, s32 d)
  * script heap, as a sound may follow its place. */
 static s32 native_play_at(s32 number, s32 object, s32 race, s32 point)
 {
-    static u32 s_at;
     const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
     u8 *at;
     int i;
@@ -982,6 +985,7 @@ static void make_pitch_table(void)
 int sfx_load_defs(void)
 {
     sfx_shutdown();
+    s_at = 0;
     make_pitch_table();
     s.volume = 1.0f;
     stop_all();

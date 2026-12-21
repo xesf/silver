@@ -13,6 +13,8 @@
 #include "input.h"
 #include "mixer.h"
 #include "object.h"
+#include "options.h"
+#include "save.h"
 #include "script.h"
 #include "sfx.h"
 #include "stream.h"
@@ -73,7 +75,7 @@ enum {
 
 /* How a line ends (0x0055FB94), and the game's option (0x00569DDC). */
 enum { LINE_TEXT = 1, LINE_SPEECH = 2, LINE_BOTH = 3 };
-#define LINE_OPTION_DEFAULT LINE_SPEECH
+SLV_STATIC_ASSERT(LINE_TEXT == OPTIONS_DIALOG_TEXT && LINE_SPEECH == OPTIONS_DIALOG_SPEECH, line_modes);
 
 /* Ours: how long a page of text shows. */
 #define PAGE_TICKS (2 * CLOCK_TICKS_PER_SECOND)
@@ -131,7 +133,7 @@ static struct {
 
 static int s_answer = ANSWER_NONE;          /* 0x005929AC */
 
-static int s_option = LINE_OPTION_DEFAULT;  /* 0x00569DDC */
+static int s_subtitles;                     /* ours: the text with the speech too */
 static s32 s_mark;                          /* 0x00592A8C */
 
 static int upper(int c)
@@ -402,7 +404,7 @@ static void start_line(int index)
         slv_log("Character '%s' Not Found In Hero/NPC Lists\n", t->speaker);
         return;
     }
-    d.line_mode = s_option;
+    d.line_mode = g_options.dialog | (s_subtitles ? LINE_TEXT : 0);  /* COM_DIA, 0x00569DDC */
     if (d.goes_on) {
         d.line_mode = LINE_TEXT;
     } else if (key[0] != 0 && strchr(CHOICE_MARKS, key[0]) != NULL) {
@@ -522,7 +524,7 @@ void dialog_update(void)
 
 void dialog_set_subtitles(int on)
 {
-    s_option = on ? LINE_BOTH : LINE_OPTION_DEFAULT;
+    s_subtitles = on;
 }
 
 const char *dialog_subtitle(const char **speaker, const char **colour)
@@ -893,4 +895,26 @@ void dialog_init_natives(void)
     script_set_native(NATIVE_TIMER_MARK, native_timer_mark);
     script_set_native(NATIVE_TIMER_PAST, native_timer_past);
     script_set_native(NATIVE_TIMER_BETWEEN, native_timer_between);
+}
+
+/* ---- saved games -------------------------------------------------------- */
+
+#define SAVE_DIALOG "DIAL"
+
+void dialog_save(struct save_out *out)
+{
+    save_chunk_begin(out, SAVE_DIALOG);
+    save_u32(out, s_talked_by);
+    save_s32(out, s_mark);
+    save_chunk_end(out);
+}
+
+int dialog_load_saved(struct save_in *in)
+{
+    if (!save_chunk(in, SAVE_DIALOG)) {
+        return 0;
+    }
+    s_talked_by = load_u32(in);
+    s_mark = load_s32(in);
+    return !in->failed;
 }
