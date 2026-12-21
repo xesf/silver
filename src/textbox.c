@@ -112,8 +112,8 @@ static int portrait_frame(const char *speaker)
 }
 
 /* silver.exe 0x00403373: the portrait, then its border, about one point,
- * and under it the speaker's name (object +0x68, engine function 265's)
- * in the small font. Not done: the right hand side (the box's +0x84) and
+ * and under it the speaker's name (object +0x68: the character table's
+ * shown name, or engine function 265's) in the small font. Not done: the right hand side (the box's +0x84) and
  * the gate 0x00592A9C. */
 #define NAME_DY 0x2E                /* 0x004033C8 */
 static void draw_portrait(const char *speaker, int bx, int by)

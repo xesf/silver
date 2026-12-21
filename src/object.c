@@ -132,6 +132,7 @@ static const int LIST_MAX[LIST_COUNT] = { 8, 8, 16, 8 };
 /* The character table (SCRIPT_VAR_CHARACTERS): entries of 7 words, the
  * first the name, until a name of 0. */
 #define CHARACTER_ENTRY 0x1C
+#define CHARACTER_ENTRY_SHOWN 0x10  /* the name shown, as under a portrait (0x00446DD8) */
 #define CHARACTER_TABLE_MAX 1024
 
 /* A character's script runs entry 1 when its parts are made
@@ -337,6 +338,17 @@ static int character_index(char *name, int *instance)
         }
     }
     return -1;
+}
+
+/* silver.exe 0x00446DD8: the name the table shows for a character
+ * (entry +0x10), or 0. */
+static u32 character_shown_name(int index)
+{
+    u32 table = (u32)script_variable(SCRIPT_VAR_CHARACTERS);
+    const u8 *entry = table != 0 && index >= 0
+                    ? script_memory(table + (u32)index * CHARACTER_ENTRY, CHARACTER_ENTRY) : NULL;
+
+    return entry != NULL ? rd_u32(entry + CHARACTER_ENTRY_SHOWN) : 0;
 }
 
 /* The character's own script, loaded once for every object of it. */
@@ -608,6 +620,7 @@ static s32 new_character(const char *given)
     object = script_memory(o->address, OBJECT_SIZE);
     wr_u32(object, OBJECT_MAGIC);
     wr_u32(object + OBJECT_ID, ((u32)(index + 1) << 16) + (u32)instance);
+    wr_u32(object + OBJECT_HANDLE, character_shown_name(index));  /* 0x004C4A2E */
     wr_u32(object + OBJECT_FLAGS, OBJECT_FLAG_CHARACTER | flags);
     snprintf((char *)object + OBJECT_NAME, OBJECT_NAME_SIZE, "%s", name);
 

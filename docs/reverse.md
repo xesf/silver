@@ -271,7 +271,10 @@ INANIMATE_L 8, nodes of 0x68 bytes, the object at +0x64); an OBJECT of
 taken off. The name goes to +0x24, without its letter at +0x25.
 `character_id_by_name` (`0x00446B54`) takes off a last digit (the
 instance) and finds the name in the table: +0x10 = (index + 1) << 16 |
-digit. `object_parts_alloc` (`0x004C636C`) makes the parts: +0x6C 0x120,
+digit. `character_shown_name` (`0x00446DD8`) gives +0x68 the table
+entry's +0x10, the name shown under the portrait ("David", "Grunt",
+"William"; 0 for many, such as GRANDAD, FUGE and DUKE, whose +0x14 is
+their speaker key) until engine function 265 sets another. `object_parts_alloc` (`0x004C636C`) makes the parts: +0x6C 0x120,
 +0x70 0x60C, +0xD8 0xA44, +0x7C 0x38C, +0x80 0x15C, +0xDC; the model
 +0x64 (`object_model_new` `0x0046D280`, 0xE8 bytes) comes from the
 `.CHR`. `object_character_setup` (`0x004C5EDC`) runs the character
@@ -567,8 +570,7 @@ line's colour table, found by name by `dialog_colour_find`
 `dialog_box_draw_portrait` (`0x00403373`) draws the box's portrait
 (+0x54), then BIGPORTS' frame 0 over it, about the point 32 right and
 44 down from the box's corner (or 33 in from its right with +0x84),
-and the speaker's +0x68 (engine function 265's name; most speakers
-have none) in the small font centred 0x2E under that point
+and the speaker's +0x68 in the small font centred 0x2E under that point
 (`0x0053D6E0`), all unless `0x00592A9C` is set.
 The dialog setup keeps BIGPORTS (bank 3) in `dialog_portraits`
 (`0x00592A58`). `dialog_portrait` (`0x0042A908`) gives a name's frame:
