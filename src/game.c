@@ -318,6 +318,11 @@ static struct {
     int had_scene;              /* 0x005956A0 is not -1: a scene before this one */
     float brightness;           /* 0x0055CF6C: the palette's colours times this */
     int brightness_changed;     /* 0x0055CF70: the palette is made again */
+    enum game_state cut_scene;  /* set by engine function 203 or 204: the state to go to; 0 none */
+    char cut_scene_name[64];    /* 0x00591228 (203) or 0x00591210 (204) */
+    struct smacker cut_smk;     /* state 9's (0x0055CA54) */
+    int cut_smk_open;
+    u32 cut_clock;
 } play;
 
 static void play_leave_scene(void);
@@ -326,6 +331,10 @@ static s32 native_set_home(s32 object, s32 level, s32 scene, s32 act);
 static s32 native_through_door(s32 object, s32 letter, s32 c, s32 d);
 static void play_walkers(void);
 static s32 native_brightness(s32 value, s32 b, s32 c, s32 d);
+static s32 native_play_smacker(s32 name, s32 b, s32 c, s32 d);
+static s32 native_play_avi(s32 name, s32 b, s32 c, s32 d);
+#define NATIVE_PLAY_SMACKER 203 /* 0x0041DA5C */
+#define NATIVE_PLAY_AVI 204     /* 0x0041DA90 */
 static void set_bright_palette(void);
 
 #define NATIVE_EXIT_SCENE 230   /* 0x004BAC00 */
@@ -379,6 +388,10 @@ static s32 native_arrival_door(s32 a, s32 b, s32 c, s32 d)
 
 static void play_close(void)
 {
+    if (play.cut_smk_open) {
+        smacker_close(&play.cut_smk);
+        play.cut_smk_open = 0;
+    }
     play_leave_scene();
     actors_free();
     textbox_free();
@@ -425,6 +438,8 @@ static enum game_state game_new(void)
     script_set_native(NATIVE_ARRIVAL_DOOR, native_arrival_door);
     script_set_native(NATIVE_USE_EXTRA_DEPTH, native_use_extra_depth);
     script_set_native(NATIVE_BRIGHTNESS, native_brightness);
+    script_set_native(NATIVE_PLAY_SMACKER, native_play_smacker);
+    script_set_native(NATIVE_PLAY_AVI, native_play_avi);
     history_new_game();
     door_lock_all();                    /* 0x004464E0 */
     script_set_variable(SCRIPT_VAR_83, -1);     /* 0x00445E58's 0x0042AA7C */
@@ -1049,6 +1064,9 @@ static enum game_state in_game_tick(void)
         if (play.exit.pending && !play_take_exit()) {
             return GAME_STATE_LEAVE_GAME;
         }
+        if (play.cut_scene != 0) {
+            break;                      /* the cut scene runs from the next frame */
+        }
     }
     sfx_update(ticks);
     stream_update(TICK_MS);
@@ -1094,7 +1112,129 @@ static enum game_state in_game_tick(void)
         screen_set_palette(palette);
     }
     screen_draw_bars();
+    if (play.cut_scene != 0) {
+        enum game_state next = play.cut_scene;
+
+        play.cut_scene = (enum game_state)0;
+        if (!g.window) {
+            /* Ours: a --shot run (the test routes) skips cut scenes, so
+             * that a route's ticks stay the game's. */
+            slv_log("cut scene %s skipped (--shot)\n", play.cut_scene_name);
+            return GAME_STATE_IN_GAME;
+        }
+        return next;
+    }
     return GAME_STATE_IN_GAME;
+}
+
+/* ---- cut scenes --------------------------------------------------------- */
+
+/* silver.exe 0x0041DA5C: f203(name), a Smacker cut scene from intro/
+ * (game state 9). */
+static s32 native_play_smacker(s32 name, s32 b, s32 c, s32 d)
+{
+    const char *text = script_string((u32)name);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (text != NULL) {
+        snprintf(play.cut_scene_name, sizeof(play.cut_scene_name), "%s", text);
+        play.cut_scene = GAME_STATE_PLAY_SMACKER;
+    }
+    return 0;
+}
+
+/* silver.exe 0x0041DA90: f204(name), an AVI (game state 12). */
+static s32 native_play_avi(s32 name, s32 b, s32 c, s32 d)
+{
+    const char *text = script_string((u32)name);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (text != NULL) {
+        snprintf(play.cut_scene_name, sizeof(play.cut_scene_name), "%s", text);
+        play.cut_scene = GAME_STATE_PLAY_GAME_AVI;
+    }
+    return 0;
+}
+
+#define CUT_FADE_FRAMES 0x22    /* 0x004449BA: the fade starts this many frames before the end */
+#define CUT_FADE_STEPS 0x20     /* 0x004449CB */
+
+/* silver.exe 0x00444520 (state 9): 0x0044455C opens intro/<name>.smk
+ * and centres it, 0x00444844 shows a frame a call; after the last the
+ * game goes on (state 1). The original pans a video wider than 640
+ * (0x00444AA4); ours shows it whole in a wide frame, centred. */
+static enum game_state cut_smacker_tick(void)
+{
+    char path[96];
+    int level = FADE_TICKS;
+
+    if (!play.cut_smk_open) {
+        snprintf(path, sizeof(path), "intro/%s.smk", play.cut_scene_name);
+        if (!smacker_open(&play.cut_smk, path)) {
+            slv_log("cut scene %s: no such video\n", path);
+            return GAME_STATE_IN_GAME;
+        }
+        play.cut_smk_open = 1;
+        play.cut_clock = 0;
+        if (!smacker_next(&play.cut_smk)) {
+            play.cut_smk.frame = play.cut_smk.frame_count;
+        }
+    }
+    play.cut_clock += TICK_MS;
+    while (play.cut_clock >= (u32)play.cut_smk.frame_ms && play.cut_smk.frame != 0
+           && play.cut_smk.frame < play.cut_smk.frame_count) {
+        play.cut_clock -= (u32)play.cut_smk.frame_ms;
+        if (!smacker_next(&play.cut_smk)) {
+            break;
+        }
+    }
+    if (play.cut_smk.frame == 0 || play.cut_smk.frame >= play.cut_smk.frame_count) {
+        smacker_close(&play.cut_smk);
+        play.cut_smk_open = 0;
+        set_bright_palette();
+        return GAME_STATE_IN_GAME;
+    }
+    screen_clear(0);
+    screen_draw_image(play.cut_smk.pixels, play.cut_smk.width, play.cut_smk.height,
+                      (play.cut_smk.width - g_screen.view_width) / 2, 0);
+    if (play.cut_smk.frame > play.cut_smk.frame_count - CUT_FADE_FRAMES) {
+        int into = play.cut_smk.frame - (play.cut_smk.frame_count - CUT_FADE_FRAMES);
+
+        level = FADE_TICKS - SLV_MIN(CUT_FADE_STEPS, into) * FADE_TICKS / CUT_FADE_STEPS;
+    }
+    set_faded_palette(play.cut_smk.palette, level);
+    screen_draw_bars();
+    return GAME_STATE_PLAY_SMACKER;
+}
+
+/* silver.exe avi_play_file (state 12): the AVI, then the game. */
+static enum game_state cut_avi_tick(void)
+{
+    if (g.movie == NULL) {
+        g.movie = movie_open(play.cut_scene_name);
+        g.movie_ms = 0;
+        if (g.movie == NULL) {
+            slv_log("no movie we can play for %s: skipped\n", play.cut_scene_name);
+            return GAME_STATE_IN_GAME;
+        }
+        if (g.rgbx == NULL) {
+            g.rgbx = malloc((size_t)SCREEN_MAX_WIDTH * SCREEN_HEIGHT * 4);
+        }
+    }
+    g.movie_ms += TICK_MS;
+    if (!movie_update(g.movie, g.movie_ms) || g.rgbx == NULL) {
+        movie_close(g.movie);
+        g.movie = NULL;
+        set_bright_palette();
+        return GAME_STATE_IN_GAME;
+    }
+    movie_draw(g.movie, g.rgbx, g_screen.width, g_screen.height);
+    g.present_rgbx = 1;
+    return GAME_STATE_PLAY_GAME_AVI;
 }
 
 /* silver.exe 0x0041D4D0: the scene's palette, each colour times the
@@ -1182,6 +1322,12 @@ static void game_state_step(void)
         break;
     case GAME_STATE_NEW_GAME:
         g.state = game_new();
+        break;
+    case GAME_STATE_PLAY_SMACKER:
+        g.state = cut_smacker_tick();
+        break;
+    case GAME_STATE_PLAY_GAME_AVI:
+        g.state = cut_avi_tick();
         break;
     case GAME_STATE_PLAY_AVI:
     case GAME_STATE_PLAY_DEFAULT_AVI:
