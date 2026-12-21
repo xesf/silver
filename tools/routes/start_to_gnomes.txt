@@ -19,10 +19,13 @@
 # back through Rain and Haven to Winter: SNOW, the ice caves (the
 # wyvern of ICECAVE1) and ICECAVE4, where Angus is beaten, the ice orb in ICE_TOMB (Stipe),
 # and back by Haven to the gnomes' entrance: Whittle and Professor
-# Velding (Spires, Thaddeus in Lower Rain). The heal
-# orders stand in for the potions a player drinks.
+# Velding (Spires, Thaddeus in Lower Rain), and on to the Spires'
+# Window; then the Steproom (its fishmen killed with fire bolts, the
+# chest's Infernum Exstinguere), the Arena's fire boss (ice bolts),
+# the Fire Tree's door opened with the amulet, Frink, and SWAMP6. The
+# heal orders stand in for the potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=1169100
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=1310000
 1 guard
 10000 door C
 11000 use TREASURE
@@ -4848,98 +4851,8 @@
 1109800 where
 1109850 clear
 1109900 door B
-1110150 heal
-1110400 heal
-1110650 heal
-1110900 heal
-1111150 heal
-1111400 heal
-1111650 heal
-1111900 heal
-1112150 heal
-1112300 fight
-1112450 heal
-1112350 heal
-1112400 heal
-1112500 heal
-1112550 fight
-1112700 heal
-1112600 heal
-1112650 heal
-1112750 heal
-1112800 fight
-1112950 heal
-1112850 heal
-1112900 heal
-1113000 heal
-1113050 fight
-1113200 heal
-1113100 heal
-1113150 heal
-1113250 heal
-1113300 fight
-1113450 heal
-1113350 heal
-1113400 heal
-1113500 heal
-1113550 fight
-1113700 heal
-1113600 heal
-1113650 heal
-1113750 heal
-1113800 fight
-1113950 heal
-1113850 heal
-1113900 heal
-1114000 heal
-1114050 fight
-1114200 heal
-1114100 heal
-1114150 heal
-1114250 heal
-1114300 fight
-1114450 heal
-1114350 heal
-1114400 heal
-1114500 heal
-1114550 fight
-1114700 heal
-1114600 heal
-1114650 heal
-1114750 heal
-1114800 fight
-1114950 heal
-1114850 heal
-1114900 heal
-1115000 heal
-1115050 fight
-1115200 heal
-1115100 heal
-1115150 heal
-1115250 heal
-1115300 fight
-1115450 heal
-1115350 heal
-1115400 heal
-1115500 heal
-1115550 fight
-1115700 heal
-1115600 heal
-1115650 heal
-1115750 heal
-1115800 fight
-1115950 heal
-1115850 heal
-1115900 heal
-1116000 heal
-1116050 fight
-1116200 heal
-1116100 heal
-1116150 heal
-1116250 heal
-1116300 pickup
-1117800 where
-1117900 door A
+1111800 where
+1111900 door A
 1118150 heal
 1118400 heal
 1118650 heal
@@ -5595,3 +5508,256 @@
 1167200 heal
 1167300 pickup
 1169000 where
+1170500 door A
+1174000 door D
+1177000 walk -12900 -817 1200
+1177600 clear 4000
+1177700 ring
+1177800 choose 1
+1177900 choose 0
+1178100 attack 28
+1178400 attack 28
+1178700 attack 28
+1179000 attack 28
+1179300 attack 28
+1179600 attack 28
+1179650 heal
+1179900 attack 28
+1180200 attack 28
+1180500 attack 28
+1180800 attack 28
+1181100 attack 28
+1181400 attack 28
+1181700 attack 28
+1182000 attack 28
+1182050 heal
+1182300 attack 28
+1182600 attack 28
+1182900 attack 28
+1183200 attack 28
+1183500 attack 28
+1183800 attack 28
+1184100 attack 28
+1184400 attack 28
+1184450 heal
+1184700 attack 28
+1185000 attack 28
+1185300 attack 28
+1185600 attack 28
+1185900 attack 28
+1186200 attack 28
+1186500 attack 28
+1186800 attack 28
+1186850 heal
+1187100 attack 28
+1187400 attack 28
+1187700 attack 28
+1188000 attack 28
+1188300 attack 28
+1188600 attack 28
+1188900 attack 28
+1189200 attack 28
+1189250 heal
+1189500 attack 28
+1189800 attack 28
+1190100 attack 28
+1190400 attack 28
+1190700 attack 28
+1191000 attack 28
+1191300 attack 28
+1191600 attack 28
+1191650 heal
+1191900 attack 28
+1192200 attack 28
+1192500 attack 28
+1192800 attack 28
+1193100 attack 28
+1193400 attack 28
+1193700 attack 28
+1194000 attack 28
+1194050 heal
+1194300 attack 28
+1194600 attack 28
+1194900 attack 28
+1195200 attack 28
+1195500 attack 28
+1195800 attack 28
+1196100 attack 28
+1196400 attack 28
+1196450 heal
+1196700 attack 28
+1197000 attack 28
+1197300 attack 28
+1197600 attack 28
+1197900 attack 28
+1198200 attack 28
+1198500 attack 28
+1198800 attack 28
+1198850 heal
+1199100 attack 28
+1199400 attack 28
+1199700 attack 28
+1200000 attack 28
+1200100 where
+1203800 use TREASURE
+1204400 pickup samulet
+1205000 pickup moneybag
+1205500 where
+1207500 press map
+1207600 travel David's House
+1211400 where
+1211450 clear
+1211500 door B
+1214900 where
+1214950 clear
+1215000 door B
+1218400 where
+1218450 clear
+1218500 door A
+1221900 where
+1221950 clear
+1222000 door A
+1225400 where
+1225450 clear
+1225500 door A
+1227000 walk -200 1420 3300
+1227100 ring
+1227200 choose 1
+1227300 choose 1
+1227500 attack 28
+1227750 attack 28
+1228000 attack 28
+1228250 attack 28
+1228500 attack 28
+1228750 attack 28
+1229000 attack 28
+1229030 heal
+1229250 attack 28
+1229500 attack 28
+1229750 attack 28
+1230000 attack 28
+1230250 attack 28
+1230500 attack 28
+1230750 attack 28
+1231000 attack 28
+1231250 attack 28
+1231500 attack 28
+1231530 heal
+1231750 attack 28
+1232000 attack 28
+1232250 attack 28
+1232500 attack 28
+1232750 attack 28
+1233000 attack 28
+1233250 attack 28
+1233500 attack 28
+1233750 attack 28
+1234000 attack 28
+1234030 heal
+1234250 attack 28
+1234500 attack 28
+1234750 attack 28
+1235000 attack 28
+1235250 attack 28
+1235500 attack 28
+1235750 attack 28
+1236000 attack 28
+1236250 attack 28
+1236500 attack 28
+1236530 heal
+1236750 attack 28
+1237000 attack 28
+1237250 attack 28
+1237500 attack 28
+1237750 attack 28
+1238000 attack 28
+1238250 attack 28
+1238500 attack 28
+1238750 attack 28
+1239000 attack 28
+1239030 heal
+1239250 attack 28
+1239500 attack 28
+1239750 attack 28
+1240000 attack 28
+1240250 attack 28
+1240500 attack 28
+1240750 attack 28
+1241000 attack 28
+1241250 attack 28
+1241500 attack 28
+1241530 heal
+1241750 attack 28
+1242000 attack 28
+1242250 attack 28
+1242500 attack 28
+1242750 attack 28
+1243000 attack 28
+1243250 attack 28
+1243500 attack 28
+1243750 attack 28
+1244000 attack 28
+1244030 heal
+1244250 attack 28
+1244500 attack 28
+1244750 attack 28
+1245000 attack 28
+1245250 attack 28
+1245500 attack 28
+1245750 attack 28
+1246000 attack 28
+1246250 attack 28
+1246500 attack 28
+1246530 heal
+1246750 attack 28
+1247000 attack 28
+1247250 attack 28
+1247500 attack 28
+1247750 attack 28
+1248000 attack 28
+1248250 attack 28
+1248500 attack 28
+1248750 attack 28
+1249000 attack 28
+1249030 heal
+1249250 attack 28
+1249500 attack 28
+1249750 attack 28
+1250000 attack 28
+1250250 attack 28
+1250500 attack 28
+1250750 attack 28
+1251000 attack 28
+1251250 attack 28
+1251500 attack 28
+1251530 heal
+1251750 attack 28
+1252000 attack 28
+1252250 attack 28
+1252500 attack 28
+1252750 attack 28
+1253000 attack 28
+1253250 attack 28
+1253500 attack 28
+1253750 attack 28
+1254000 attack 28
+1254030 heal
+1254250 attack 28
+1254500 attack 28
+1254750 attack 28
+1255000 attack 28
+1255250 attack 28
+1255500 attack 28
+1255750 attack 28
+1256000 attack 28
+1256250 attack 28
+1256500 attack 28
+1256530 heal
+1256600 where
+1256700 clear 3000
+1256800 door A
+1260200 where
+1260300 door B
+1263500 clear 3000
+1263600 door B
+1267000 where

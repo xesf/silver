@@ -117,6 +117,9 @@ int route_load(const char *path)
             o.kind = ORDER_ANSWER;
         } else if (strcmp(word, "pickup") == 0) {
             o.kind = ORDER_PICK_UP;
+            if (sscanf(line, "%*d %*s %31s", o.name) != 1) {
+                o.name[0] = '\0';
+            }
         } else if (strcmp(word, "steer") == 0
                    && sscanf(line, "%*d %*s %f %f %d", &o.point[0], &o.point[1], &o.letter) == 3) {
             o.kind = ORDER_STEER;
@@ -275,7 +278,7 @@ void route_tick(int tick)
                 slv_log("route: tick %d: item %d given\n", tick, o->letter);
             }
         } else if (o->kind == ORDER_PICK_UP) {
-            if (!player_pick_up()) {
+            if (!player_pick_up(o->name[0] != '\0' ? o->name : NULL)) {
                 slv_log("route: tick %d: nothing picked up\n", tick);
             }
         } else if (o->kind == ORDER_STEER) {

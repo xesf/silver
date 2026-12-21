@@ -502,7 +502,7 @@ int player_use_named(const char *name)
     return 0;
 }
 
-int player_pick_up(void)
+int player_pick_up(const char *model)
 {
     struct object_view v;
     struct ground_view g;
@@ -512,7 +512,8 @@ int player_pick_up(void)
     for (i = 0; index >= 0 && i < GROUND_MAX; i++) {
         float dx, dz;
 
-        if (ground_item(i) == 0 || !ground_view(i, &g) || !g.resting) {
+        if (ground_item(i) == 0 || !ground_view(i, &g) || !g.resting
+            || (model != NULL && (g.model == NULL || strcmp(g.model, model) != 0))) {
             continue;
         }
         dx = g.position[0] - v.position[0];

@@ -6,7 +6,8 @@
  *   TICK door LETTER    use a door of the scene (A, B, ...)
  *   TICK use NAME       use the object of a character (TREASURE, ...)
  *   TICK spot ID        use the scene's hotspot ID (a lever, ...)
- *   TICK pickup         pick up the item on the ground nearest the hero
+ *   TICK pickup [MODEL] pick up the item on the ground nearest the hero
+ *                       (of that model, samulet ..., when named)
  *   TICK confirm        the use action (A) on the focused thing
  *   TICK steer DX DZ N  the stick held toward DX DZ (world x z) for N ticks
  *   TICK ring           open the item ring around the hero
@@ -17,7 +18,7 @@
  *   TICK give INDEX     item INDEX into the selected hero's pie
  *   TICK answer 0|1     answers the question its box asks (it waits
  *                       for one): 0 no, 1 yes
- *   TICK heal           the heroes' hit points back to their most
+ *   TICK heal           the heroes' hit and magic points back to their most
  *   TICK clear [MOST]   with a foe, the hero fights until none has come
  *                       for 300 ticks (at most MOST, 6000 without); the
  *                       orders after it wait as long

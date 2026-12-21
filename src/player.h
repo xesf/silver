@@ -54,8 +54,8 @@ int player_use_named(const char *name);
 int player_use_spot(int id);
 
 /* The route picks up the item lying nearest the hero (walking there if
- * need be); 0 when none lies there. */
-int player_pick_up(void);
+ * need be), of model `model` unless NULL; 0 when none lies there. */
+int player_pick_up(const char *model);
 
 /* The use action (A): the focused thing used, as the player does. 0 when
  * nothing is in focus. */
