@@ -52,17 +52,17 @@ handler that returns a value sets the next state. Names are ours.
 | 1 | `state_in_game` `0x00444D3C` | A frame of the game. |
 | 2 | `state_main_menu` `0x004132D0` | The main menu. The first call opens `silver\intro\silver2.smk` (Smacker), the menu's palette, and the sprite banks `SLIDER`, `FONT`, `SMALFONT`, `MOUSE`, and puts the mouse at (320, 240); later calls run `main_menu_tick` (`0x0041360C`). Returns the next state. |
 | 3 | | A fatal error with the message "SILVER". |
-| 4 | `avi_play_file` | An AVI from the name at `0x00591210`, then state 2. |
+| 4 | `avi_play_file` | An AVI from the name at `0x00591210`, then state 2: the main menu sets it to `INTRO.AVI` after 2000 ticks with no input (`0x00413999`, the count at `0x0055CA64`). Ours: `src/movie.c`. |
 | 5 | `0x00445F68` | Leaves the game, then state 2. |
-| 6, 8 | `0x0053447C` | Near `gameover.c`: game over? Not checked. |
+| 6, 8 | `state_in_game_menu` `0x00534454`, `state_save_menu` `0x0053442C` | Both run `menu_state_run` (`0x0053447C`) on a page over the parchment (`menu_parchment_enter(1)`), the speech paused: 6 the in-game menu (`0x0056ACD0`: LOAD, OPTIONS, QUIT, BACK), which Escape opens in the game (`0x00445229`); 8 the save page (`0x0056A570`: four slots, SAVE). `menu_run`'s 2 leaves the game (state 5), 4 or 6 goes back to it (state 1), 5 loads (state 7). |
 | 7, 15 | `game_new_init`, `game_level_enter` | Starts a game (loads `levels.sct`, ...), then state 1. |
-| 9 | `0x00444520` | Returns the next state. |
+| 9 | `state_cut_smacker` `0x00444520` | A Smacker cut scene, `\silver\intro\<name>.smk` (engine function 203 `native_play_smacker` `0x0041DA5C` names it at `0x00591228`): `cut_smacker_open` (`0x0044455C`) centres it, `cut_smacker_frame` (`0x00444844`) shows a frame a call, fades from 0x22 frames before the end, and after the last goes back to state 1. One wider than 640 pans (`0x00444AA4`). |
 | 10 | `0x00451200` | In `pie.c`: the pie menu (spells and items)? |
 | 11 | `0x00535814` | Near `gameover.c` / `teleport.c`. |
-| 12 | `avi_play_file` | An AVI, then state 1. |
-| 13 | `0x004458EC` | |
+| 12 | `avi_play_file` | An AVI (engine function 204 `native_play_avi` `0x0041DA90` names it at `0x00591210`), then state 1. |
+| 13 | `0x004458EC` | The pause: `in_game_keys` (`0x00445650`) sets it on key 0x35 or the configured one, and draws `PAUSE`. |
 | 14 | `0x00540CD4` | Near `ai_apoc.c` / `treasure.c`. |
-| 16 | `avi_play_default` | The default AVI, then state 2. |
+| 16 | `avi_play_default` | The default AVI, then state 2: the first state, `window_create` (`0x0041A57B`) sets `INTRO.AVI` by `avi_set_default` (`0x0041DAC4`). |
 
 The window procedure's redraw (on regaining focus) has its own switch on
 the same states.
