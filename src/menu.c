@@ -100,11 +100,29 @@ static const struct menu_item PAGE_QUIT[] = {
     END
 };
 
+/* 0x0056A988: the in-game QUIT's question. */
+static const struct menu_item PAGE_QUIT_IN_GAME[] = {
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 350, NULL, NULL, NULL },
+    { MENU_ITEM_QUESTION, MENU_FLAG_CENTRED, NULL, 1, NULL, 0, NULL, NULL, &QUESTION_QUIT },
+    END
+};
+
+/* 0x0056ACD0 */
+const struct menu_item g_menu_in_game[] = {
+    { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_PAGE, NULL, NULL },
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "LOAD", 5, PAGE_LOAD, 0, NULL, NULL, NULL },
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "OPTIONS", 7, PAGE_OPTIONS, 0, NULL, NULL, NULL },
+    { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "QUIT", 11, PAGE_QUIT_IN_GAME, 0, NULL, NULL, NULL },
+    { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 456, NULL, NULL, NULL },
+    { MENU_ITEM_FLAG, MENU_FLAG_CENTRED, "BACK", MENU_ACTION_RESUME, NULL, 0, NULL, NULL, NULL },
+    END
+};
+
 /* 0x0056ADC0 */
 const struct menu_item g_menu_main[] = {
     { MENU_ITEM_STYLE, 0, NULL, 0, NULL, 0, STYLE_MAIN, NULL, NULL },
     { MENU_ITEM_SET_Y, 0, NULL, 0, NULL, 368, NULL, NULL, NULL },
-    { MENU_ITEM_FLAG, MENU_FLAG_CENTRED, "START", 3, NULL, 0, NULL, NULL, NULL },
+    { MENU_ITEM_FLAG, MENU_FLAG_CENTRED, "START", MENU_ACTION_START, NULL, 0, NULL, NULL, NULL },
     { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED | MENU_FLAG_PARCHMENT, "LOAD", 5, PAGE_LOAD, 0, NULL, NULL, NULL },
     { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED | MENU_FLAG_PARCHMENT, "OPTIONS", 7, PAGE_OPTIONS, 0, NULL, NULL, NULL },
     { MENU_ITEM_BUTTON, MENU_FLAG_CENTRED, "QUIT", 11, PAGE_QUIT, 0, NULL, NULL, NULL },
@@ -131,6 +149,7 @@ static struct {
     const struct menu_item *stack[MENU_MAX_DEPTH];
     int depth;
     int parchment_depth;        /* the depth the parchment was opened at; 0 none */
+    int all_parchment;          /* every page is on the parchment */
     const int *style;
     int focus;                  /* index into targets, -1 none */
     int new_game;               /* 0x00692FA4, set by START */
@@ -385,6 +404,9 @@ static enum menu_result choose(const struct target *t)
     int action = item->action;
 
     if (item->type == MENU_ITEM_FLAG) {
+        if (action == MENU_ACTION_RESUME) {
+            return MENU_RESULT_RESUME;
+        }
         s.new_game = 1;
         return MENU_RESULT_NEW_GAME;
     }
@@ -425,8 +447,9 @@ static enum menu_result cancel(void)
     for (i = 0; i < s.target_count; i++) {
         const struct target *t = &s.targets[i];
 
-        if (t->item->type == MENU_ITEM_BACK || (t->item->type == MENU_ITEM_QUESTION
-                                                 && t->answer == 0)) {
+        /* Ours: the in-game menu's BACK is a flag that resumes. */
+        if (t->item->type == MENU_ITEM_BACK || (t->item->type == MENU_ITEM_QUESTION && t->answer == 0)
+            || (t->item->type == MENU_ITEM_FLAG && t->item->action == MENU_ACTION_RESUME)) {
             return choose(t);
         }
     }
@@ -435,7 +458,12 @@ static enum menu_result cancel(void)
 
 int menu_on_parchment(void)
 {
-    return s.parchment_depth != 0;
+    return s.all_parchment || s.parchment_depth != 0;
+}
+
+void menu_keep_parchment(void)
+{
+    s.all_parchment = 1;
 }
 
 /* silver.exe 0x00533C9C menu_run */

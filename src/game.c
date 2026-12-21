@@ -90,6 +90,7 @@ static struct {
     int fade;                   /* ticks of the fade still to run */
     int fading_out;
     int idle;                   /* 0x0055CA64: ticks left with no input before the intro */
+    int in_game_menu;           /* state 6's assets are loaded */
     int last_pointer_x, last_pointer_y;
 
     /* A full screen movie (game states 4 and 16). */
@@ -156,14 +157,21 @@ static void menu_palette(void)
     g.palette[0] = g.palette[1] = g.palette[2] = 0;
 }
 
-static void main_menu_close(void)
+static void menu_assets_load(void);
+
+static void menu_assets_free(void)
 {
-    smacker_close(&g.video);
     background_free(&g.parchment);
     font_free(&g.font);
     font_free(&g.small_font);
     sprite_bank_free(&g.cursor);
     text_free(&g.text);
+}
+
+static void main_menu_close(void)
+{
+    smacker_close(&g.video);
+    menu_assets_free();
     g.menu_open = 0;
 }
 
@@ -175,6 +183,22 @@ static void main_menu_enter(void)
     if (!smacker_open(&g.video, MENU_VIDEO)) {
         slv_fatal("Cannot read %s. Copy the game's files into data/ (README.md).", MENU_VIDEO);
     }
+    menu_assets_load();
+    if (!smacker_next(&g.video)) {
+        slv_fatal("%s is damaged", MENU_VIDEO);
+    }
+    g.video_clock = 0;
+    menu_open(g_menu_main, &g.font, &g.small_font, &g.text);
+    g.leaving = MENU_RESULT_NONE;
+    g.fade = FADE_TICKS;
+    g.fading_out = 0;
+    g.menu_open = 1;
+}
+
+/* The parchment, the fonts, the cursor and the global text: the main
+ * menu's and the in-game menu's. */
+static void menu_assets_load(void)
+{
     if (!background_load_raw(&g.parchment, MENU_PARCHMENT)) {
         slv_fatal("Cannot read %s", MENU_PARCHMENT);
     }
@@ -185,15 +209,6 @@ static void main_menu_enter(void)
     if (!text_load(&g.text, TEXT_GLOBAL)) {
         slv_fatal("Cannot read %s", TEXT_GLOBAL);
     }
-    if (!smacker_next(&g.video)) {
-        slv_fatal("%s is damaged", MENU_VIDEO);
-    }
-    g.video_clock = 0;
-    menu_open(g_menu_main, &g.font, &g.small_font, &g.text);
-    g.leaving = MENU_RESULT_NONE;
-    g.fade = FADE_TICKS;
-    g.fading_out = 0;
-    g.menu_open = 1;
 }
 
 static void draw_cursor(void)
@@ -1043,8 +1058,9 @@ static enum game_state in_game_tick(void)
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
     }
+    /* 0x00445229: Escape opens the in-game menu (state 6). */
     if (!gameover_active() && !piemenu_is_open() && !input_down(INPUT_STANCE) && input_pressed(INPUT_CANCEL)) {
-        return GAME_STATE_LEAVE_GAME;
+        return GAME_STATE_IN_GAME_MENU;
     }
     play_camera();
 
@@ -1127,6 +1143,50 @@ static enum game_state in_game_tick(void)
         return next;
     }
     return GAME_STATE_IN_GAME;
+}
+
+/* ---- the in-game menu --------------------------------------------------- */
+
+#define SFX_MENU_OPEN 0x60      /* 0x00534510 */
+
+/* silver.exe 0x00534454 and 0x0053447C (state 6): the page 0x0056ACD0
+ * on the parchment, the speech paused; menu_run's 4 goes back to the
+ * game, 2 (QUIT, then YES) leaves it (state 5). Not done: LOAD's save
+ * slots. */
+static enum game_state in_game_menu_tick(void)
+{
+    enum menu_result result;
+
+    if (!g.in_game_menu) {
+        load_fixed_palette();
+        menu_assets_load();
+        menu_open(g_menu_in_game, &g.font, &g.small_font, &g.text);
+        menu_keep_parchment();
+        stream_pause_all(1);            /* 0x0046AF0C speech_pause */
+        sfx_play(SFX_MENU_OPEN);
+        g.in_game_menu = 1;
+    }
+    result = menu_step();
+    screen_clear(0);
+    screen_draw_image(g.parchment.pixels, g.parchment.width, g.parchment.height, 0, 0);
+    menu_draw();
+    draw_cursor();
+    screen_draw_bars();
+    memcpy(g.palette, g.parchment.palette, sizeof(g.palette));
+    g.palette[0] = g.palette[1] = g.palette[2] = 0;     /* as menu_palette: the bars black */
+    screen_set_palette(g.palette);
+    if (result == MENU_RESULT_RESUME || result == MENU_RESULT_QUIT) {
+        menu_assets_free();
+        g.in_game_menu = 0;
+        if (result == MENU_RESULT_QUIT) {
+            stream_stop_all();
+            return GAME_STATE_LEAVE_GAME;
+        }
+        stream_pause_all(0);            /* 0x0046AF5C speech_go_on */
+        set_bright_palette();
+        return GAME_STATE_IN_GAME;
+    }
+    return GAME_STATE_IN_GAME_MENU;
 }
 
 /* ---- cut scenes --------------------------------------------------------- */
@@ -1328,6 +1388,9 @@ static void game_state_step(void)
     case GAME_STATE_PLAY_SMACKER:
         g.state = cut_smacker_tick();
         break;
+    case GAME_STATE_IN_GAME_MENU:
+        g.state = in_game_menu_tick();
+        break;
     case GAME_STATE_PLAY_GAME_AVI:
         g.state = cut_avi_tick();
         break;
@@ -1433,6 +1496,10 @@ int game_run(const struct game_options *opt)
     }
     if (g.menu_open) {
         main_menu_close();
+    }
+    if (g.in_game_menu) {
+        menu_assets_free();
+        g.in_game_menu = 0;
     }
     play_close();
     movie_close(g.movie);

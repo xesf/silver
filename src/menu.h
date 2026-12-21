@@ -55,6 +55,8 @@ enum menu_action {
     MENU_ACTION_NONE = 0,
     MENU_ACTION_QUIT = 1,
     MENU_ACTION_BACK = 2,
+    MENU_ACTION_START = 3,      /* a flag item: START */
+    MENU_ACTION_RESUME = 4,     /* a flag item: back to the game */
     MENU_ACTION_OPEN_FIRST = 5, /* 5 .. 11 open the item's page */
     MENU_ACTION_OPEN_LAST = 11
 };
@@ -64,7 +66,8 @@ enum menu_result {
     MENU_RESULT_NONE,
     MENU_RESULT_NEW_GAME,       /* START */
     MENU_RESULT_QUIT,           /* QUIT, then YES */
-    MENU_RESULT_IDLE_MOVIE      /* no input for a while: the intro (main_menu_tick's) */
+    MENU_RESULT_IDLE_MOVIE,     /* no input for a while: the intro (main_menu_tick's) */
+    MENU_RESULT_RESUME          /* the in-game menu's BACK: menu_run's 4 */
 };
 
 struct menu_item;
@@ -88,9 +91,16 @@ struct menu_item {
 /* The main menu's page (0x0056ADC0). */
 extern const struct menu_item g_menu_main[];
 
+/* The page Escape opens in the game, game state 6 (0x0056ACD0). */
+extern const struct menu_item g_menu_in_game[];
+
 /* Opens a menu at `page`. silver.exe 0x0053183C */
 void menu_open(const struct menu_item *page, const struct font *font,
                const struct font *small_font, const struct text_file *text);
+
+/* Every page on the parchment, as the in-game menu has them
+ * (menu_parchment_enter(1), 0x0053111C). Call after menu_open. */
+void menu_keep_parchment(void);
 
 /* Runs the menu one frame with the input of this frame. */
 enum menu_result menu_step(void);
