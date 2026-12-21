@@ -4464,12 +4464,14 @@
 1045850 heal
 1046100 heal
 1046350 heal
+# TownGate's bell, the code 3 2 1: a ring 47 to 91 ticks after the last,
+# the next digit's first 59 to 106 after the digit's last ring stops.
 1046700 spot 18
-1047102 spot 18
-1047192 spot 18
-1047339 spot 18
-1047432 spot 18
-1047579 spot 18
+1046798 spot 18
+1046860 spot 18
+1046977 spot 18
+1047039 spot 18
+1047156 spot 18
 1048000 fight
 1048150 heal
 1048250 fight
