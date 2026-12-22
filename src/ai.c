@@ -1838,6 +1838,8 @@ static void variant_dragade(u32 object)
 
 /* ---- variant 19: Apocalypse (ai_apoc.c) ---- */
 
+#define STATS_HEIGHT 0x30               /* the box's height (0x004EDA58) */
+#define STATS_NOW_HIT_POINTS 0x1C
 #define VARIANT_APOCALYPSE 19           /* 0x0053EA50, in Nether */
 #define NATIVE_CONVERSATION_BREAK 109   /* 0x0042D2D8 */
 #define NATIVE_CONVERSATION_RESUME 223  /* 0x0042D3AC */
@@ -1847,8 +1849,34 @@ static void variant_dragade(u32 object)
 enum {
     APOC_START = 0, APOC_INIT = 1, APOC_TAKE_OFF = 2, APOC_RISE = 3, APOC_PATH = 4, APOC_LAND = 5,
     APOC_LANDING = 6, APOC_LANDED = 7, APOC_RESUME = 8, APOC_TALKED = 9, APOC_TO_GROUND = 10,
-    APOC_GROUND = 11, APOC_FIGHT = 12
+    APOC_GROUND = 11, APOC_FIGHT = 12, APOC_LEAVES = 14, APOC_BREATH = 15, APOC_TO_PLATFORM = 16,
+    APOC_TO_FIRES = 17, APOC_FIRES = 18, APOC_NEXT = 19, APOC_BOLTS = 20, APOC_ALONE = 21,
+    APOC_ALONE_DOWN = 22, APOC_FALLS = 24, APOC_FALLEN = 25, APOC_COMES_BACK = 26
 };
+/* Record 2's parameters it uses, and its steps in a state (+0x1B4 +8). */
+#define APOC_PARAM_STEP (REC_PARAMS + 8)
+#define APOC_PARAM_COUNT (REC_PARAMS + 12)
+enum { BREATH_START, BREATH_TURN, BREATH_BLOWS, BREATH_ENDS, BREATH_DONE, BREATH_HIT };
+enum { FIRES_START, FIRES_TURN, FIRES_FLARE, FIRES_WAIT, FIRES_DONE, FIRES_HIT };
+enum { BOLTS_START, BOLTS_THROW, BOLTS_FIRST, BOLTS_SECOND, BOLTS_END, BOLTS_WAIT, BOLTS_DONE, BOLTS_HIT };
+#define APOC_ANIM_BREATH 13             /* general animations: 0x0053F63F, 0x0053FD0A */
+#define APOC_ANIM_FLY_HIT 0x15          /* "apflyhit" as it flies */
+#define APOC_ANIM_DIE 0x26
+#define APOC_ANIM_BOLTS 59              /* its own (0x0053F8B0) */
+#define APOC_FIGHT_TIME 200             /* the timer's units: on the ground (0x0053F417) */
+#define APOC_FLARE_TIME 6               /* 0x0053FDB8 */
+#define APOC_FIRES_TIME 15              /* 0x0053FE8C */
+#define APOC_BOLTS_TIME 20              /* 0x0053FA81 */
+#define APOC_FIRES_TIMES 3              /* 0x0053FEB5 */
+#define APOC_BOLT_FRAME_1 33.0f         /* the frames of the throw (0x0053F8D9, 0x0053F98F) */
+#define APOC_BOLT_FRAME_2 53.0f
+#define APOC_BOLT_FROM 0.75f            /* ours: of its height, for the bones 21 and 16 */
+#define APOC_TURN_SLOW 2.0f             /* degrees a tick: 0x200 / 256, and 0x400 */
+#define APOC_TURN_FAST 4.0f
+#define APOC_TURN_NEAR 10.0f            /* facing: 0xA00 / 256 */
+#define APOC_FALL_TICKS 2               /* 0x00540B7F */
+#define APOC_BACK_TICKS 90              /* 0x0053FFF5 */
+#define APOC_FLAGS_18_FALLEN 0x08800000u /* +0x1A 0x880, while it falls and comes back */
 #define APOC_ANIM_TAKE_OFF 57           /* its own general animations */
 #define APOC_ANIM_LAND 58
 #define APOC_RISE_STEP 1.0f             /* 0x0053EE5F: up a unit a tick as it takes off */
@@ -1879,11 +1907,40 @@ static const s32 APOC_PATH_DOWN[][3] = {        /* 0x0056BDC8 */
     { 126, 90, 1741 }
 };
 
+/* The three points between the platforms it throws from (0x0056BC08, in
+ * turn by 0x005402BC), and the seven it lands on (0x0056BD88,
+ * 0x00540308). */
+static const s32 APOC_PATH_PLATFORM[][3] = {
+    { 1300, -200, -170 }, { 0, -200, -170 }, { -900, -200, -170 }
+};
+static const s32 APOC_PATH_LAND[][3] = {
+    { 1073, 90, 1872 }, { 357, 90, 2653 }, { 164, 90, 1959 }, { -379, 90, 2699 }, { -559, 90, 2066 },
+    { -1177, 90, 1754 }, { -923, 90, 2734 }
+};
+static const s32 APOC_PATH_BACK[][3] = {        /* 0x0056BDA4: as it comes back */
+    { 101, 100, 113 }
+};
+#define APOC_PLATFORMS ((int)(sizeof(APOC_PATH_PLATFORM) / sizeof(APOC_PATH_PLATFORM[0])))
+#define APOC_LANDS ((int)(sizeof(APOC_PATH_LAND) / sizeof(APOC_PATH_LAND[0])))
+#define APOC_BREATHS 3
+#define APOC_BREATH_WAITS 5
+/* 0x0056BDEC: the waits between its breaths, a row in turn, to a 0. */
+static const s32 APOC_BREATH_WAIT[APOC_BREATHS][APOC_BREATH_WAITS] = {
+    { 5, 10, 8, 15, 0 }, { 4, 15, 12, 7, 0 }, { 3, 10, 10, 15, 0 }
+};
+
 static struct {
     const s32 (*path)[3];               /* 0x00693870 */
     int count;
     int then;                           /* AI +0x1B4 +4: the state after the flight */
     int after;                          /* +0x1B4: the state after the landing */
+    int platform, land;                 /* 0x00693868, 0x00693874: the next of each */
+    int breath, blown;                  /* 0x0069383C, 0x00693820: the row and its place */
+    int flares;                         /* 0x00693824 */
+    int landings;                       /* 0x00693834 */
+    int deaths;                         /* 0x00693840 */
+    s32 mark;                           /* 0x00693860, the timer */
+    u32 hits;                           /* ours: its hits so far (+0x1C bit 4 in the original) */
 } s_apoc;
 
 static void apoc_fly(u32 object, const s32 (*path)[3], int count, int then, int after)
@@ -1940,30 +1997,293 @@ static void apoc_path(u32 object)
     }
 }
 
+/* silver.exe 0x005402BC and 0x00540308: the next point to throw from,
+ * and the next to land on. */
+static void apoc_to_platform(u32 object, int then)
+{
+    apoc_fly(object, &APOC_PATH_PLATFORM[s_apoc.platform], 1, then, APOC_START);
+    s_apoc.platform = (s_apoc.platform + 1) % APOC_PLATFORMS;
+}
+
+static void apoc_to_land(u32 object, int after)
+{
+    apoc_fly(object, &APOC_PATH_LAND[s_apoc.land], 1, APOC_LAND, after);
+    s_apoc.land = (s_apoc.land + 1) % APOC_LANDS;
+}
+
+/* silver.exe 0x00540834 and 0x00540864: the timer (g_timer_now). */
+static void apoc_mark(void)
+{
+    s_apoc.mark = dialog_time();
+}
+
+static int apoc_past(s32 n)
+{
+    return dialog_time() - s_apoc.mark >= n;
+}
+
+/* silver.exe 0x005406B4: it turns to the hero, `step` degrees a tick;
+ * 1 when it faces them. */
+static int apoc_turn(int self, int hero, float step)
+{
+    struct object_view v, h;
+    float off;
+
+    if (hero < 0 || !object_view(self, &v) || !object_view(hero, &h)) {
+        return 0;
+    }
+    off = atan2f(h.position[0] - v.position[0], h.position[2] - v.position[2]) / DEGREES_RADIAN - v.angle;
+    off -= FULL_TURN_DEGREES * floorf(off / FULL_TURN_DEGREES + 0.5f);
+    if (fabsf(off) <= APOC_TURN_NEAR) {
+        return 1;
+    }
+    v.angle += off > 0 ? step : -step;
+    v.angle -= FULL_TURN_DEGREES * floorf(v.angle / FULL_TURN_DEGREES);
+    object_place(self, v.position, v.angle);
+    return 0;
+}
+
+/* A bolt at the hero (0x0053F98F). Ours: from its height, not a bone. */
+static void apoc_bolt(u32 object, int self, int hero)
+{
+    struct object_view v;
+
+    if (hero >= 0 && object_view(self, &v)) {
+        v.position[1] += (float)(s32)rd(rd(object + OBJECT_STATS) + STATS_HEIGHT) * APOC_BOLT_FROM;
+        projectile_fire(PROJECTILE_APOCALYPSE, self, v.position, hero, NULL);
+    }
+}
+
+static int apoc_ready(u32 object, int self)
+{
+    return rd(object + OBJECT_STATE) == OBJECT_STANDING && !combat_busy(self);
+}
+
+static int apoc_frame_past(int self, float n)
+{
+    const struct anim *a;
+    float frame;
+
+    return !combat_busy(self) || (charanim_playing(self, &a, &frame) && frame >= n);
+}
+
+/* State 15: it turns to the hero and breathes, by a row of waits. Not
+ * done: each breath's effect script (0x00592AE8's 17), so it does no
+ * harm yet. */
+static void apoc_breath(u32 object, u32 record, int self, int hero, int hit)
+{
+    int faces = apoc_turn(self, hero, APOC_TURN_SLOW);
+
+    if (hit) {
+        wr(record + APOC_PARAM_STEP, BREATH_HIT);
+    }
+    switch (rd(record + APOC_PARAM_STEP)) {
+    case BREATH_START:
+        wr(record + APOC_PARAM_STEP, BREATH_TURN);
+        break;
+    case BREATH_TURN:
+        if (faces) {
+            apoc_mark();
+            combat_play_general(self, APOC_ANIM_BREATH, OBJECT_STANDING);
+            s_apoc.blown = 0;
+            wr(record + APOC_PARAM_STEP, BREATH_BLOWS);
+        }
+        break;
+    case BREATH_BLOWS:
+        if (apoc_past(APOC_BREATH_WAIT[s_apoc.breath][s_apoc.blown])) {
+            apoc_mark();
+            if (APOC_BREATH_WAIT[s_apoc.breath][++s_apoc.blown] == 0) {
+                s_apoc.blown = 0;
+                s_apoc.breath = (s_apoc.breath + 1) % APOC_BREATHS;
+                wr(record + APOC_PARAM_STEP, BREATH_ENDS);
+            }
+        }
+        break;
+    case BREATH_ENDS:
+    case BREATH_HIT:
+        if (!combat_busy(self)) {
+            wr(record + APOC_PARAM_STEP, BREATH_DONE);
+        }
+        break;
+    default:
+        wr(record + REC_STATE, APOC_NEXT);
+        break;
+    }
+}
+
+/* State 18: three times it has the fire nearest the hero (of the five
+ * at 0x0056BE28, 0x005408A8) flare up, then lands. Not done: the fires
+ * (effect 20) and the flare's effect script (0x00592AE8's 19), so it
+ * does no harm yet. */
+static void apoc_fires(u32 object, u32 record, int self, int hero, int hit)
+{
+    int faces = apoc_turn(self, hero, APOC_TURN_FAST);
+
+    if (hit) {
+        wr(record + APOC_PARAM_STEP, FIRES_HIT);
+    }
+    switch (rd(record + APOC_PARAM_STEP)) {
+    case FIRES_START:
+        wr(record + APOC_PARAM_STEP, FIRES_TURN);
+        break;
+    case FIRES_TURN:
+        if (faces) {
+            apoc_mark();
+            combat_play_general(self, APOC_ANIM_BREATH, OBJECT_STANDING);
+            wr(record + APOC_PARAM_STEP, FIRES_FLARE);
+        }
+        break;
+    case FIRES_FLARE:
+        if (apoc_past(APOC_FLARE_TIME)) {
+            apoc_mark();
+            wr(record + APOC_PARAM_STEP, FIRES_WAIT);
+        }
+        break;
+    case FIRES_WAIT:
+        if (apoc_past(APOC_FIRES_TIME) && !combat_busy(self)) {
+            wr(record + APOC_PARAM_STEP, FIRES_DONE);
+        }
+        break;
+    case FIRES_HIT:
+        if (!combat_busy(self)) {
+            wr(record + APOC_PARAM_STEP, FIRES_DONE);
+        }
+        break;
+    default:
+        if (++s_apoc.flares >= APOC_FIRES_TIMES) {
+            apoc_to_land(object, APOC_GROUND);
+        } else {
+            wr(record + APOC_PARAM_STEP, FIRES_START);
+        }
+        break;
+    }
+}
+
+/* State 20: it throws two bolts at the hero, then goes on: after an odd
+ * landing it lands again, after an even one or a hit come the fires;
+ * once it has come back it only throws. */
+static void apoc_bolts(u32 object, u32 record, int self, int hero, int hit)
+{
+    int was_hit = 0;
+
+    apoc_turn(self, hero, APOC_TURN_FAST);
+    if (hit) {
+        wr(record + APOC_PARAM_STEP, BOLTS_HIT);
+    }
+    switch (rd(record + APOC_PARAM_STEP)) {
+    case BOLTS_START:
+        wr(record + APOC_PARAM_STEP, BOLTS_THROW);
+        break;
+    case BOLTS_THROW:
+        combat_play_general(self, APOC_ANIM_BOLTS, OBJECT_STANDING);
+        wr(record + APOC_PARAM_STEP, BOLTS_FIRST);
+        break;
+    case BOLTS_FIRST:
+        if (apoc_frame_past(self, APOC_BOLT_FRAME_1)) {
+            apoc_bolt(object, self, hero);
+            wr(record + APOC_PARAM_STEP, BOLTS_SECOND);
+        }
+        break;
+    case BOLTS_SECOND:
+        if (apoc_frame_past(self, APOC_BOLT_FRAME_2)) {
+            apoc_bolt(object, self, hero);
+            wr(record + APOC_PARAM_STEP, BOLTS_END);
+        }
+        break;
+    case BOLTS_END:
+        if (!combat_busy(self)) {
+            apoc_mark();
+            wr(record + APOC_PARAM_STEP, BOLTS_WAIT);
+        }
+        break;
+    case BOLTS_WAIT:
+        if (s_apoc.deaths != 0 || apoc_past(APOC_BOLTS_TIME)) {
+            wr(record + APOC_PARAM_STEP, BOLTS_DONE);
+        }
+        break;
+    case BOLTS_HIT:
+        if (combat_busy(self)) {
+            break;
+        }
+        was_hit = 1;
+        /* fall through */
+    default:
+        if (s_apoc.deaths != 0) {
+            wr(record + REC_STATE, APOC_NEXT);
+        } else if (was_hit) {
+            wr(record + REC_STATE, APOC_TO_FIRES);
+        } else if (s_apoc.landings & 1) {
+            apoc_to_land(object, APOC_GROUND);
+        } else {
+            apoc_to_platform(object, APOC_TO_PLATFORM);
+        }
+        break;
+    }
+}
+
+/* silver.exe 0x005409FC, its death routine: the first time it falls,
+ * comes back with one hit point and throws bolts from the middle; the
+ * second is its end. Ours: the end is the common death, not states 27
+ * and 28 (its light 0x0041F808 and effect scripts), and nothing hurts
+ * it as it comes back. */
+static int apoc_death(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT), stats = rd(object + OBJECT_STATS);
+    u32 state = rd(record + REC_STATE);
+    int self = object_index(object);
+
+    if (state >= APOC_FALLS && state <= APOC_COMES_BACK) {
+        wr(stats + STATS_NOW_HIT_POINTS, 1);
+        return 1;
+    }
+    combat_stop(self);
+    movement_forget(self);
+    if (s_apoc.deaths++ != 0) {
+        return 0;
+    }
+    slv_log("ai: Apocalypse falls, and comes back\n");
+    wr(object + OBJECT_STATE, OBJECT_STANDING);
+    wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) | APOC_FLAGS_18_FALLEN);
+    wr(stats + STATS_NOW_HIT_POINTS, 1);
+    wr(record + APOC_PARAM_COUNT, APOC_FALL_TICKS);
+    wr(record + REC_STATE, APOC_FALLS);
+    return 1;
+}
+
 /* silver.exe 0x0053EA50 ai_variant_apocalypse: variant 19, Apocalypse in Nether. It
  * flies in by its path, lands, has the conversation go on (state 8) and
  * gives the player control when it ends (state 9), which Nether's
  * script waits for; then it flies off and down to the ground (state
- * 10) to fight. Not done: state 0's five fires (effect 20 at
- * 0x0056BE28), the music, the death routine 0x005409FC, the sounds and
- * effect scripts of the landing, its turn to the hero (0x005406B4) and
- * states 11 to 28, its fight: the flights to the platforms, the bolts
- * (kind 48), the fires, its being open to hits only in state 12. Ours
- * fights as the hounds do once it is down. */
+ * 10). It fights there a while (12), takes off and breathes (14, 15),
+ * throws bolts from between the platforms (19, 20), has the fires flare
+ * (16 to 18), lands and starts again. Not done: state 0's five fires
+ * (effect 20 at 0x0056BE28), the music, the sounds and effect scripts,
+ * its call after a special move (state 13), and the heroes all down
+ * (states 22 and 23, a walk). On the ground ours fights as the hounds
+ * do, where the original's other behaviours do. */
 static void variant_apocalypse(u32 object)
 {
     u32 record = record_of(object, BEHAVIOUR_FIGHT);
-    int self = object_index(object);
+    int self = object_index(object), hero = object_first_selected(), hit;
+    u32 hits = rd(rd(object + OBJECT_PART_70) + PART_70_HITS), count;
     struct object_view v;
 
     if (combat_dying(self)) {
         return;
+    }
+    hit = hits != s_apoc.hits;
+    s_apoc.hits = hits;
+    if (hit && ai_fights_alone(object) && !(rd(object + OBJECT_FLAGS_18) & APOC_FLAGS_18_FALLEN)
+        && rd(record + REC_STATE) >= APOC_BREATH) {
+        combat_play_general(self, APOC_ANIM_FLY_HIT, OBJECT_STANDING);
     }
     switch (rd(record + REC_STATE)) {
     case APOC_START:
         wr(record + REC_STATE, APOC_INIT);
         break;
     case APOC_INIT:
+        memset(&s_apoc, 0, sizeof(s_apoc));
+        s_apoc.hits = hits;
         apoc_fly(object, APOC_PATH_INTRO, (int)(sizeof(APOC_PATH_INTRO) / sizeof(APOC_PATH_INTRO[0])),
                  APOC_LAND, APOC_RESUME);
         break;
@@ -2019,12 +2339,88 @@ static void variant_apocalypse(u32 object)
                  APOC_LAND, APOC_GROUND);
         break;
     case APOC_GROUND:
+        s_apoc.landings++;
+        apoc_mark();
         wr(record + REC_STATE, APOC_FIGHT);
         break;
-    default:
+    case APOC_FIGHT:
+        if (hero >= 0 && apoc_past(APOC_FIGHT_TIME) && apoc_ready(object, self)) {
+            combat_stop(self);
+            movement_forget(self);
+            wr(record + REC_STATE, APOC_LEAVES);
+            break;
+        }
+        if (hero >= 0) {
+            wr(block_of(object) + AI_TARGET, object_address(hero));
+        }
         variant_hound(object);
+        return;
+    case APOC_LEAVES:
+        if (apoc_ready(object, self)) {
+            wr(record + APOC_PARAM_STEP, BREATH_START);
+            apoc_fly(object, NULL, 0, APOC_BREATH, APOC_START);
+        }
+        break;
+    case APOC_BREATH:
+        apoc_breath(object, record, self, hero, hit);
+        break;
+    case APOC_TO_PLATFORM:
+        if (apoc_ready(object, self)) {
+            wr(record + APOC_PARAM_STEP, FIRES_START);
+            s_apoc.flares = 0;
+            apoc_to_platform(object, APOC_FIRES);
+        }
+        break;
+    case APOC_TO_FIRES:
+        wr(record + APOC_PARAM_STEP, FIRES_START);
+        s_apoc.flares = 0;
+        wr(record + REC_STATE, APOC_FIRES);
+        break;
+    case APOC_FIRES:
+        apoc_fires(object, record, self, hero, hit);
+        break;
+    case APOC_NEXT:
+        if (apoc_ready(object, self)) {
+            wr(record + APOC_PARAM_STEP, BOLTS_START);
+            if (s_apoc.deaths != 0) {
+                wr(record + REC_STATE, APOC_BOLTS);
+            } else {
+                apoc_to_platform(object, APOC_BOLTS);
+            }
+        }
+        break;
+    case APOC_BOLTS:
+        apoc_bolts(object, record, self, hero, hit);
+        break;
+    case APOC_FALLS:
+        count = rd(record + APOC_PARAM_COUNT);
+        wr(record + APOC_PARAM_COUNT, count - 1);
+        if (count == 0) {
+            combat_play_general(self, rd(object + OBJECT_FLAGS) & APOC_OBJECT_FLYING ? APOC_ANIM_FLY_HIT : APOC_ANIM_DIE,
+                                OBJECT_STANDING);
+            wr(record + REC_STATE, APOC_FALLEN);
+        }
+        break;
+    case APOC_FALLEN:
+        if (!combat_busy(self)) {
+            wr(record + APOC_PARAM_COUNT, APOC_BACK_TICKS);
+            apoc_fly(object, APOC_PATH_BACK, 1, APOC_COMES_BACK, APOC_START);
+        }
+        break;
+    case APOC_COMES_BACK:
+        count = rd(record + APOC_PARAM_COUNT);
+        wr(record + APOC_PARAM_COUNT, count - 1);
+        if (count == 0) {
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~APOC_FLAGS_18_FALLEN);
+            wr(record + REC_STATE, APOC_NEXT);
+        }
+        break;
+    default:
         break;
     }
+    /* 0x005400F6: but on the ground, its other behaviours wait. */
+    wr(block_of(object) + AI_TARGET, 0);
+    wr(block_of(object) + AI_BREAK, 1);
 }
 
 /* ---- variant 11: the blue draco (ai_drag.c) ---- */
@@ -2145,7 +2541,6 @@ static void variant_draco(u32 object)
 #define DEMON_STRIKE_REACH 500          /* 0x004A0FEB: that far about its target */
 #define DEMON_HAND 0.75f                /* ours: its shots leave there, as its hand bones
                                          * (model +4's +0x4C and +0x5C) are not read */
-#define STATS_HEIGHT 0x30               /* the box's height (0x004EDA58) */
 #define PART_70_SHOT_KIND 0x134         /* the kind of the last projectile that hit it */
 #define PART_70_SHOT_BY 0x130
 #define SHOT_NONE ((u32)-1)
@@ -2504,7 +2899,6 @@ static void variant_demon(u32 object)
 #define FIRE_RACE 0x17                  /* its sounds' list (sfxdefs) */
 #define OBJECT_KIND_BITS 0x10           /* an object's +0x10 */
 #define STATS_MOST_HIT_POINTS 0x24
-#define STATS_NOW_HIT_POINTS 0x1C
 #define STATS_34 0x34                   /* not named: four times it, the far throw's least distance */
 #define OBJECT_STATE_STANDS 13
 #define OBJECT_STATE_BUSY 0xFF          /* 0x0049D446: set while its animation plays */
@@ -2956,7 +3350,15 @@ static void variant_fire(u32 object)
 int ai_fights_alone(u32 object)
 {
     return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
-        && (rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON || rd(block_of(object) + AI_VARIANT) == VARIANT_FIRE);
+        && (rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON || rd(block_of(object) + AI_VARIANT) == VARIANT_FIRE
+            || (rd(block_of(object) + AI_VARIANT) == VARIANT_APOCALYPSE
+                && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_STATE) != APOC_FIGHT));
+}
+
+int ai_death(u32 object)
+{
+    return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
+        && rd(block_of(object) + AI_VARIANT) == VARIANT_APOCALYPSE && apoc_death(object);
 }
 
 /* silver.exe 0x004A15A8: f301(demon), the demon waiting comes: sound 8,

@@ -62,7 +62,10 @@ static const struct {
     { LIFE_FOREVER, 80, 45.0f }, { LIFE_FOREVER, 40, 45.0f }, { LIFE_FOREVER, 40, 35.0f },
     { LIFE_FOREVER, 40, 35.0f }, { LIFE_FOREVER, 40, 35.0f }, { LIFE_FOREVER, 40, 60.0f },
     { LIFE_FOREVER, 80, 35.0f }, { LIFE_FOREVER, 30, 35.0f }, { LIFE_FOREVER, 60, 140.0f },
-    { 250, 60, 0.0f },
+    { 250, 60, 0.0f }, { LIFE_FOREVER, 80, 40.0f }, { LIFE_FOREVER, 40, 60.0f },
+    { 20, 40, 0.0f }, { 50, 40, 0.0f }, { LIFE_FOREVER, 40, 30.0f },
+    { LIFE_FOREVER, 50, 35.0f }, { LIFE_FOREVER, 40, 30.0f }, { LIFE_FOREVER, 80, 70.0f },
+    { LIFE_FOREVER, 40, 35.0f }, { 30, 40, 0.0f },
 };
 
 static struct projectile {

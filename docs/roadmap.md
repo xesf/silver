@@ -94,8 +94,8 @@ BLACK_2's canal and its far-bank archers (magic), the Anelectus from
 KINGHD_3 and the blood falls drained, Rend in BLACJOHN, the palace's
 gate, S_ROOM_2's levers and cell, S_ROOM_3's teleport, the throne room:
 Silver's bolt at William, Silver and his orb beaten; Nether, where
-Apocalypse flies in, talks and fights (variant 19: its flight in and
-landing done, its fight on the ground as the hounds'); the outro: the
+Apocalypse flies in, talks and fights (variant 19: on the ground,
+from the air with its bolts, its fall and return); the outro: the
 heroes brought back (engine function 221), the run from the collapsing
 palace, the ship and OUTCOMP.AVI, engine function 38 and the credits
 (game state 14: the scrolling text, the pictures of levels/credit at
@@ -108,8 +108,8 @@ a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
 Next: that stretch in the test route, one route from the start to the
-end; Apocalypse's fight (states 11 to 28: the platforms, the bolts, the
-fires) and Rend's variant 18; the orbs' effects on the ground (they are drawn: a sprite item's
+end; the effect scripts (Apocalypse's breath and fires do no harm without
+them) and Rend's variant 18; the orbs' effects on the ground (they are drawn: a sprite item's
 animation, `src/actors.c`); the rest of the player's
 magic (the bolts are done: an attack with an orb readied casts at the
 nearest foe; not yet the casts at oneself or a friend, life and time,

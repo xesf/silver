@@ -8,7 +8,7 @@
 
 #include "silver.h"
 
-#define PROJECTILE_KINDS 40             /* the kind table 0x00566680 */
+#define PROJECTILE_KINDS 50             /* the kind table 0x00566680 */
 
 /* The kinds the engine's routines fire (the first argument of
  * 0x004E9EC8). */
@@ -17,6 +17,8 @@
 #define PROJECTILE_FIRE_SWORD 8         /* the fire sword's, 0x32 */
 #define PROJECTILE_LIGHTNING 9          /* the lightning staff's, 0x34 */
 #define PROJECTILE_DEMON_HANDS 10       /* the demon's (0x004A1199, 0x004A1243) */
+
+#define PROJECTILE_APOCALYPSE 48        /* Apocalypse's bolts (0x0053F98F, 0x0053FA45) */
 
 /* Character `caster` (a pool index) fires a projectile of `kind` from
  * `from` at character `target`, or at point `to` when target is -1.

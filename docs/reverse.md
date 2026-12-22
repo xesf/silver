@@ -2225,6 +2225,21 @@ that walked its AI list to the end goes on (`0x00511710`).
   variant 19 Apocalypse's (`ai_variant_apocalypse` `0x0053EA50`,
   ai_apoc.c): its state 8 resumes the conversation, and state 9 gives
   the player control (1) when it ends, which Nether's script waits for.
+  The fight: 11 and 12 on the ground, open to its other behaviours, for
+  200 of the timer (`apoc_timer_mark` `0x00540834`, `apoc_timer_past`
+  `0x00540864`; 13 after a special move); 14 takes off; 15 turns to the
+  hero (`apoc_turn` `0x005406B4`) and breathes by a row of waits
+  (`0x0056BDEC`), each the effect script 17 of `0x00592AE8`; 19 flies to
+  one of three points (`apoc_next_platform` `0x005402BC`); 20 throws two
+  bolts (projectile 48, frames 33 and 53 of its animation 59, from bones
+  21 and 16), then after an odd landing lands (`apoc_next_landing`
+  `0x00540308`, seven points), else 16 and 18: three times the nearest
+  of five fires (`0x0056BE28`, `apoc_nearest_fire` `0x005408A8`) flares,
+  effect script 19. A hit in the air goes to 17 and 18. 21 to 23: no
+  hero left. `apoc_death` (`0x005409FC`): the first time 24 to 26, back
+  with one hit point to throw bolts from the middle; then 27 and 28.
+  `apoc_take_off` `0x0054013C`, `apoc_land` `0x00540224`,
+  `apoc_path_tick` `0x005405A4`.
 - Engine function 221 (`history_bring_all_back` `0x0051FA00`) brings
   back every character kept for no scene (engine function 51): the
   outro's E_Throne gets back the heroes the throne room set aside.

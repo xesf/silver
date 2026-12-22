@@ -74,6 +74,11 @@ u32 ai_running_mask(u32 object);
  * demon, behaviour 2's variant 2): it neither fights back nor reels. */
 int ai_fights_alone(u32 object);
 
+/* A character with no hit points left whose behaviour has a death
+ * routine of its own (part +0x70's +0x154): 1 when it took the death,
+ * and the character goes on. */
+int ai_death(u32 object);
+
 #define AI_BEHAVIOUR_MELEE 9        /* closes in and strikes (0x004AFD50) */
 
 /* A generator's character with a behaviour value (its token 6):
