@@ -93,8 +93,9 @@ moves and shots go to the nearest foe; L1 in the stance chooses the
 next one in reach (ours), and the original's combat pointer (frame
 12) floats above the target. In the stance X attacks when let go;
 held still 20 ticks (the original's left button) it makes the special
-move of the scroll readied, with a sword in hand. Its power cost is not
-taken yet.
+move of the scroll readied, with a sword in hand. A use takes the
+scroll's power, which comes back over time (Web of Death: about 47 s);
+until then the move is refused.
 
 The heroes (`object.c`, the original's keys, `0x004B7210`): alone, the
 next hero takes the place of the selected one, which then follows it

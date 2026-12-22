@@ -2268,8 +2268,24 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`0x004D8717`) uses another size for the bearer (ours: a blow from in
   front is stopped). The left held still 20 ticks calls
   `char_special_move` (`0x004B4194`): with a sword (+0xF0, kind 1) and
-  the scroll readied (+0x108; `item_use_cost` `0x0050374C` takes its
-  power cost, entry +0x40, from the character's store, and answers 3),
+  the item readied (+0x108) and `item_use_cost` (`0x0050374C`)
+  answering 3. An item's cost (entry +0x40) is {gain, need, byte +8,
+  byte +9}; `items_load` (`0x004464F0`) makes the gain 1 / (gain x 6)
+  and the need need / 100 (`0x0057BD0C`, `0x0057BD14`), only on a new
+  load, so a saved game keeps them scaled. A scroll's power (kind 10)
+  is the character's, statistics +0xE0 + 4 x (place - 0x80000), with
+  flags at +0x100 + 4 x slot (4 used, 8 full, 0x10 charged); another
+  item's is its own +0x168, flags +0x16C. A use takes the need when
+  charged, or when the first selected hero uses it and byte +8's sign
+  is clear; else 2 when byte +9's sign is set, 0 for a character not a
+  hero. A hero's use counts down the counter (+0x44 +4). Each hero has
+  a timed event (`scrolls_recharge_start` `0x004F6590`, from
+  `object_new_character`, every tick, priority 0x97) running
+  `scrolls_recharge` (`0x004F65D4`): unless the control is 2 or 4
+  (`control_lets_time_run` `0x004B69D4`), every kind 10 item in the
+  global pie's SPECIALS node (+0xF80) gets `scroll_recharge`
+  (`0x004F679C`): when byte +9's sign is set, the gain added, charged
+  from the need, at most 1, at least 0. Then
   the scroll's icon (+0x34) picks the move: 0x60 .. 0x68 moves 20 .. 24
   (`special_move_20` `0x005380C0`, `0x00538218`, `0x00538370`,
   `0x0053857C`, `0x005386D4`), 0x6A move 26 (`0x00538928`), 0x6C move

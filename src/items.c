@@ -35,9 +35,13 @@ void items_free(void)
     script_set_variable(SCRIPT_VAR_ITEM_COUNT, 0);
 }
 
-/* silver.exe 0x004464F0 items_load. Not done: the original also scales
- * each item's +0x40 pair of floats, and stops on a weapon (+4 = 1)
- * without its statistics (+0x50): "Weapon '%s' Has No Weapon Stats". */
+#define COST_GAIN_SCALE 6.0         /* 0x0057BD0C: a cost's first float becomes 1 / (it x this) */
+#define COST_NEED_SCALE 100.0       /* 0x0057BD14: its second, it / this */
+
+/* silver.exe 0x004464F0 items_load: each cost (ITEM_COST) scaled, a
+ * gain each tick and the power a use needs (combat.c). Not done: it
+ * stops on a weapon (+4 = 1) without its statistics (+0x50): "Weapon
+ * '%s' Has No Weapon Stats". */
 int items_load(void)
 {
     u32 table;
@@ -57,6 +61,12 @@ int items_load(void)
     while (count < ITEMS_MAX
            && (entry = script_memory(table + (u32)count * ITEM_ENTRY, ITEM_ENTRY)) != NULL
            && rd_u32(entry + ITEM_PLACE) != ITEM_END) {
+        u8 *cost = rd_u32(entry + ITEM_COST) != 0 ? script_memory(rd_u32(entry + ITEM_COST), 8) : NULL;
+
+        if (cost != NULL) {
+            wr_f32(cost, (float)(1.0 / (rd_f32(cost) * COST_GAIN_SCALE)));
+            wr_f32(cost + 4, (float)(rd_f32(cost + 4) / COST_NEED_SCALE));
+        }
         count++;
     }
     script_set_variable(SCRIPT_VAR_ITEM_COUNT, count);

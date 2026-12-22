@@ -38,6 +38,7 @@
 #define ITEM_TOKEN 0x24
 #define ITEM_SHOWN 0x28
 #define ITEM_ICON 0x34
+#define ITEM_COST 0x40              /* the cost of a use, or 0 (item_use_cost 0x0050374C) */
 #define ITEM_COUNTER 0x44
 #define ITEM_STATS 0x50
 #define ITEM_STACKED 0x54

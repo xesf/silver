@@ -612,12 +612,142 @@ int combat_shield(int index, int up)
     return play(index, GEN_SHIELD_DOWN, 1, STATE_STANDING);
 }
 
+/* An item's cost (ITEM_COST): */
+#define COST_GAIN 0x00              /* float: the power a tick gives back (0x004F679C) */
+#define COST_NEED 0x04              /* float: a use takes it, and the power is charged from it */
+#define COST_FREE 0x08              /* byte: sign bit clear, the first selected hero uses it uncharged */
+#define COST_CHARGES 0x09           /* byte: sign bit set, it recharges, and is refused uncharged */
+#define COST_SIGN 0x80
+/* A scroll's power is the character's: its place (0x80000 + slot) picks
+ * one of eight floats in the statistics, each with a word of flags. */
+#define SCROLL_PLACE_FIRST 0x80000u
+#define SCROLL_SLOTS 8
+#define STATS_SCROLL_POWER 0xE0     /* object.c's eight floats of 1 */
+#define STATS_SCROLL_FLAGS 0x100
+/* Another item keeps its own, in the item object. */
+#define ITEM_POWER 0x168            /* float */
+#define ITEM_POWER_FLAGS 0x16C
+#define POWER_USED 0x04             /* set by a use */
+#define POWER_FULL 0x08             /* at 1 */
+#define POWER_CHARGED 0x10          /* at the cost's COST_NEED */
+#define POWER_MOST 1.0f
+#define COUNTER_NOW 4               /* an item's counter: {most, now, gives} */
+#define COST_REFUSED 2              /* item_use_cost's answers */
+#define COST_PAID 3
+
+/* The power word of a use: a scroll's in the character's statistics,
+ * another's in the item. NULL when there is none. */
+static u8 *power_of(u32 item, u32 character, int flags)
+{
+    u32 entry = get(item + ITEM_OBJECT_ENTRY), slot;
+
+    if (get(entry + ITEM_KIND) != ITEM_KIND_SCROLL) {
+        return script_memory(item + (flags ? ITEM_POWER_FLAGS : ITEM_POWER), 4);
+    }
+    slot = get(entry + ITEM_PLACE) - SCROLL_PLACE_FIRST;
+    if (slot >= SCROLL_SLOTS || get(character + OBJECT_STATS) == 0) {
+        return NULL;
+    }
+    return script_memory(get(character + OBJECT_STATS) + (flags ? STATS_SCROLL_FLAGS : STATS_SCROLL_POWER) + 4 * slot, 4);
+}
+
+/* silver.exe 0x0050374C item_use_cost: a use of the item by the
+ * character. Its cost is taken when charged, or for nothing from the
+ * first selected hero when the cost allows; else refused (COST_REFUSED)
+ * when it charges, or 0 for a character not a hero. A hero's use counts
+ * down the item's counter. COST_PAID when it may go on. Not done: the
+ * 0x00565E74 character's icon 0x2E answers 0, and the counter's
+ * display (0x005080F8). */
+static int item_use_cost(u32 item, u32 character)
+{
+    u32 entry = get(item + ITEM_OBJECT_ENTRY), cost = get(entry + ITEM_COST), counter = get(entry + ITEM_COUNTER);
+    int hero = (get(character + OBJECT_FLAGS) & OBJECT_FLAG_HERO) != 0;
+    int index = object_first_selected();
+
+    if (cost != 0) {
+        const u8 *c = script_memory(cost, COST_CHARGES + 1);
+        u8 *power = power_of(item, character, 0), *flags = power_of(item, character, 1);
+        int free_use = index >= 0 && object_address(index) == character && !(c[COST_FREE] & COST_SIGN);
+
+        if (power == NULL || flags == NULL) {
+            return 0;
+        }
+        if ((flags[0] & POWER_CHARGED) || free_use) {
+            wr_f32(power, rd_f32(power) - rd_f32(c + COST_NEED));
+            flags[0] |= POWER_USED;
+        } else if (c[COST_CHARGES] & COST_SIGN) {
+            return COST_REFUSED;
+        } else if (!hero) {
+            return 0;
+        }
+    }
+    if (counter != 0 && hero) {
+        u8 *now = script_memory(counter + COUNTER_NOW, 4);
+
+        wr_u32(now, rd_u32(now) - 1);
+    }
+    return COST_PAID;
+}
+
+/* silver.exe 0x004F679C: a tick of a scroll's power back, when its cost
+ * charges: up to 1, charged from COST_NEED. Not done: the sound and
+ * the item shown when the selected hero's gets charged. */
+static void scroll_recharge(u32 character, u32 item)
+{
+    u32 cost = get(get(item + ITEM_OBJECT_ENTRY) + ITEM_COST);
+    const u8 *c = cost != 0 ? script_memory(cost, COST_CHARGES + 1) : NULL;
+    u8 *power = power_of(item, character, 0), *flags = power_of(item, character, 1);
+    float p;
+
+    if (c == NULL || power == NULL || flags == NULL || !(c[COST_CHARGES] & COST_SIGN)) {
+        return;
+    }
+    p = rd_f32(power) + rd_f32(c + COST_GAIN);  /* 0x005600F4 (magic for nothing) is never set */
+    flags[0] = (u8)(p >= rd_f32(c + COST_NEED) ? flags[0] | POWER_CHARGED : flags[0] & ~POWER_CHARGED);
+    if (p >= POWER_MOST) {
+        p = POWER_MOST;
+        flags[0] |= POWER_FULL;
+    } else {
+        flags[0] &= (u8)~POWER_FULL;
+    }
+    wr_f32(power, p < 0 ? 0 : p);
+}
+
+/* silver.exe 0x004F65D4: each hero's timed event (0x004F6590, each
+ * tick): the scrolls in the party's SPECIALS node recharge, but not in
+ * a cutscene or a conversation (0x004B69D4). */
+static void scrolls_recharge(void)
+{
+    int i, octant, k;
+
+    if (control_mode() == CONTROL_2 || control_mode() == CONTROL_DIALOG) {
+        return;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 address = object_address(i);
+
+        if (address == 0 || !(get(address + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
+            continue;
+        }
+        for (octant = 0; octant < PIE_OCTANTS; octant++) {
+            u32 items[PIE_OCTANT_ITEMS];
+
+            pie_octant(0, PIE_SPECIALS, octant, items);
+            for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+                if (items[k] != 0 && get(get(items[k] + ITEM_OBJECT_ENTRY) + ITEM_KIND) == ITEM_KIND_SCROLL) {
+                    scroll_recharge(address, items[k]);
+                }
+            }
+        }
+    }
+}
+
 /* silver.exe 0x004B4194 char_special_move: with a sword (kind 1) in
- * hand and a scroll readied (+0x108), the scroll's icon picks the move
- * (0x005380C0 .. 0x00538B7C, each "move kind, its animation, attack").
- * Not done: the scroll's power cost (0x0050374C, entry +0x40, the
- * character's store at +0x6C), state 34, icon 0x6E's cast (0x00515BE4)
- * and 0x6C's +0x80 +0x118 = 16. */
+ * hand and an item readied (+0x108) whose use is paid (item_use_cost),
+ * the item's icon picks the move (0x005380C0 .. 0x00538B7C, each "move
+ * kind, its animation, attack"). Ours pays only for a move it makes.
+ * Not done: state 34, icon 0x6E's cast (0x00515BE4) and 0x6C's +0x80
+ * +0x118 = 16. */
 static const struct { u32 icon; int kind; } SPECIAL_MOVES[] = {
     { 0x60, 20 }, { 0x62, 21 }, { 0x64, 22 }, { 0x66, 23 }, { 0x68, 24 }, { 0x6A, 26 }, { 0x6C, 25 }
 };
@@ -636,6 +766,13 @@ int combat_special(int index, const float point[3])
     icon = get(get(scroll + ITEM_OBJECT_ENTRY) + ITEM_ICON);
     for (i = 0; i < sizeof(SPECIAL_MOVES) / sizeof(SPECIAL_MOVES[0]); i++) {
         if (SPECIAL_MOVES[i].icon == icon) {
+            int paid = item_use_cost(scroll, address);
+
+            if (paid != COST_PAID) {
+                slv_log("combat: %s's special move refused (%d)\n", (const char *)script_memory(address + OBJECT_NAME, 1),
+                        paid);
+                return 0;
+            }
             slv_log("combat: %s's special move %d\n", (const char *)script_memory(address + OBJECT_NAME, 1),
                     SPECIAL_MOVES[i].kind);
             return combat_move(index, SPECIAL_MOVES[i].kind, point);
@@ -1143,6 +1280,7 @@ void combat_tick(void)
 {
     int i;
 
+    scrolls_recharge();
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         struct mover *m = &s_moves[i];
         const struct anim *a;
