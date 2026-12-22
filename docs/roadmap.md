@@ -109,8 +109,8 @@ arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: 
 are in no file of the game (the Steam intro plays).
 Next: that stretch in the test route, one route from the start to the
 end; Apocalypse's fight (states 11 to 28: the platforms, the bolts, the
-fires) and Rend's variant 18; the orbs drawn on the ground
-(sprites/orbs.SPR); the rest of the player's
+fires) and Rend's variant 18; the orbs' effects on the ground (they are drawn: a sprite item's
+animation, `src/actors.c`); the rest of the player's
 magic (the bolts are done: an attack with an orb readied casts at the
 nearest foe; not yet the casts at oneself or a friend, life and time,
 0x005228C4, nor acid's level 3 spread); the bosses' variants and behaviours still missing (variant

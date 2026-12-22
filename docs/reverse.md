@@ -1743,6 +1743,16 @@ that walked its AI list to the end goes on (`0x00511710`).
   0x18, the icon of variable 97 (`0x0068D640`, a byte offset in the
   icon table `0x00568004`; 0x20000 none, set at a scene's start
   `0x004BB599`; ADESEW02 sets 428) 13, 20 pixels from the pointer.
+- Items lying as sprites (`item_body_new` `0x004F455C`): an entry
+  whose flags (+8) have 0x100 is drawn from the sprite bank of the
+  flags' low byte, animation +0x48 (`sprite_instance_new`
+  `0x0044A338`, `sprite_anim_start` `0x0044A788`; `sprite_anim_tick`
+  `0x0044A7D8` runs it: a frame each field4 ticks of
+  `0x005C9AEC`, which adds the whole ticks of each frame `0x00444ECF`;
+  commands 1 goto, 4 end, 5 and 6 set words, 7 a random entry), sized
+  by +0x3C (`0x0044A3E4`). The eight orbs (items 0 to 7: fireorb ..
+  lightorb) also make an effect (`0x00417A98`, light `0x0041F808`);
+  the others (the Magic orb, ORBS) have ORBS' animation 1 under them.
 - GNOLAST: engine function 175 counts only the items in ITEM_L, the
   world's list: an item joins it when made or put down (`0x004FF224`,
   its node at +0x104) and leaves when picked up (`0x004F5A85`); ours

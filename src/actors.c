@@ -8,13 +8,16 @@
 #include <strings.h>
 
 #include "actors.h"
+#include "banks.h"
 #include "charanim.h"
+#include "clock.h"
 #include "ground.h"
 #include "movement.h"
 #include "object.h"
 #include "items.h"
 #include "pie.h"
 #include "script.h"
+#include "sprite.h"
 #include "util.h"
 
 #define CAST_MAX 48                 /* characters loaded at once */
@@ -191,6 +194,55 @@ static int held_parts(int index, const struct cast *holder, const float *place, 
     return count;
 }
 
+/* silver.exe 0x004F455C item_body_new: an item whose entry's flags
+ * have ITEM_FLAG_SPRITE lies as a sprite, its bank the flags' low byte
+ * and its animation the entry's ITEM_SPRITE_ANIM, run by 0x0044A7D8: a
+ * frame every field4 ticks (of 0x005C9AEC, which adds the game's whole
+ * ticks, 0x00444ECF). Ours: the sprite's foot on the item's point; a
+ * GOTO goes back to the first entry (its argument is not decoded). Not
+ * done: its size (entry +0x3C, 0x0044A3E4), the orbs' effect
+ * (0x00417A98, light's 0x0041F808) and ORBS' anim 1 under the others.
+ * 0 when the item is not a sprite. */
+static int draw_sprite_item(int slot, const struct camera *cam, struct render3d_target *target)
+{
+    u32 item = ground_item(slot), entry = item != 0 ? word(item + ITEM_OBJECT_ENTRY) : 0;
+    u32 flags = entry != 0 ? word(entry + ITEM_FLAGS) : 0;
+    const struct sprite_bank *bank;
+    const struct sprite_anim *anim;
+    const struct sprite_frame *f;
+    struct ground_view g;
+    float px, py, depth;
+    int frames, step, frame, x, y;
+
+    if (!(flags & ITEM_FLAG_SPRITE)) {
+        return 0;
+    }
+    target->drawn_x0 = target->drawn_x1 = 0;
+    bank = banks_get((int)(flags & ITEM_FLAG_BANK));
+    if (bank == NULL || word(entry + ITEM_SPRITE_ANIM) >= (u32)bank->anim_count || !ground_view(slot, &g)
+        || !camera_project(cam, g.position, &px, &py, &depth)) {
+        return 1;
+    }
+    anim = &bank->anims[word(entry + ITEM_SPRITE_ANIM)];
+    for (frames = 0; frames < anim->count && sprite_anim_entry(anim, frames) >= 0; frames++) {
+    }
+    step = anim->field4 > 0 ? (int)anim->field4 : 1;
+    frame = frames > 0 ? (int)sprite_anim_entry(anim, (int)((g_tick_count / (u32)step) % (u32)frames)) : -1;
+    if (frame < 0 || frame >= bank->frame_count) {
+        return 1;
+    }
+    f = &bank->frames[frame];
+    x = (int)px + target->origin_x - f->width / 2;
+    y = (int)py + target->origin_y - f->height;
+    sprite_draw(bank, frame, x - f->x_offset, y - f->y_offset, target->pixels, target->pitch, target->clip_x0,
+                target->clip_y0, target->clip_x1 - target->clip_x0, target->clip_y1 - target->clip_y0);
+    target->drawn_x0 = SLV_MAX(x, target->clip_x0);
+    target->drawn_y0 = SLV_MAX(y, target->clip_y0);
+    target->drawn_x1 = SLV_MIN(x + f->width, target->clip_x1);
+    target->drawn_y1 = SLV_MIN(y + f->height, target->clip_y1);
+    return 1;
+}
+
 int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1)
 {
     if (index < 0 || index >= DRAWN_MAX || s_drawn[index].x0 >= s_drawn[index].x1) {
@@ -233,6 +285,21 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         const struct anim *a;
         float frame;
 
+        if (order[i].index >= GROUND_FIRST && draw_sprite_item(order[i].index - GROUND_FIRST, cam, target)) {
+            if (target->drawn_x0 < target->drawn_x1) {
+                s_drawn[order[i].index].x0 = target->drawn_x0;
+                s_drawn[order[i].index].y0 = target->drawn_y0;
+                s_drawn[order[i].index].x1 = target->drawn_x1;
+                s_drawn[order[i].index].y1 = target->drawn_y1;
+                if (scene->depth != NULL) {
+                    scenedepth_cover(scene->depth, order[i].depth, scene->picture, scene->picture_width,
+                                     scene->picture_height, target->pixels, target->pitch, target->origin_x,
+                                     target->origin_y, target->drawn_x0, target->drawn_y0, target->drawn_x1,
+                                     target->drawn_y1);
+                }
+            }
+            continue;
+        }
         if (!view_of(order[i].index, &v, name, sizeof(name)) || v.hidden || (c = cast_for(v.name)) == NULL) {
             continue;
         }

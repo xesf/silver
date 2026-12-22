@@ -52,6 +52,9 @@
 #define ITEM_KIND_FOOD 8
 #define ITEM_KIND_SCROLL 10
 
+#define ITEM_FLAG_SPRITE 0x100u     /* a sprite, not a model: bank the flags' low byte (0x004F4578) */
+#define ITEM_FLAG_BANK 0xFFu
+#define ITEM_SPRITE_ANIM 0x48       /* its animation in the bank */
 #define ITEM_FLAG_THREE 0x2000u     /* the party gets three, and has at most three */
 #define ITEM_FLAG_NOT_EQUIPPED 0x4000u  /* engine function 6 never equips it */
 
