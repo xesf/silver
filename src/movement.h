@@ -64,6 +64,9 @@ void movement_tick(void);
  * walk zones' edges; dx = dz = 0 stops it. */
 void movement_steer(int object, float dx, float dz);
 
+/* The same, running when `run` (the stick pushed fully). */
+void movement_steer_run(int object, float dx, float dz, int run);
+
 /* Whether an object's walk holds its root bone over its place. */
 int movement_holds_root(int object);
 

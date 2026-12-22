@@ -27,6 +27,7 @@
 
 #define PROBE 100.0f                /* world units: the floor's axes on screen */
 #define STICK_MIN 0.2f              /* below this the walk action is let go */
+#define STICK_RUN 0.9f              /* ours: the stick pushed this far runs */
 #define DOOR_REACH 60.0f            /* ours, world units: walking this near a door uses it */
 #define FLICK 0.8f                  /* ours: in the stance, a stick past this is a move */
 #define FLICK_BACK 0.3f             /* ours: and back within this ends it */
@@ -573,7 +574,11 @@ void player_tick(void)
         use_door(scenemap_door_crossed(s_map, v.position, ahead));
         use_cancel(index);
     }
-    movement_steer(index, dx, dz);
+    /* Ours: the stick pushed fully runs, as the original's double
+     * click; the keys walk. */
+    movement_steer_run(index, dx, dz,
+                       g_input.move_analog
+                           && g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y >= STICK_RUN * STICK_RUN);
 }
 
 int player_focus(float *x, float *y)

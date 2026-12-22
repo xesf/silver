@@ -68,7 +68,8 @@ in reach. On a pad or the keys the original's pointer for the focused
 thing (`0x004B56C8`, MOUSE.SPR: 9 talk, 16 take, 13 a hotspot 0x1A
 .. 0x21, 18 the others, 22 a chest) floats above it; with the mouse or touch, none. a click or
 tap on a chest or an item uses it (not yet a hotspot); an item lying
-is clicked in a box of 24 pixels at least. Doors as things are not done. The stick (the arrows) walks the hero over the floor's
+is clicked in a box of 24 pixels at least. Doors as things are not done. The stick pushed fully (STICK_RUN, ours) runs, as the original's
+double click; the arrows walk. The stick (the arrows) walks the hero over the floor's
 zones, up or down at most 128 a step: up and down stairs, whose steps
 are zones 50 apart, but never off a gallery's edge or up onto it
 (`movement.c`).

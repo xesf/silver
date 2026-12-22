@@ -21,7 +21,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY, ORDER_HOLD };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY, ORDER_HOLD, ORDER_STICK };
 #define ROUTE_NAME_SIZE 32
 #define GOTO_WAIT_TICKS 300             /* a goto waits this long for its door to open */
 
@@ -36,6 +36,8 @@ struct order {
 static struct order s_orders[ROUTE_MAX];
 static int s_count, s_next;
 static float s_steer[2];                /* the steer order's direction, until s_steer_until */
+static float s_stick[2];                /* the stick order's push, */
+static int s_stick_until;               /* until this tick */
 static int s_steer_until;
 #define CLEAR_MOST 6000                  /* ours: a clear order gives up after these ticks, unless it says */
 static int s_late;                       /* the ticks clear orders held the route back */
@@ -140,6 +142,10 @@ int route_load(const char *path)
         } else if (strcmp(word, "steer") == 0
                    && sscanf(line, "%*d %*s %f %f %d", &o.point[0], &o.point[1], &o.letter) == 3) {
             o.kind = ORDER_STEER;
+        } else if (strcmp(word, "stick") == 0
+                   && sscanf(line, "%*d %*s %f %f %d", &o.point[0], &o.point[1], &o.letter) == 3) {
+            /* stick <x> <y> <ticks>: the left stick pushed so, as a pad */
+            o.kind = ORDER_STICK;
         } else if (strcmp(word, "confirm") == 0) {
             o.kind = ORDER_CONFIRM;
         } else if (strcmp(word, "give") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
@@ -212,6 +218,15 @@ void route_tick(int tick)
             combat_heal_if_low(hero);
         }
     }
+    if (tick < s_stick_until) {
+        g_input.last_device = INPUT_DEVICE_PAD;
+        g_input.move_analog = 1;
+        g_input.move_x = s_stick[0];
+        g_input.move_y = s_stick[1];
+    } else if (s_stick_until != 0) {
+        g_input.move_x = g_input.move_y = 0;
+        s_stick_until = 0;
+    }
     if (s_steer_until != 0) {
         int hero = object_first_selected();
 
@@ -247,6 +262,14 @@ void route_tick(int tick)
                 slv_log("route: tick %d: order %d (for tick %d) waits for the control\n", tick, s_next, o->tick);
             }
             return;
+        } else if (o->kind == ORDER_STICK) {
+            s_stick[0] = o->point[0];
+            s_stick[1] = o->point[1];
+            s_stick_until = tick + o->letter;
+            g_input.last_device = INPUT_DEVICE_PAD;
+            g_input.move_analog = 1;
+            g_input.move_x = s_stick[0];
+            g_input.move_y = s_stick[1];
         } else if (o->kind == ORDER_HOLD) {
             u32 bit = 1u << action_named(o->name);
 

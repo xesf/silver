@@ -97,6 +97,7 @@ struct mover {
     float step;                     /* units a tick */
     int had;                        /* the animation it had, to take back */
     int steering;                   /* walked by movement_steer */
+    int steer_runs;                 /* and running */
 };
 
 /* A flight (the movement part's +0x40 +0x68 queue): points flown to in
@@ -459,6 +460,11 @@ static int step_to(const float from[3], float dx, float dz, float out[3])
 
 void movement_steer(int object, float dx, float dz)
 {
+    movement_steer_run(object, dx, dz, 0);
+}
+
+void movement_steer_run(int object, float dx, float dz, int run)
+{
     struct mover *m;
     struct object_view v;
     float d = sqrtf(dx * dx + dz * dz), to[3];
@@ -475,9 +481,10 @@ void movement_steer(int object, float dx, float dz)
         }
         return;
     }
-    if (!m->steering) {
-        walk = charanim_load(WALK_ANIM);
-        if (!m->walking) {
+    if (!m->steering || m->steer_runs != run) {
+        walk = charanim_load(run ? RUN_ANIM : WALK_ANIM);
+        m->steer_runs = run;
+        if (!m->walking && !m->steering) {
             m->had = charanim_handle(object);
         }
         m->walking = 0;
