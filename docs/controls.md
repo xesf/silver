@@ -61,14 +61,15 @@ and doors and exits count as things.
 
 Done so far (`player.c`): A (Enter, Space) uses the focused thing: a
 shut chest, an item on the ground, a hotspot (a lever: a walk-map
-polygon of type 4, by its middle) or someone the hero can talk with
-(`0x0042D620`), within 500, things ahead of the hero first; R1 / L1
+polygon of type 4, by its middle), a door that is not secret (by its
+plane's point) or someone the hero can talk with (`0x0042D620`), within 500, things ahead of the hero first; R1 / L1
 (Page Down / Page Up) step through them, the choice kept while it stays
 in reach. On a pad or the keys the original's pointer for the focused
 thing (`0x004B56C8`, MOUSE.SPR: 9 talk, 16 take, 13 a hotspot 0x1A
-.. 0x21, 18 the others, 22 a chest) floats above it; with the mouse or touch, none. a click or
+.. 0x21, 18 the others, 22 a chest, 11 a door, 24 a locked one, 10 one
+not cleared) floats above it; with the mouse or touch, none. a click or
 tap on a chest or an item uses it (not yet a hotspot); an item lying
-is clicked in a box of 24 pixels at least. Doors as things are not done. The stick pushed fully (STICK_RUN, ours) runs, as the original's
+is clicked in a box of 24 pixels at least. Walking into a door also uses it. The stick pushed fully (STICK_RUN, ours) runs, as the original's
 double click; the arrows walk. The stick (the arrows) walks the hero over the floor's
 zones, up or down at most 128 a step: up and down stairs, whose steps
 are zones 50 apart, but never off a gallery's edge or up onto it

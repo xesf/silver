@@ -113,6 +113,7 @@ static float dist2(const float a[3], const float b[3])
 #define GROUND_FIRST OBJECT_VIEW_MAX
 #define GROUND_CLICK_MIN 24         /* ours: an item lying is clicked in a box this big at least */
 #define SPOT_FIRST (GROUND_FIRST + GROUND_MAX)  /* ours: then a hotspot, + its place in the map */
+#define DOOR_FIRST (SPOT_FIRST + SCENEMAP_SPOTS_MAX) /* ours: then a door, + its place in the map */
 #define SPOT_ALWAYS_LAST 18         /* hotspots up to this one are never turned off (0x004B3549) */
 #define SPOT_MASKED_LAST 33         /* the last with a bit in variable 53 (0x00565AF8) */
 #define SPOT_BIT_BASE 17            /* its bit: 1 << (id - this) */
@@ -175,6 +176,10 @@ static int use_spot(const struct scenemap_spot *spot)
 
 static int use(int index, int thing)
 {
+    if (thing >= DOOR_FIRST) {
+        use_door(&s_map->door[thing - DOOR_FIRST]);
+        return 1;
+    }
     if (thing >= SPOT_FIRST) {
         return use_spot(&s_map->spot[thing - SPOT_FIRST]);
     }
@@ -194,14 +199,22 @@ static int focus_list(int index, const struct object_view *hero_view, int *list)
     int ahead_of[FOCUS_MAX];
     int i, j, n = 0;
 
-    for (i = 0; i < SPOT_FIRST + s_map->spot_count; i++) {
+    for (i = 0; i < DOOR_FIRST + s_map->door_count; i++) {
         struct object_view v;
         struct ground_view g;
         const float *p;
         float dx, dz, d;
         int ahead;
 
-        if (i >= SPOT_FIRST) {
+        if (i >= SPOT_FIRST + s_map->spot_count && i < DOOR_FIRST) {
+            continue;
+        }
+        if (i >= DOOR_FIRST) {
+            if (door_flags(s_map->door[i - DOOR_FIRST].letter) & DOOR_SECRET) {
+                continue;
+            }
+            p = s_map->door[i - DOOR_FIRST].point;
+        } else if (i >= SPOT_FIRST) {
             p = s_map->spot[i - SPOT_FIRST].centre;
         } else if (i < GROUND_FIRST) {
             if (i == index || !object_view(i, &v) || !player_usable(i)) {
@@ -615,6 +628,9 @@ int player_usable(int object)
 enum {
     POINTER_TALK = 9,               /* +180: someone to talk to */
     POINTER_FOE = 12,               /* +240: a foe, in a fight */
+    POINTER_DOOR_SHUT = 10,         /* +200: a door not cleared (or 0x00513840, not read) */
+    POINTER_DOOR = 11,              /* +220: a door the party can go through */
+    POINTER_DOOR_LOCKED = 24,       /* +480: a locked door (its key's picture blinks: not done) */
     POINTER_TAKE = 16,              /* +320 */
     POINTER_SPOT_1A = 13,           /* +260: hotspots 0x1A .. 0x21 */
     POINTER_USE = 18,               /* +360: hotspots 0x12 .. 0x19 (struck), the item at hand; ours, the others */
@@ -645,7 +661,12 @@ int player_focus_marker(int *x, int *y, int *frame)
     if ((thing = focus(index, &v)) < 0) {
         return 0;
     }
-    if (thing >= SPOT_FIRST) {
+    if (thing >= DOOR_FIRST) {
+        int flags = door_flags(s_map->door[thing - DOOR_FIRST].letter);
+
+        p = s_map->door[thing - DOOR_FIRST].point;
+        *frame = flags & DOOR_LOCKED ? POINTER_DOOR_LOCKED : flags & DOOR_CLEARED ? POINTER_DOOR : POINTER_DOOR_SHUT;
+    } else if (thing >= SPOT_FIRST) {
         const struct scenemap_spot *spot = &s_map->spot[thing - SPOT_FIRST];
 
         p = spot->centre;
