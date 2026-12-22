@@ -68,6 +68,10 @@ void charanim_leave_scene(void);
 /* One logic tick: animations that do not loop end at their last frame. */
 void charanim_tick(void);
 
+/* How many degrees an animation has turned its character at its end
+ * (90 or 180 each way, 0 most): it faces there from then on. */
+float charanim_turn(int handle);
+
 /* Gives the scripts engine functions 183 and 300. */
 void charanim_init_natives(void);
 

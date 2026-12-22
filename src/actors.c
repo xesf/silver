@@ -39,6 +39,7 @@ struct cast {
     struct anim standing;           /* its own STDSTILL, when have_standing */
     int have_standing;
     render3d_matrix *bones;
+    render3d_matrix *second;        /* of its twin in the other hand */
 };
 
 static struct cast s_cast[CAST_MAX];
@@ -70,6 +71,7 @@ static struct cast *cast_for(const char *name)
     snprintf(path, sizeof(path), "chars/%s/%s.ANM", name, STANDING_ANIM);
     c->have_standing = strchr(name, '/') == NULL && anim_load(&c->standing, path) == ANIM_OK;
     c->bones = slv_alloc((size_t)c->model.bone_count * sizeof(render3d_matrix));
+    c->second = slv_alloc((size_t)c->model.bone_count * sizeof(render3d_matrix));
     return c;
 }
 
@@ -162,6 +164,7 @@ static int view_of(int index, struct object_view *v, char *name, size_t size)
 #define ENTRY_KIND 0x04
 #define ENTRY_PROF 0x14             /* how it is held */
 #define ENTRY_LATCH 0x18            /* the holder's bone */
+#define ENTRY_LATCH_2 0x1C
 #define PROF_TWO 2
 #define PROF_THREE 3
 
@@ -185,7 +188,7 @@ static void matrix_mul(render3d_matrix a, const render3d_matrix b, const render3
     }
 }
 
-#define HELD_MAX 2
+#define HELD_MAX 3                  /* the left slot's, the weapon and its twin */
 
 /* The held items' models, posed on the holder's bones, as parts to draw
  * with it; how many. */
@@ -199,30 +202,40 @@ static int held_parts(int index, const struct cast *holder, const float *place, 
     for (s = 0; part != 0 && s < sizeof(SLOTS) / sizeof(SLOTS[0]); s++) {
         u32 item = word(part + SLOTS[s]), entry = word(item + ITEM_OBJECT_ENTRY);
         u32 kind = word(entry + ENTRY_KIND), prof = word(entry + ENTRY_PROF);
-        int bone = (int)word(entry + ENTRY_LATCH), b;
+        int bone = (int)word(entry + ENTRY_LATCH), b, k;
         const char *model = item != 0 ? pie_item_model(item) : NULL;
         char name[NAME_SIZE];
         struct cast *c;
 
         if (entry == 0 || model == NULL || bone < 0 || bone >= holder->model.bone_count
-            || !(kind == ITEM_KIND_SHIELD || kind == ITEM_KIND_FOOD || prof == PROF_TWO || prof == PROF_THREE)) {
+            || !(kind == ITEM_KIND_SHIELD || kind == ITEM_KIND_FOOD || kind == ITEM_KIND_POTION || prof == PROF_TWO || prof == PROF_THREE)) {
             continue;
         }
         snprintf(name, sizeof(name), ITEM_MODELS "%s", model);
         if ((c = cast_for(name)) == NULL) {
             continue;
         }
-        render3d_pose(&c->model, NULL, STANDING_FRAME, c->bones);
-        for (b = 0; b < c->model.bone_count; b++) {
-            render3d_matrix m;
+        /* One held in both hands has a second, the same, from another
+         * bone (item_new 0x004F3C08, item_attach 0x004FA0A8). */
+        for (k = 0; k < (prof == PROF_TWO && word(entry + ENTRY_LATCH_2) != 0 ? 2 : 1); k++) {
+            render3d_matrix *bones = k == 0 ? c->bones : c->second;
 
-            matrix_mul(m, holder->bones[bone], c->bones[b]);
-            memcpy(c->bones[b], m, sizeof(m));
+            bone = k == 0 ? bone : (int)word(entry + ENTRY_LATCH_2);
+            if (bone < 0 || bone >= holder->model.bone_count) {
+                break;
+            }
+            render3d_pose(&c->model, NULL, STANDING_FRAME, bones);
+            for (b = 0; b < c->model.bone_count; b++) {
+                render3d_matrix m;
+
+                matrix_mul(m, holder->bones[bone], bones[b]);
+                memcpy(bones[b], m, sizeof(m));
+            }
+            parts[count].model = &c->model;
+            parts[count].bones = (const render3d_matrix *)bones;
+            parts[count].place = place;
+            count++;
         }
-        parts[count].model = &c->model;
-        parts[count].bones = (const render3d_matrix *)c->bones;
-        parts[count].place = place;
-        count++;
     }
     return count;
 }
@@ -425,7 +438,8 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         }
         render3d_pose_held(&c->model, a, frame, c->bones,
                            order[i].index < GROUND_FIRST && movement_draws_held(order[i].index));
-        render3d_place(place, v.position, v.angle);
+        render3d_place(place, v.position,
+                       v.angle - (order[i].index < GROUND_FIRST ? movement_turned(order[i].index) : 0));
         {
             /* The character and what it holds, sorted as one. */
             struct render3d_part parts[1 + HELD_MAX];
@@ -462,6 +476,7 @@ void actors_free(void)
         if (s_cast[i].loaded > 0) {
             model_free(&s_cast[i].model);
             free(s_cast[i].bones);
+            free(s_cast[i].second);
             if (s_cast[i].have_standing) {
                 anim_free(&s_cast[i].standing);
             }

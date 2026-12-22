@@ -634,6 +634,7 @@ static u32 equipped_slot(u32 prof, int equipping)
     }
 }
 
+#define ITEM_SHADE 0x5C                 /* a spell's colour on the page */
 #define ITEM_PROF 0x14                  /* the entry's: how it is held */
 
 /* silver.exe 0x005024A8 char_equipped_in: the item object equipped
@@ -2166,6 +2167,11 @@ u32 pie_item_icon(u32 item)
     return item != 0 ? get(entry_of(item) + ITEM_ICON) : 0;
 }
 
+int pie_item_shade(u32 item)
+{
+    return item != 0 ? (int)get(entry_of(item) + ITEM_SHADE) : 0;
+}
+
 int pie_item_kind(u32 item)
 {
     return item != 0 ? (int)get(entry_of(item) + ITEM_KIND) : -1;
@@ -2263,6 +2269,7 @@ static int take_effect(u32 character, u32 entry)
 static struct meal {
     u32 character, entry, state, shield, weapon;
     u32 away;                           /* an item it puts away instead */
+    u32 held;                           /* what it eats or drinks, in its left hand */
 } s_meals[OBJECT_VIEW_MAX];
 
 /* silver.exe 0x004F943C, 0x004FA2AC: the item goes from the hand at the
@@ -2295,8 +2302,7 @@ static int put_away(u32 character, u32 item)
 /* silver.exe 0x005008E8 char_eat and 0x0052478C char_drink: refused when
  * it would do nothing. The shield, and a weapon for both hands, are put
  * away, the animation plays, and its end gives the effect and the two
- * back (0x005010B8); in a fight food is eaten at once. Not done: the
- * bottle in the hand, the floating amount (0x00524E58). 1 when used. */
+ * back (0x005010B8); in a fight food is eaten at once. 1 when used. */
 static int use_up(u32 character, u32 item)
 {
     u32 entry = entry_of(item), stats = get(character + OBJECT_STATS), effect = get(entry + ITEM_EFFECT);
@@ -2331,11 +2337,19 @@ static int use_up(u32 character, u32 item)
         if (m->shield != 0) {
             take_off(character, m->shield);
         }
-    } else if (!take_effect(character, entry)) {
+        pie_remove_item(owner, item);
+        if (part != 0) {
+            put(part + EQUIPPED_PROF_1, item);
+            m->held = item;
+        } else {
+            item_free(item);
+        }
+    } else if (take_effect(character, entry)) {
+        pie_remove_item(owner, item);
+        item_free(item);
+    } else {
         return 0;
     }
-    pie_remove_item(owner, item);
-    item_free(item);
     sfx_play(food ? SOUND_EAT : SOUND_DRINK);   /* the original places it at the character */
     return 1;
 }
@@ -2352,6 +2366,10 @@ void pie_tick(void)
             continue;
         }
         if (object_address(i) != m->character) {
+            if (m->held != 0) {
+                item_free(m->held);
+                m->held = 0;
+            }
             m->character = 0;           /* it left the game */
             continue;
         }
@@ -2367,6 +2385,13 @@ void pie_tick(void)
         }
         /* Its end; a blow that ends it sooner loses nothing (ours). */
         part = get(m->character + OBJECT_PART_70);
+        if (m->held != 0) {
+            if (get(part + EQUIPPED_PROF_1) == m->held) {
+                put(part + EQUIPPED_PROF_1, 0);
+            }
+            item_free(m->held);
+            m->held = 0;
+        }
         take_effect(m->character, m->entry);
         if (m->weapon != 0 && pie_holds(m->character, m->weapon) && get(part + EQUIPPED_PROF_2_3) == 0) {
             char_equip(m->character, m->weapon);

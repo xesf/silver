@@ -5,6 +5,7 @@
  * menu (the game is not there yet), QUIT ends the program.
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -574,33 +575,62 @@ static enum game_state game_new(void)
 }
 
 /* silver.exe 0x0053C198 door_party_walk_in: the party, put at the door's stand point,
- * runs in (state 2) to its near point (slot +0x28), each hero after the
- * first a further ARRIVAL_SPACING back along the door's normal (with two
- * heroes or fewer; more take a formation table, 0x0056B7DC, not read:
- * ours spaces them so too). Ours: a hero with no way there is put there. */
+ * runs in (state 2) to its near point (slot +0x28). With two heroes the
+ * second stops ARRIVAL_SPACING back along the door's normal; three or
+ * more fan out behind the first, by a direction that turns with each
+ * and a distance (0x0056B7DC, 0x0056B7EC), turned on 8 degrees at a time
+ * until there is floor (0x0053C790: ours, a walk there). Ours: a hero
+ * with no way there is put there. */
 #define ARRIVAL_SPACING 200.0f          /* 0x00588FFC */
+#define ARRIVAL_HALF_TURN 180.0f
+#define ARRIVAL_STEP 8.0f
+#define ARRIVAL_TRIES 45
+static const struct { float turn, away; } ARRIVAL[] = { { 0, 0 }, { 315, 200 }, { 135, 283 }, { 225, 200 } };
+#define ARRIVAL_COUNT ((int)(sizeof(ARRIVAL) / sizeof(ARRIVAL[0])))
+
+static void turn_on_floor(float way[3], float degrees)
+{
+    float s = sinf(degrees / 57.29577951308232f), c = cosf(degrees / 57.29577951308232f), x = way[0];
+
+    way[0] = way[2] * s + x * c;
+    way[2] = way[2] * c - x * s;
+}
+
 static void walk_in(const struct scenemap_door *door)
 {
-    float to[3];
-    int i, k, hero;
+    float to[3], way[3];
+    int i, k, hero, heroes = 0;
 
+    while (object_hero(heroes) >= 0) {
+        heroes++;
+    }
     for (k = 0; k < 3; k++) {
         to[k] = door->near_point[k];
+        way[k] = -door->normal[k];
     }
     for (i = 0; (hero = object_hero(i)) >= 0; i++) {
-        if (i > 0) {
-            for (k = 0; k < 3; k++) {
-                to[k] -= door->normal[k] * ARRIVAL_SPACING;
-            }
+        float away = ARRIVAL_SPACING, at[3], angle;
+        int tries = 1, walks = 0;
+
+        if (i > 0 && heroes > 2 && i < ARRIVAL_COUNT) {
+            turn_on_floor(way, ARRIVAL[i].turn);
+            away = ARRIVAL[i].away;
+            tries = ARRIVAL_TRIES;
         }
         movement_set_run(hero, 1);      /* 0x0053C669: movement +0xA0 */
-        if (!movement_walk_to(hero, to)) {
-            float angle;
-            float at[3];
-
-            if (object_get_place(hero, at, &angle)) {
-                object_place(hero, to, angle);
+        for (; tries > 0 && !walks; tries--) {
+            for (k = 0; k < 3; k++) {
+                at[k] = to[k] + (i > 0 ? way[k] * away : 0);
             }
+            walks = movement_walk_to(hero, at);
+            if (!walks && tries > 1) {
+                turn_on_floor(way, ARRIVAL[i].turn >= ARRIVAL_HALF_TURN ? ARRIVAL_STEP : -ARRIVAL_STEP);
+            }
+        }
+        if (walks) {
+            memcpy(to, at, sizeof(to));
+        } else if (object_get_place(hero, at, &angle)) {
+            object_place(hero, to, angle);
         }
     }
 }

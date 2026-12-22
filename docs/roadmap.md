@@ -107,8 +107,7 @@ the story plays from start to end.
 
 The map of Jarrah and its travel (game state 11) are done, and the
 inventory page (state 10) that opens it by touch; a party arriving by
-a door walks in from it. Not yet: the page's spell level marks, the
-arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
+a door walks in from it, three or more fanned out. The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
 Done since: the fights of Fuge, the Tarasque, the samurai imp and his
 golems, Tyronis' following, the imps that call for more, the demon's
@@ -117,9 +116,7 @@ and fades; animations that carry the character (a lunge goes forward);
 the damage numbers; the immunities; Falcon against Apocalypse.
 Next: a full play by a person, with a gamepad and by touch. Small things
 left: how much a resisted blow hurts (statistics +0xA8), a bow's power,
-the orbs' effects on the ground, acid's level 3 spread, the bottle in
-the hand of who drinks, the hand's second object, the turns before a
-shot, the glow of a sealed chest, the villagers' chat.
+the orbs' effects on the ground, the glow of a sealed chest.
 Result: Silver playable from start to end, as the original.
 
 ## 5. Sound and movies (most done)

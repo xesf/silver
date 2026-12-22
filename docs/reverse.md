@@ -627,10 +627,11 @@ through `item_attach` (`0x004FA0A8`), a weapon held with proficiency
 the item's root bone (an item's skeleton is template 1, two bones)
 from the holder's bone its entry's +0x18 names, with a scale (1 here).
 Proficiency 2 latches the item's second object (+0x10C) from bone
-+0x1C too. Item kinds (+0x04): 2 a bow, 3 a shield, 4 a potion, 6
++0x1C too: the same model again, made with it (`item_new`
+`0x004F3C08`). Item kinds (+0x04): 2 a bow, 3 a shield, 4 a potion, 6
 magic, 8 food, 10 a scroll; an earlier note here took kind 3 for a
 ranged weapon and 8 for a shield. Ours draws the left slot and the
-weapon so (actors.c); not done: the second object and the scale.
+weapon so (actors.c), and its twin; not the scale.
 
 
 `items_load` (`0x004464F0`, from `game_new_init` after the character
@@ -1273,8 +1274,7 @@ A door's arrival (`0x0053C198`) puts each hero at the door's stand
 point (map slot +0x10) and walks it (state 2, behaviour `0x004D33A0`)
 to the near point (+0x28); with two heroes or fewer each after the
 first aims 200 (`0x00588FFC`) further back along the door's normal
-(+0x34); more take a formation from the table `0x0056B7DC` (with
-`0x005D8E7C` and `0x00632E7C`), not read.
+(+0x34); more fan out by the table `0x0056B7DC` (the end of this file).
 
 ## The inventory page
 
@@ -1316,8 +1316,8 @@ button opens the map (`map_open_from_ring`), or plays 0x66.
   0x3F n, y 0x6A: the node's name, then from y + 0x2A, every 0x2B,
   each octant's first item: C_ITEMS 4 behind the one under the pointer
   (its sound `0x0053437C`), the icon, and with more than one, SMALFONT
-  1 and the count's digit at +8 and +14, +12. A spell's level mark
-  (C_ITEMS 12, shaded) is not done.
+  1 and the count's digit at +8 and +14, +12. Over 4, a spell has C_ITEMS
+  12 shaded by its entry's +0x5C + 3 (`0x004510BD`).
 - The text is SMALFONT, a letter every 6 pixels (`draw_small_text`
   `0x00405C7A`; centred, `draw_small_text_centred` `0x0053D6E0`).
 
@@ -1515,8 +1515,7 @@ particles are not done.
   `ai_list_place` `0x004A96E0`), 13 (`0x004ABFB8`: flies to a point of a
   table), 23 (`0x004AD7B0`: shoots its target), 31 (`0x004AEB88`: turns
   to a point of a table), 36 (`0x004AF5E4`: turns to its target) and 38
-  (`0x004AFB80`: drops an item). 9 (`0x004AB81C`), two villagers' chat,
-  goes on at once in ours.
+  (`0x004AFB80`: drops an item).
 - Behaviour 4 `ai_swap_weapons` (`0x0040DCB0`, ai_strat.c): one with
   a weapon for afar (the pie's nodes 2 or 3, `pie_first_in_node`
   `0x004517EC`) and a sword (node 7) shoots (behaviour 9) and, with its
@@ -2281,8 +2280,11 @@ that walked its AI list to the end goes on (`0x00511710`).
   A lizard brings the Gold Key back through door B once the heroes go
   down and the 20 of a generator are gone.
 - Action 9 (`ai_action_chat_start`, `0x004AB81C`, its tick
-  `0x004ABAB8`): two characters chat (both lists in state 4 and 5, each
-  the other's +0x1C, `dialog_character_id`); not done.
+  `0x004ABAB8`): two characters chat: the asked one (state 4) comes
+  within three times both widths, they face each other, one makes a
+  gesture (states 7, 10, 11; ten animations of `0x00565820`), the other
+  answers with one (8, 12 to 14), and in 15 both go on with their lists,
+  or, with no turn left (record +0x20), one speaks again.
 - Engine function 93 (`char_stop_path`, `0x0048953C`, findpath.c): the
   character's path emptied (movement +0x40: 0, then 3), its AI +0x1C
   cleared, its pending 300 tick event dropped (`0x004489E0`). ARCHES
@@ -2571,3 +2573,15 @@ that walked its AI list to the end goes on (`0x00511710`).
 - The demon's strike on the ground (`demon_strike_ground` `0x0042380C`)
   calls an imp (template 100), or a winged one (105), 80 ticks later at
   one of 13 points (`0x005654D0`).
+- Turning animations (mgk90a .., rchp180a) turn bone 1 about its up
+  axis, a quarter or a half turn (`char_init_cast_ranged` `0x004CEC54`:
+  under 45 degrees none, over 135 a half; +1 left, +2 right, +3, +4 the
+  halves). A bow has 0x3C to 0x3F, a throw 0x7B to 0x7E, a sword its
+  slots 6 to 9. The character faces the new way as it ends.
+- Acid's level 3 (`0x004F24AC`): three of kind 25, one at the target,
+  the others at other foes, or 22.5 degrees to each side.
+- A party of three or more fans out behind the first as it arrives
+  (`door_party_walk_in` `0x0053C198`): the way back from the door turned
+  315, 135 and 225 degrees in turn (`0x0056B7DC`), 200, 283 and 200 away
+  (`0x0056B7EC`), then 8 degrees at a time until there is floor
+  (`0x0053C790`).

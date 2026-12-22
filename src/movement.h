@@ -84,6 +84,10 @@ int movement_holds_root(int object);
  * as the place goes with the root (movement_root_tick). */
 int movement_draws_held(int object);
 
+/* The turn an animation that ended gave it, while its last frame, turned
+ * already, is still drawn. */
+float movement_turned(int object);
+
 /* The object at a pool index was freed. */
 void movement_forget(int object);
 

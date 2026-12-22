@@ -477,9 +477,12 @@ static struct root {
     int handle;                         /* what it played */
     float frame, x, z;                  /* and where its root was */
     int off;                            /* movement_root_off, this tick */
+    float turn;                         /* charanim_turn of what plays */
+    float turned;                       /* it has ended, and this is in its angle now */
 } s_root[OBJECT_VIEW_MAX];
 
 #define ROOT_LEAST 0.01f
+#define ROOT_ENDED 3.0f                 /* ours: this near its last frame, it had ended */
 #define ROOT_ON_FLOOR 8.0f              /* ours: one higher keeps its height */
 
 static void root_forget_all(void)
@@ -538,12 +541,22 @@ static void root_tick(int object)
 
     r->off = 0;
     if (!charanim_playing(object, &a, &frame) || (handle = charanim_handle(object)) == 0) {
+        a = charanim_get(r->handle);
+        if (r->turn != 0 && a != NULL && r->frame >= (float)(a->frames - 1) - ROOT_ENDED && object_view(object, &v)) {
+            float angle = v.angle + r->turn;
+
+            object_place(object, v.position, angle - FULL_TURN * floorf(angle / FULL_TURN));
+            r->turned = r->turn;
+        }
+        r->turn = 0;
         r->handle = 0;
         return;
     }
+    r->turned = 0;
     if (handle != r->handle || frame < r->frame) {
         anim_pose(a, 0, bones, ROOT_BONES_MAX);
         r->handle = handle;
+        r->turn = charanim_turn(handle);
         r->x = bones[0].has_position ? bones[0].position[0] : 0;
         r->z = bones[0].has_position ? bones[0].position[2] : 0;
     }
@@ -579,6 +592,11 @@ static void root_tick(int object)
         }
         object_place(object, to, v.angle);
     }
+}
+
+float movement_turned(int object)
+{
+    return object >= 0 && object < OBJECT_VIEW_MAX ? s_root[object].turned : 0;
 }
 
 void movement_root_tick(void)

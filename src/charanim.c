@@ -3,6 +3,7 @@
  * (charanim.h).
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -288,4 +289,32 @@ void charanim_init_natives(void)
     script_set_native(NATIVE_ANIM_CHANGED, native_anim_changed);
     script_set_native(NATIVE_ANIM_LOAD, native_anim_load);
     script_set_native(NATIVE_ANIM_PLAY, native_anim_play);
+}
+
+/* A turning animation (mgk180a, rchp90c) turns bone 1, not the root,
+ * about its own up axis; its end is a quarter or a half turn. */
+#define TURN_BONE 1
+#define TURN_QUARTER 90.0f
+#define TURN_LEAST 60.0f                /* ours: less is a sway */
+#define TURN_DEGREES 57.29577951308232f
+
+float charanim_turn(int handle)
+{
+    const struct anim *a = charanim_get(handle);
+    struct anim_bone b[TURN_BONE + 1];
+    float yaw;
+
+    if (a == NULL || a->frames < 2 || loops(a)) {
+        return 0;
+    }
+    anim_pose(a, (float)(a->frames - 1), b, TURN_BONE + 1);
+    if (!b[TURN_BONE].has_rotation) {
+        return 0;
+    }
+    yaw = 2.0f * atan2f(b[TURN_BONE].rotation[2], b[TURN_BONE].rotation[3]) * TURN_DEGREES;
+    yaw -= 360.0f * floorf(yaw / 360.0f + 0.5f);
+    if (fabsf(yaw) < TURN_LEAST) {
+        return 0;
+    }
+    return (fabsf(yaw) > 1.5f * TURN_QUARTER ? 2.0f : 1.0f) * (yaw < 0 ? -TURN_QUARTER : TURN_QUARTER);
 }

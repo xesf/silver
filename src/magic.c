@@ -5,6 +5,7 @@
 #include "magic.h"
 
 #include "object.h"
+#include "projectile.h"
 #include "pie.h"
 #include "sfx.h"
 #include "script.h"
@@ -122,7 +123,7 @@ int magic_bolt_kind(int code, int level)
         { MAGIC_EARTH, { 13, 14, 15 } },
         { MAGIC_LIGHTNING, { 16, 17, 18 } },
         { MAGIC_ICE, { 19, 20, 21 } },
-        { MAGIC_ACID, { 23, 24, -1 } },     /* level 3: three of kind 25 (0x004F24AC), not done */
+        { MAGIC_ACID, { 23, 24, PROJECTILE_SPREAD } },     /* level 3: three of them (0x004F24AC) */
         { MAGIC_LIGHT, { 26, 26, 26 } },
     };
     size_t i;

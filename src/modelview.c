@@ -97,7 +97,9 @@ int modelview_shot(const struct modelview_options *opt)
     }
 
     memset(palette, 0, sizeof(palette));
-    pal = slv_load_file(FIXED_PALETTE, &pal_size);
+    if ((pal = slv_load_file(FIXED_PALETTE, &pal_size)) == NULL) {
+        pal = slv_load_file("../" FIXED_PALETTE, &pal_size);   /* the Steam release's */
+    }
     if (pal != NULL) {
         memcpy(palette, pal, SLV_MIN(pal_size, sizeof(palette)));
         free(pal);

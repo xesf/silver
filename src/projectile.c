@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "clock.h"
 #include "combat.h"
 #include "fxscript.h"
 #include "object.h"
@@ -633,4 +634,45 @@ void projectile_leave_scene(void)
 void projectile_set_scene_map(const struct scenemap *map)
 {
     s_map = map;
+}
+
+#define SPREAD_DEGREES 22.5f            /* 45 (0x004D0E46), halved (0x00584B0C) */
+#define SPREAD_MORE 2
+void projectile_spread(int kind, int caster, const float from[3], int target, const float to[3])
+{
+    struct object_view v;
+    int others[OBJECT_VIEW_MAX], n = 0, i;
+    float at[3], x, z;
+
+    if (target >= 0 && object_view(target, &v)) {
+        memcpy(at, v.position, sizeof(at));
+    } else if (to != NULL) {
+        memcpy(at, to, sizeof(at));
+    } else {
+        return;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        if (i != target && i != caster && object_address(i) != 0 && !combat_dying(i)
+            && combat_foes(object_address(caster), object_address(i))) {
+            others[n++] = i;
+        }
+    }
+    x = at[0] - from[0];
+    z = at[2] - from[2];
+    for (i = 0; i < SPREAD_MORE; i++) {
+        float a = (i == 0 ? -SPREAD_DEGREES : SPREAD_DEGREES) / DEGREES_A_RADIAN;
+        int k = n > 0 ? clock_random_range(0, n) : -1;
+
+        if (k >= 0) {
+            projectile_fire(kind, caster, from, others[k], NULL);
+            others[k] = others[--n];
+        } else {
+            float side[3];
+
+            side[0] = from[0] + z * sinf(a) + x * cosf(a);
+            side[1] = at[1];
+            side[2] = from[2] + z * cosf(a) - x * sinf(a);
+            projectile_fire(kind, caster, from, -1, side);
+        }
+    }
 }

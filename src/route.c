@@ -110,6 +110,7 @@ static u32 what_shoots(u32 address)
     return pie_first_in_node(address, PIE_RANGED);
 }
 
+static int s_unreached;                 /* foes, none to walk to and nothing that shoots */
 static void clear_arm(int hero, int fighting)
 {
     u32 address = object_address(hero), shoots;
@@ -124,6 +125,7 @@ static void clear_arm(int hero, int fighting)
     if (fighting && combat_busy(hero)) {
         return;
     }
+    s_unreached = foes > 0 && near == 0 && what_shoots(address) == 0;
     if (foes > 0 && near == 0 && (shoots = what_shoots(address)) != 0 && in_hand(address) != shoots) {
         if (!s_shoots) {
             s_put_away = in_hand(address);
@@ -159,6 +161,9 @@ static int clear_leap(int hero)
     struct object_view v, t;
     int n, foe, way, d;
 
+    if (combat_fighting(hero)) {
+        combat_stop(hero);
+    }
     if (!object_view(hero, &v) || combat_busy(hero) || movement_walking(hero) || s_clearing % LEAP_EVERY != 0) {
         return 0;
     }
@@ -187,6 +192,49 @@ static int clear_leap(int hero)
     return 0;
 }
 
+/* With what shoots in hand, it does not fire across the scene at a foe
+ * that moves, but walks nearer first, as a player would. */
+#define CLOSE_FAR 1200.0f
+#define CLOSE_NEAR 700.0f
+static int clear_close(int hero)
+{
+    static int closing;
+    struct object_view v, t;
+    float best = 0;
+    int n, foe, to = -1;
+
+    if (s_shoots || !combat_shoots(hero) || combat_busy(hero) || !object_view(hero, &v)) {
+        closing = 0;
+        return 0;
+    }
+    for (n = 0; (foe = object_enemy(n)) >= 0; n++) {
+        float dx, dz;
+
+        if (combat_dying(foe) || !object_view(foe, &t)) {
+            continue;
+        }
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        if (to < 0 || dx * dx + dz * dz < best) {
+            best = dx * dx + dz * dz;
+            to = foe;
+        }
+    }
+    if (to < 0 || best < CLOSE_NEAR * CLOSE_NEAR || (!closing && best < CLOSE_FAR * CLOSE_FAR)
+        || !movement_can_reach(hero, to)) {
+        closing = 0;
+        return 0;
+    }
+    if (!closing || !movement_walking(hero)) {
+        closing = 1;
+        combat_stop(hero);
+        object_view(to, &t);
+        movement_set_run(hero, 1);
+        return movement_walk_to(hero, t.position);
+    }
+    return 1;
+}
+
 /* None near: it goes for the nearest it can walk to. */
 static int clear_go(int hero)
 {
@@ -212,8 +260,6 @@ static int clear_go(int hero)
     }
     if (to >= 0) {
         combat_fight(hero, to);
-    } else if (!s_shoots) {
-        clear_leap(hero);
     }
     return to >= 0;
 }
@@ -505,7 +551,14 @@ void route_tick(int tick)
                 if (s_clearing % ARM_EVERY == 0) {
                     clear_arm(hero, 1);
                 }
-                s_quiet = combat_fighting(hero) || combat_engage(hero) || clear_go(hero) ? 0 : s_quiet + 1;
+                if (s_unreached) {
+                    clear_leap(hero);
+                    s_quiet = 0;
+                } else if (clear_close(hero) || combat_fighting(hero) || combat_engage(hero) || clear_go(hero)) {
+                    s_quiet = 0;
+                } else {
+                    s_quiet++;
+                }
                 if (s_quiet < CLEAR_QUIET && !(s_quiet == 1 && s_clearing == 0)) {
                     s_clearing++;
                     s_late++;

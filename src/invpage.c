@@ -30,6 +30,9 @@
 #define FRAME_MONEY 2                       /* C_ITEMS (+0x28) */
 #define FRAME_COUNTER_1 0                   /* C_ITEMS: the first watched item */
 #define FRAME_COUNTER_2 9                   /* C_ITEMS (+0xB4) */
+#define FRAME_SPELL_ON 12                   /* over it, a spell's (+0xF0) */
+#define SPELL_SHADE 3                       /* 0x004510A4 */
+#define ITEM_KIND_SPELL 6
 #define FRAME_ITEM_ON 4                     /* C_ITEMS: behind the item under the pointer (+0x50) */
 #define FRAME_TIMES 1                       /* SMALFONT: before a count (0x0045118C) */
 
@@ -224,6 +227,15 @@ static void draw_frame(int bank, int frame, int x, int y)
     }
 }
 
+static void draw_frame_shaded(int bank, int frame, int x, int y, int shade)
+{
+    const struct sprite_bank *b = piemenu_bank(bank);
+
+    if (b != NULL && frame >= 0 && frame < b->frame_count) {
+        sprite_draw_shaded(b, frame, fx(x), y, shade, g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
+    }
+}
+
 static int frame_hit(int bank, int frame, int x, int y)
 {
     const struct sprite_bank *b = piemenu_bank(bank);
@@ -367,8 +379,7 @@ static void draw_panel(void)
 }
 
 /* silver.exe 0x00450F58: a node's column, its octants' items. The
- * cells are laid out with it. Not done: a spell's level mark (0x004510BD,
- * C_ITEMS frame 12). */
+ * cells are laid out with it. */
 static void draw_column(int node, int x)
 {
     const struct text_record *r = s.text_ok ? text_token(&s.text, TEXT_SECTION, pie_node_token(node)) : NULL;
@@ -398,6 +409,9 @@ static void draw_column(int node, int x)
         }
         if (cell == s.hovered && !s.showing_map) {
             draw_frame(BANK_ITEMS, FRAME_ITEM_ON, x, y);
+            if (pie_item_kind(item) == ITEM_KIND_SPELL) {   /* 0x004510BD: in its element's colour */
+                draw_frame_shaded(BANK_ITEMS, FRAME_SPELL_ON, x, y, pie_item_shade(item) + SPELL_SHADE);
+            }
             s.hovered_item = item;
         }
         piemenu_draw_icon(pie_item_icon(item), fx(x), y);

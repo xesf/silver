@@ -72,6 +72,7 @@ u32 pie_child_equipped(u32 owner, u32 character, int node, int octant);
 /* An item object's icon (its entry's +0x34) and kind. */
 u32 pie_item_icon(u32 item);
 int pie_item_kind(u32 item);
+int pie_item_shade(u32 item);          /* a spell's colour on the page */
 
 /* silver.exe 0x0044F304, 0x0050278C: whether the character may ready an
  * item, and readying it (equipped at once, see pie.c). */

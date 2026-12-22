@@ -144,6 +144,8 @@ static const struct { int kind, first, count; } KIND_SLOTS[] = {
 };
 #define KIND_SLOT_COUNT ((int)(sizeof(KIND_SLOTS) / sizeof(KIND_SLOTS[0])))
 
+#define DEGREES_A_RADIAN 57.29577951308232f
+
 static struct mover {
     int waits;                          /* a move from function 13 waits */
     int kind;
@@ -377,6 +379,8 @@ static int weapon_damage(u32 attacker, u32 target)
 
 /* silver.exe 0x0046E594: one of `count` slots at random, of those
  * filled. With one filled it answers the first slot, filled or not. */
+#define SLOT_BLOW_TURNS 6               /* a quarter turn left, right, a half left, right */
+
 static u32 pick(u32 slots, int count)
 {
     int filled[SLOTS], n = 0, i;
@@ -462,6 +466,27 @@ static int play(int index, int kind, int general, u32 state)
     return 1;
 }
 
+/* It faces so that the animation's own turn ends at the point. */
+static void face_through(int index, const float at[3], int handle)
+{
+    struct object_view v;
+    float turn = charanim_turn(handle), angle;
+
+    movement_face(index, at);
+    if (turn != 0 && object_view(index, &v)) {
+        angle = v.angle - turn;
+        object_place(index, v.position, angle - 360.0f * floorf(angle / 360.0f));
+    }
+}
+
+/* How far to turn to a point, -180 .. 180. */
+static float turn_to(const struct object_view *v, const float at[3])
+{
+    float turn = atan2f(at[0] - v->position[0], at[2] - v->position[2]) * DEGREES_A_RADIAN - v->angle;
+
+    return turn - 360.0f * floorf(turn / 360.0f + 0.5f);
+}
+
 /* The casts by the turn to make (0x004CEC54 .. 0x004CED3D): ahead,
  * then +1 a quarter turn to the left, +2 to the right, +3 a half turn
  * to the left, +4 to the right; the other set when the level entry's
@@ -475,7 +500,6 @@ static int play(int index, int kind, int general, u32 state)
 #define CAST_UP 65.0f                   /* 0x46820000, 16640 in 1/256 degrees: above, a cast up */
 #define LEVEL_FLAG_OTHER 0x1u
 #define STATS_CAST_LEVEL 0x68           /* part +0x6C: the level being cast (0x004CEBAA) */
-#define DEGREES_A_RADIAN 57.29577951308232f
 #define MAGIC_REACH 6000.0f             /* ours: the foe a cast goes for, as a pad has no
                                          * pointer on it (docs/controls.md) */
 
@@ -520,8 +544,9 @@ static int magic_target(int index)
 /* silver.exe 0x004CE528 (magic's ranged strike) and 0x004CF168: a
  * character with an orb ready casts its bolt at a foe or a point: the
  * cast by the turn to make, the bolt (0x004D068C) at the animation's
- * fire frame, and its cost then. Ours turns at once, not over the
- * animation's turn (part +0x7C's +0x24 a tick). Not done: the other
+ * fire frame, and its cost then. The animation makes the quarter or
+ * half turn; ours takes the rest at once, not a part of it a tick (part
+ * +0x7C's +0x24). Not done: the other
  * casts' routines (0x004CF5A0, 0x004CFC90: ours plays their animation
  * and fires as the others), the turning casts' own animations (an
  * entry's +0x0C), the bolt from the hand bone (model part 0x17). */
@@ -553,13 +578,7 @@ static int magic_strike(int index, u32 orb, const float point[3], int target)
     }
     across = sqrtf((at[0] - v.position[0]) * (at[0] - v.position[0]) + (at[2] - v.position[2]) * (at[2] - v.position[2]));
     rise = atan2f(at[1] - v.position[1], across) * DEGREES_A_RADIAN;
-    turn = atan2f(at[0] - v.position[0], at[2] - v.position[2]) * DEGREES_A_RADIAN - v.angle;
-    while (turn > 180.0f) {
-        turn -= 360.0f;
-    }
-    while (turn <= -180.0f) {
-        turn += 360.0f;
-    }
+    turn = turn_to(&v, at);
     if (rise > CAST_UP) {
         anim = flagged ? GEN_CAST_UP_FLAGGED : GEN_CAST_UP;
     } else {
@@ -568,7 +587,7 @@ static int magic_strike(int index, u32 orb, const float point[3], int target)
             anim += fabsf(turn) > CAST_QUARTER_TURN ? (turn < 0 ? 3 : 4) : (turn < 0 ? 1 : 2);
         }
     }
-    movement_face(index, at);
+    face_through(index, at, general_handle(index, anim));
     put(get(address + OBJECT_STATS) + STATS_CAST_LEVEL, (u32)level);
     if (!play(index, anim, 1, STATE_CAST)) {
         return 0;
@@ -592,7 +611,8 @@ static int missile_strike(int index, int held, int target, const float point[3])
 
 int combat_move(int index, int kind, const float point[3])
 {
-    int held;
+    struct object_view v;
+    int held, slot;
     u32 address = object_address(index), part, orb;
 
     if (index < 0 || index >= OBJECT_VIEW_MAX || address == 0 || (part = get(address + OBJECT_PART_70)) == 0) {
@@ -614,10 +634,26 @@ int combat_move(int index, int kind, const float point[3])
     if ((held = missile_held(index)) >= 0) {
         return missile_strike(index, held, -1, point);
     }
-    if (point != NULL) {
-        movement_face(index, point);
+    /* A sword's blow to the side or behind turns as it falls (0x004CE048:
+     * with the slot 8 filled); the turning slice goes round from where
+     * it faces. */
+    slot = kind;
+    if (point != NULL && object_view(index, &v)) {
+        float turn = turn_to(&v, point);
+
+        if (kind == COMBAT_NORMAL_ATTACK && fabsf(turn) >= CAST_NO_TURN && move_handle(index, SLOT_BLOW_TURNS + 2) != 0) {
+            slot = SLOT_BLOW_TURNS + (fabsf(turn) > CAST_QUARTER_TURN ? (turn < 0 ? 2 : 3) : (turn < 0 ? 0 : 1));
+            if (move_handle(index, slot) == 0) {
+                slot = kind;
+            }
+        }
+        if (slot != kind) {
+            face_through(index, point, move_handle(index, slot));
+        } else if (kind != COMBAT_SLOT_TURN_SLICE && kind != COMBAT_SLOT_TURN_SLICE + 1) {
+            movement_face(index, point);
+        }
     }
-    if (!play(index, kind, 0, STATE_MOVE)) {
+    if (!play(index, slot, 0, STATE_MOVE)) {
         return 0;
     }
     put(part + PART_70_KIND_NOW, (u32)kind);
@@ -1459,6 +1495,7 @@ static void strike(int index)
     if (!object_view(index, &v)) {
         return;
     }
+    v.angle += charanim_turn(charanim_handle(index));   /* where it will have turned to */
     fx = sinf(v.angle * DEGREES_RADIAN);
     fz = cosf(v.angle * DEGREES_RADIAN);
     if (s_moves[index].goes > 0) {
@@ -1631,8 +1668,10 @@ int combat_engage(int index)
 
 /* silver.exe 0x004D0EC0 (the bows, by the item's +0x34) and 0x004D217C
  * (what is thrown): the shots of the weapons that leave the hand. */
-#define GEN_BOW_SHOOT 0x2F              /* "bowshoot" (0x3C to 0x3F when it turns first: not done) */
-#define GEN_THROW 0x7F                  /* "throw" (0x7B to 0x7E the same) */
+#define GEN_BOW_SHOOT 0x2F              /* "bowshoot" */
+#define GEN_BOW_TURNS 0x3C              /* a quarter turn left, right, a half left, right */
+#define GEN_THROW 0x7F                  /* "throw" */
+#define GEN_THROW_TURNS 0x7B            /* the same four */
 static const struct { u32 code; int kind, anim; } MISSILES[] = {
     { 0x20, 1, GEN_BOW_SHOOT }, { 0x24, 3, GEN_BOW_SHOOT }, { 0x26, 4, GEN_BOW_SHOOT }, { 0x2C, 5, GEN_BOW_SHOOT },
     { 0x22, 2, GEN_THROW }, { 0x28, 28, GEN_THROW }, { 0x2A, 29, GEN_THROW }, { 0x2E, 31, GEN_THROW },
@@ -1672,7 +1711,8 @@ static int missile_strike(int index, int held, int target, const float point[3])
     struct mover *m = &s_moves[index];
     struct object_view v, t;
     u32 table = script_variable(SCRIPT_VAR_GEN_ANIMS);
-    float at[3];
+    float at[3], turn;
+    int anim;
 
     if (!object_view(index, &v)) {
         return 0;
@@ -1689,15 +1729,24 @@ static int missile_strike(int index, int held, int target, const float point[3])
         at[1] = v.position[1];
         at[2] = v.position[2] + cosf(v.angle / DEGREES_A_RADIAN) * MAGIC_REACH;
     }
-    movement_face(index, at);
-    if (!play(index, MISSILES[held].anim, 1, STATE_CAST)) {
+    anim = MISSILES[held].anim;
+    turn = turn_to(&v, at);
+    if (fabsf(turn) >= CAST_NO_TURN) {
+        anim = (anim == GEN_BOW_SHOOT ? GEN_BOW_TURNS : GEN_THROW_TURNS)
+             + (fabsf(turn) > CAST_QUARTER_TURN ? (turn < 0 ? 2 : 3) : (turn < 0 ? 0 : 1));
+        if (general_handle(index, anim) == 0) {
+            anim = MISSILES[held].anim;
+        }
+    }
+    face_through(index, at, general_handle(index, anim));
+    if (!play(index, anim, 1, STATE_CAST)) {
         return 0;
     }
     m->casting = MISSILES[held].kind + 1;
     m->missile = 1;
     m->cast_at = target + 1;
     memcpy(m->cast_point, at, sizeof(at));
-    m->fire_frame = (float)(s32)get(table + (u32)MISSILES[held].anim * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
+    m->fire_frame = (float)(s32)get(table + (u32)anim * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
     return 1;
 }
 
@@ -1759,6 +1808,9 @@ static void cast_fire(int index)
         memcpy(from, v.position, sizeof(from));
         from[1] += (float)(s32)get(stats + STATS_HEIGHT) * CAST_HAND;
         projectile_fire(m->casting - 1, index, from, m->cast_at - 1, m->cast_at == 0 ? m->cast_point : NULL);
+        if (m->casting - 1 == PROJECTILE_SPREAD) {
+            projectile_spread(PROJECTILE_SPREAD, index, from, m->cast_at - 1, m->cast_point);
+        }
         if (m->orb != 0) {
             magic_spend(object_address(index), m->orb, MAGIC_COST_CAST);    /* 0x004CF40D */
         }

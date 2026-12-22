@@ -19,12 +19,17 @@
 #define PROJECTILE_DEMON_HANDS 10       /* the demon's (0x004A1199, 0x004A1243) */
 
 #define PROJECTILE_ERUPTION 47          /* a flaring fire's (effect 18 of FXSCRIPT_TABLE_7) */
+#define PROJECTILE_SPREAD 25            /* acid's level 3: goes in threes (projectile_spread) */
 #define PROJECTILE_APOCALYPSE 48        /* Apocalypse's bolts (0x0053F98F, 0x0053FA45) */
 
 /* Character `caster` (a pool index) fires a projectile of `kind` from
  * `from` at character `target`, or at point `to` when target is -1.
  * 0 when there is no room. */
 int projectile_fire(int kind, int caster, const float from[3], int target, const float to[3]);
+
+/* silver.exe 0x004F24AC: two more beside one fired at `target` (or the
+ * point `to`), each at another foe, or 22.5 degrees to a side. */
+void projectile_spread(int kind, int caster, const float from[3], int target, const float to[3]);
 
 /* Whether the arc of a lobbed kind can carry from one point to another;
  * 1 for the kinds that fly straight. */

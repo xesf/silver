@@ -114,6 +114,11 @@ enum {
     LIST_TAKE,                          /* takes the list */
     LIST_START,                         /* starts the action */
     LIST_TICK,                          /* waits for it to end */
+    LIST_CHAT_READY = 3,                /* a chat: it came, waits to be faced */
+    LIST_CHAT_COMES,                    /* is asked, goes to the other */
+    LIST_CHAT_WAITS,                    /* asked: waits for the other */
+    LIST_CHAT_GOING, LIST_CHAT_SPEAKS, LIST_CHAT_HEARS, LIST_CHAT_FACES, LIST_CHAT_SPEAKS_SOON, LIST_CHAT_SPEAKING,
+    LIST_CHAT_NODS_SOON, LIST_CHAT_NODS, LIST_CHAT_NODDED, LIST_CHAT_SPOKE,
     /* 3 .. 15: talking with another character, not done */
     LIST_TALK_ASKED = 16,               /* the player asked to talk with it */
     LIST_TALKING = 17,                  /* it talks with the player (scripts test it) */
@@ -924,6 +929,26 @@ static int action_sound(u32 object, u32 action)
 typedef int (*action_fn)(u32 object, u32 action);
 
 /* The actions done (0x00565884); the others log once and never end. */
+/* silver.exe 0x004AB81C ai_action_chat_start: it asks the character a
+ * variable holds, when that one plays a list too, to chat a number of
+ * turns, the list's state 5 for it and 4 for the other, who comes. */
+#define CHAT_TURNS_END 9
+static int action_chat(u32 object, u32 action)
+{
+    u32 at = arg(action, 1), other = at != 0 ? rd(at) : 0, record = record_of(object, BEHAVIOUR_LIST), theirs;
+
+    wr(record + REC13_COUNT, (u32)clock_random_range(0, CHAT_TURNS_END));
+    if (other != 0 && other != object && valid(other) && !combat_dying(object_index(other))
+        && rd((theirs = record_of(other, BEHAVIOUR_LIST)) + REC_RUNNING) != 0) {
+        wr(theirs + REC_STATE, LIST_CHAT_COMES);
+        wr(theirs + REC13_OTHER, object);
+        wr(record + REC13_OTHER, other);
+        wr(record + REC_STATE, LIST_CHAT_WAITS);
+        wr(record + REC13_ACTION, action + action_size(action));
+    }
+    return 1;
+}
+
 static const struct {
     u32 kind;
     action_fn start;
@@ -959,9 +984,7 @@ static const struct {
     { ACTION_PICK_UP, action_pick_up, action_pick_up_tick },
     { ACTION_LEAVE, action_leave, action_wait_forever },
     { ACTION_GOTO, action_start_none, action_goto_tick },
-    /* 0x004AB81C, ours: the original goes on so too when the other is not
-     * at its list; the chat itself (states 4 to 15) is not done. */
-    { ACTION_CHAT, action_start_none, action_next },
+    { ACTION_CHAT, action_chat, action_next },
     { ACTION_FLY_TABLE, action_fly_table, action_walk_tick },
     { ACTION_TURN_TABLE, action_turn_table, action_stands_tick },
     { ACTION_SHOOT, action_shoot, action_stands_tick },
@@ -994,6 +1017,115 @@ static struct action action_of(u32 kind)
 /* silver.exe 0x004A8DE4: behaviour 13. Not done: states 3 .. 15, the
  * talks between two characters, and the selected hero's interruption
  * (0x004A9474). */
+static float distance_between(u32 a, u32 b);
+static float width_of(u32 object);
+
+/* The chat's states of 0x004A8DE4: one speaks a gesture and the other
+ * answers with one, and again, who speaks next at random, until both
+ * go on with their lists. */
+#define CHAT_GESTURES 10                /* of the twelve names (0x00565820) */
+#define CHAT_SPEAK_WAIT 101
+#define CHAT_NOD_WAIT 81
+#define CHAT_NEAR 3                     /* times both widths */
+static void chat_gesture(u32 object)
+{
+    static const char *const NAMES[CHAT_GESTURES] = {
+        "calmdown", "head_sad", "gstqustn", "bravado", "fistshak", "angry", "talk15", "talk15b", "talk15c", "talk15d"
+    };
+    int handle = charanim_load(NAMES[clock_random_range(0, CHAT_GESTURES)]);
+
+    if (handle != 0) {
+        charanim_play(object_index(object), handle, 0);
+    }
+}
+
+static void list_chat(u32 object, u32 record, u32 state)
+{
+    u32 other = rd(record + REC13_OTHER), theirs = 0;
+    int self = object_index(object), them = other != 0 ? object_index(other) : -1;
+    struct object_view v, t;
+
+    if (them < 0 || !valid(other) || combat_dying(them) || !object_view(them, &t) || !object_view(self, &v)) {
+        wr(record + REC13_OTHER, 0);
+        wr(record + REC_STATE, LIST_START);
+        return;
+    }
+    theirs = record_of(other, BEHAVIOUR_LIST);
+    switch (state) {
+    case LIST_CHAT_COMES:
+        if (distance_between(object, other) >= CHAT_NEAR * (width_of(object) + width_of(other))) {
+            float away = distance_between(object, other), near = CHAT_NEAR * (width_of(object) + width_of(other)) / 2;
+
+            t.position[0] += (v.position[0] - t.position[0]) / away * near;     /* ours: beside, not on */
+            t.position[2] += (v.position[2] - t.position[2]) / away * near;
+            movement_walk_to(self, t.position);
+        }
+        wr(record + REC_STATE, LIST_CHAT_GOING);
+        break;
+    case LIST_CHAT_GOING:
+        if (!movement_walking(self)) {
+            wr(record + REC_STATE, LIST_CHAT_READY);
+        }
+        break;
+    case LIST_CHAT_READY:
+        if (rd(theirs + REC_STATE) == LIST_CHAT_SPEAKS || rd(theirs + REC_STATE) == LIST_CHAT_SPEAKS_SOON) {
+            wr(record + REC_STATE, LIST_CHAT_HEARS);
+        }
+        break;
+    case LIST_CHAT_WAITS:
+        if (rd(theirs + REC_STATE) == LIST_CHAT_READY) {
+            movement_face(self, t.position);
+            movement_face(them, v.position);
+            wr(record + REC_STATE, LIST_CHAT_FACES);
+        }
+        break;
+    case LIST_CHAT_FACES:
+        wr(record + REC_STATE, LIST_CHAT_SPEAKS);
+        break;
+    case LIST_CHAT_SPEAKS:
+        wr(record + REC13_WAIT, (u32)clock_random_range(1, CHAT_SPEAK_WAIT));
+        wr(record + REC_STATE, LIST_CHAT_SPEAKS_SOON);
+        break;
+    case LIST_CHAT_SPEAKS_SOON:
+    case LIST_CHAT_NODS_SOON:
+        wr(record + REC13_WAIT, rd(record + REC13_WAIT) - 1);
+        if ((s32)rd(record + REC13_WAIT) <= 0) {
+            chat_gesture(object);
+            wr(record + REC_STATE, state + 1);
+        }
+        break;
+    case LIST_CHAT_HEARS:
+        if (rd(theirs + REC_STATE) == LIST_CHAT_SPEAKING) {
+            wr(record + REC13_WAIT, (u32)clock_random_range(1, CHAT_NOD_WAIT));
+            wr(record + REC_STATE, LIST_CHAT_NODS_SOON);
+        }
+        break;
+    case LIST_CHAT_SPEAKING:
+    case LIST_CHAT_NODS:
+        if (charanim_ended(self)) {
+            wr(record + REC_STATE, state == LIST_CHAT_NODS ? LIST_CHAT_NODDED : LIST_CHAT_SPOKE);
+        }
+        break;
+    case LIST_CHAT_SPOKE:
+        wr(record + REC13_COUNT, rd(record + REC13_COUNT) - 1);
+        if ((s32)rd(record + REC13_COUNT) > 0) {        /* 0x004A93AB: as it is there */
+            wr(record + REC_STATE, LIST_START);
+            wr(theirs + REC_STATE, LIST_START);
+        } else if (rd(theirs + REC_STATE) != LIST_CHAT_NODDED) {
+            break;
+        } else if (clock_random_range(0, 101) <= 50) {
+            wr(record + REC_STATE, LIST_CHAT_HEARS);
+            wr(theirs + REC_STATE, LIST_CHAT_SPEAKS);
+        } else {
+            wr(record + REC_STATE, LIST_CHAT_SPEAKS);
+            wr(theirs + REC_STATE, LIST_CHAT_HEARS);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 static void behaviour_list(u32 object)
 {
     u32 record = record_of(object, BEHAVIOUR_LIST);
@@ -1032,6 +1164,11 @@ static void behaviour_list(u32 object)
         if (a.tick(object, action)) {
             wr(record + REC_STATE, LIST_START);
         }
+        break;
+    case LIST_CHAT_READY: case LIST_CHAT_COMES: case LIST_CHAT_WAITS: case LIST_CHAT_GOING: case LIST_CHAT_SPEAKS:
+    case LIST_CHAT_HEARS: case LIST_CHAT_FACES: case LIST_CHAT_SPEAKS_SOON: case LIST_CHAT_SPEAKING:
+    case LIST_CHAT_NODS_SOON: case LIST_CHAT_NODS: case LIST_CHAT_NODDED: case LIST_CHAT_SPOKE:
+        list_chat(object, record, state);
         break;
     case LIST_TALK_ASKED:
         /* Ours: also on CONTROL_DIALOG, as ours goes to the talk with no
@@ -1427,8 +1564,6 @@ static s32 native_set_param(s32 object, s32 fn, s32 slot, s32 value);
 static s32 native_set_level(s32 object, s32 fn, s32 value, s32 d);
 
 /* ---- behaviour 7: combat ---- */
-
-static float distance_between(u32 a, u32 b);
 
 /* silver.exe 0x00497C90: levels 1 and 2 (2 is every new character's):
  * no more than parameter 7's low half (1) fight one target at once
@@ -4483,6 +4618,9 @@ static void variant_tarasque(u32 object)
         if (!busy && object_view(self, &v)) {
             wr(stats + STATS_STRENGTH_AI, rd(stats + STATS_STRENGTH_AI) * 2);
             hero = nearest_hero(v.position, &away);
+            if (hero >= 0 && object_view(hero, &h)) {
+                movement_face(self, h.position);
+            }
             combat_move(self, COMBAT_SLOT_TURN_SLICE, hero >= 0 && object_view(hero, &h) ? h.position : v.position);
             wr(record + REC_STATE, TARA_STOMPED);
         }
