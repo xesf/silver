@@ -2128,3 +2128,51 @@ that walked its AI list to the end goes on (`0x00511710`).
   function 224 (`0x00451EA0`, pie.c) looks through the pie's 8 × 9
   slots for an item. Both not done; the camp only uses them to ready a
   sword before Ben's lesson.
+- Engine function 3 (`party_keep_npcs_at_camp` `0x005204CC`): every NPC
+  with a roster entry (part +0x80 +0x120) kept at the camp
+  (`party_send_to_camp`). The camp calls it while its act is 3 to 9.
+- Doors with flag 0x10 are left out of `doors_clear` (`0x0053B63C`): only
+  arriving through one (`door_arrived` `0x0053C94C`), a script or the
+  original's debug key T (its table at `0x005602DC`) clears it. Scripts
+  write the scene entry's door words through `o9` (+0x0C door A on):
+  PALACE33 sets its three doors to 16 when the blue draco comes (act 1)
+  and to 2 once it is gone, which opens the way to PALACE34 and the earth
+  orb. The way into the palace from CliffsA is door B, locked with the
+  Bronze Key (item 60) from SWAMP3's chest.
+- The eight orbs, item indices 0 to 7 (fire, ice, life, lightning,
+  earth, acid, time, light). Each orb's scene checks its own with f175
+  and, when all 8 are held, sets the camp to act 9 ("all 8 orbs
+  taken!"): inwiztow (fire), ice_tomb (ice), Window (life), mill1
+  (lightning), PALACE34 (earth), RatUnder (acid), the Dig (time, in its
+  chest: f6(chest, 6, 1, 0)), Atro10 (light, lying there: "ilight").
+- The Dig: Haven's south (PondEnd's door C to Stairs1, then Fountain,
+  Orchard1, BasDome, Canyon2) opens when a hero holds the Scroll of
+  Revelation (item 102) in the Bone Yard: Scruttoc gives it, and the
+  Bone Yard's script sets PondEnd to act 3 and its version 1 (rep1.PAK).
+- The mimic (MIMIC, character table index 21, place word 17): its start
+  (`mimic_start` `0x005422EC`) stands it in state 17 showing general
+  animation 57, with an event that only moves its body (`0x00542450`).
+  `char_aim_reached` (`0x004C9800`) opens it (`mimic_open` `0x005426F4`:
+  +0x18 |= 0x08000800, general animation 58), and at the animation's end
+  `char_become_enemy` (`0x00542578`) clears the inanimate bit, sets the
+  enemy bit and moves it to the enemies' list (`0x004DF86C`), starts the
+  doors' clearing again (`door_clear_tick(1)`), readies weapons from
+  octants 7 and 6 if it has any (not done), else starts behaviours 0 and
+  7 (`ai_start`). Its items drop as it dies: PathEnd's mimic holds the
+  Bone Key (item 65), which opens the Bone Yard's door B to Atro.
+- Teleports (teleport.c, engine function 153): `teleport_new`
+  (`0x00536AA0`) makes a "hero teleport" object (+0x64 kind, +0x68 the
+  script's data, +0x6C the next point); `teleport_tick` (`0x00536D84`)
+  sends each hero not `char_busy` (`0x004E40F8`) and within the radius
+  (`char_near_point` `0x00432238`) of one point to the other (kind 1:
+  {&A, radius, &B}) or to the next of a list (kind 0: +0x08 count,
+  +0x0C points). The hero's side: `teleport_hero_start` (`0x00537544`,
+  state 21, an effect script out), `teleport_hero_move` (`0x0053773C`)
+  / `teleport_hero_out` (`0x00537810`) and `teleport_hero_in`
+  (`0x0053798C`, state 22), `teleport_hero_end` (`0x00537B8C`), then
+  `teleport_hero_leave_wait` (`0x00537E40`) until it leaves the arrival
+  point. ATRO10's two pads (x ±1153 on the deck, y -850) lead down to
+  the floor (y 0) where the Light orb lies.
+- Orbs on the ground have no model of their own in weapons.sct (no
+  `itemspin` entry); the original likely draws them from
+  sprites/orbs.SPR. Not done: ours draws nothing.

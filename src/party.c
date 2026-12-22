@@ -28,6 +28,7 @@
 #define CAMP_LEVEL "haven"              /* 0x00520424 */
 #define CAMP_SCENE "h_camptp"
 
+#define NATIVE_KEEP_AT_CAMP 3          /* 0x005204CC */
 #define NATIVE_SET_SIDE 15              /* 0x00435254 */
 #define NATIVE_ARRIVED 37               /* 0x0042FFCC */
 #define NATIVE_WALK_OUT 43              /* 0x00432540 char_walk_out */
@@ -217,6 +218,21 @@ static void send_to_camp(u32 o)
     history_keep_at(object_index(o), level, scene, place);
 }
 
+/* silver.exe 0x005204CC: f3(), every NPC with a roster entry kept at
+ * the camp (g_npc_list: the 'N' list). */
+static s32 native_keep_at_camp(s32 a, s32 b, s32 c, s32 d)
+{
+    int i;
+
+    (void)a; (void)b; (void)c; (void)d;
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        if (object_kind(i) == 'N' && entry_of(object_address(i)) != 0) {
+            send_to_camp(object_address(i));
+        }
+    }
+    return 0;
+}
+
 /* silver.exe 0x00520260: f172(id), whether that character was left out. */
 static s32 native_left_out(s32 id, s32 b, s32 c, s32 d)
 {
@@ -294,6 +310,7 @@ void party_tick(void)
 void party_init_natives(void)
 {
     memset(s_leavers, 0, sizeof(s_leavers));
+    script_set_native(NATIVE_KEEP_AT_CAMP, native_keep_at_camp);
     script_set_native(NATIVE_LEFT_OUT, native_left_out);
     script_set_native(NATIVE_SEND_AWAY, native_send_away);
 }

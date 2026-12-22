@@ -34,6 +34,18 @@ void treasure_start(int index, int open);
 /* silver.exe 0x00541E08 treasure_open. 1 when the chest opens. */
 int treasure_open(int index);
 
+/* The mimic (MIMIC_ID), place word 17: a chest that fights. It stands
+ * shut in state 17 showing general animation 57 (0x005422EC); a hero
+ * opening it (0x005426F4, from char_aim_reached) plays 58, and at its
+ * end it becomes an enemy (char_become_enemy 0x00542578): off the
+ * inanimate list, onto the enemies', the doors' clearing started again,
+ * its AI's behaviours 0 and 7 started. Its items drop as it dies. Not
+ * done: the weapons it would ready from octants 7 and 6 (0x004517EC,
+ * char_ready_item, then 0x00542678). */
+#define MIMIC_SHUT 17
+void treasure_mimic_start(int index);
+int treasure_mimic_open(int index);
+
 /* Once a logic tick: the chests opening (0x00541F4C). */
 void treasure_tick(void);
 

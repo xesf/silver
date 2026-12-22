@@ -18,6 +18,7 @@
 #include "gameover.h"
 #include "generate.h"
 #include "lift.h"
+#include "teleport.h"
 #include "history.h"
 #include "particle.h"
 #include "party.h"
@@ -1076,6 +1077,7 @@ static void play_tick(void)
     play_walkers();
     movement_tick();
     lift_tick();
+    teleport_tick();
     use_tick();
     combat_tick();
     projectile_tick();
@@ -1115,6 +1117,7 @@ static void leave_scene(int run_leave_entry)
     piemenu_close();
     use_leave_scene();
     lift_leave_scene();
+    teleport_leave_scene();
     history_leave_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BB607 */
     combat_leave_scene();
     projectile_leave_scene();

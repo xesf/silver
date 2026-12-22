@@ -30,6 +30,9 @@ void ai_init(u32 object);
  * variant 17, a hero's. */
 void ai_hero_start(u32 object);
 
+/* silver.exe 0x0048CF24: starts behaviour `fn` if it is not running. */
+void ai_start(u32 object, int fn);
+
 /* The character at this address was freed. */
 void ai_forget(u32 object);
 

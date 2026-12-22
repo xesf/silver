@@ -3481,6 +3481,13 @@ static void stop_mask(u32 object, u32 mask)
     }
 }
 
+void ai_start(u32 object, int fn)
+{
+    if (fn >= 0 && fn < AI_BEHAVIOURS && block_of(object) != 0) {
+        start(object, fn);
+    }
+}
+
 /* silver.exe 0x0048CF24: starts a behaviour that is not running. */
 static void start(u32 object, int fn)
 {

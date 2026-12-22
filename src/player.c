@@ -497,15 +497,17 @@ int player_focus(float *x, float *y)
         && camera_project(s_camera, v.position, x, y, &depth);
 }
 
-/* A thing the use action offers: a shut chest. */
+/* A thing the use action offers: a shut chest, or a mimic, which looks
+ * like one. */
 int player_usable(int object)
 {
     u32 address = object_address(object);
     const u8 *p = address != 0 ? script_memory(address, OBJECT_SIZE) : NULL;
+    u32 id = p != NULL ? rd_u32(p + OBJECT_ID) & OBJECT_ID_CHARACTER : 0;
 
     return p != NULL && (rd_u32(p + OBJECT_FLAGS) & OBJECT_FLAG_INANIMATE)
-        && (rd_u32(p + OBJECT_ID) & OBJECT_ID_CHARACTER) == TREASURE_ID
-        && rd_u32(p + OBJECT_STATE) == TREASURE_SHUT;
+        && ((id == TREASURE_ID && rd_u32(p + OBJECT_STATE) == TREASURE_SHUT)
+            || (id == MIMIC_ID && rd_u32(p + OBJECT_STATE) == MIMIC_SHUT));
 }
 
 int player_use_spot(int id)

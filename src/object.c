@@ -12,6 +12,7 @@
 #include "dialog.h"
 #include "generate.h"
 #include "lift.h"
+#include "teleport.h"
 #include "ai.h"
 #include "items.h"
 #include "movement.h"
@@ -69,7 +70,7 @@ enum {
     START_HOVER,                /* 0x004C4D78: 16, the fliers (gulls) */
     START_541CA4,               /* 11, 12, 15: a chest already open (treasure.h) */
     START_541A80,               /* 14: a shut chest */
-    START_5422EC,               /* 17: not done */
+    START_MIMIC,                /* 17: 0x005422EC, a mimic shut (treasure.h) */
     START_DROP,                 /* 18: 0x004C51B8, it drops to the floor under it */
     START_53DBB0                /* 19: not done */
 };
@@ -77,7 +78,7 @@ static const u8 START_OF_WORD[START_WORDS] = {
     START_NONE, START_STAND, START_STAND, START_STAND, START_STAND, START_STAND,
     START_STAND, START_STAND, START_STAND, START_STAND, START_STAND,
     START_541CA4, START_541CA4, START_STAND, START_541A80, START_541CA4,
-    START_HOVER, START_5422EC, START_DROP, START_53DBB0
+    START_HOVER, START_MIMIC, START_DROP, START_53DBB0
 };
 #define FLAG_FLIES 0x40000u     /* +0x22 bit 4: behaviour 10 flies it, it hovers */
 #define FLAGS_18_HOVER 0x800u   /* +0x19 bit 8, set by 0x004C4D78; not read yet */
@@ -556,6 +557,9 @@ static void start_state(u8 *object, int index)
         if (!movement_drop(index)) {
             slv_log("No face under %s start position\n", (const char *)object + OBJECT_NAME);
         }
+        break;
+    case START_MIMIC:
+        treasure_mimic_start(index);
         break;
     case START_541A80:
     case START_541CA4:
@@ -2048,6 +2052,7 @@ int object_load_globals(void)
     ai_init_natives();
     generate_init_natives();
     lift_init_natives();
+    teleport_init_natives();
     use_init_natives();
     player_init_natives();
     dialog_init_natives();

@@ -6,7 +6,10 @@
 #include <string.h>
 
 #include "charanim.h"
+#include "ai.h"
 #include "clock.h"
+#include "combat.h"
+#include "door.h"
 #include "ground.h"
 #include "object.h"
 #include "pie.h"
@@ -25,6 +28,11 @@
 #define ANIM_ONCE 1                 /* 0x004DC950's third argument */
 #define THROW_FRAME 14              /* 0x00541FF7 */
 #define WAIT_MAX 15                 /* 0x00542111: 0x00406B20(0, 15) */
+#define GEN_MIMIC_SHUT 57           /* 0x00542420: general animation 0x39 */
+#define GEN_MIMIC_OPEN 58           /* 0x00542828: 0x3A */
+#define NATIVE_SET_SIDE 15          /* 0x00435254 */
+#define AI_SENSE 0                  /* behaviours started (0x00542653, 0x0054265D) */
+#define AI_COMBAT 7
 #define GROUND_BUSY 20              /* 0x0054218C: no throw while 20 item slots are used */
 
 /* Angles in 1/256 degree, as the original's (0x004BC4E2: a place's
@@ -43,6 +51,7 @@ struct chest {
     int next;                       /* +0x1C: the items thrown */
     float wait;                     /* +0x48: ticks to the next */
     u8 order[ITEMS_MAX];            /* +0x70: each item's place in the fan */
+    int mimic;                      /* ours: a mimic opening */
 };
 
 static struct chest s_chests[CHESTS_MAX];
@@ -234,6 +243,49 @@ static void throw_next(struct chest *c, u32 object)
     }
 }
 
+/* silver.exe 0x005422EC: a mimic stands shut. */
+void treasure_mimic_start(int index)
+{
+    int handle = combat_general_anim(index, GEN_MIMIC_SHUT);
+
+    if (handle != 0) {
+        charanim_play(index, handle, 0);
+    }
+}
+
+/* silver.exe 0x005426F4: the hero opens it. */
+int treasure_mimic_open(int index)
+{
+    u32 object = object_address(index);
+    struct chest *c;
+    int handle;
+
+    if (object == 0 || get(object + OBJECT_STATE) != MIMIC_SHUT
+        || (get(object + OBJECT_FLAGS_18) & FLAGS_18_OPEN_TESTED) || (c = chest_of(index, 1)) == NULL) {
+        return 0;
+    }
+    put(object + OBJECT_FLAGS_18, get(object + OBJECT_FLAGS_18) | FLAGS_18_OPENED);
+    if ((handle = combat_general_anim(index, GEN_MIMIC_OPEN)) != 0) {
+        charanim_play(index, handle, 0);
+    }
+    c->mimic = 1;
+    return 1;
+}
+
+/* silver.exe 0x00542578 char_become_enemy, at the end of the opening. */
+static void become_enemy(struct chest *c, u32 object)
+{
+    put(object + OBJECT_FLAGS, get(object + OBJECT_FLAGS) & ~OBJECT_FLAG_INANIMATE);
+    put(object + OBJECT_FLAGS_18, get(object + OBJECT_FLAGS_18) & ~FLAGS_18_OPENED);
+    script_call(NATIVE_SET_SIDE, (s32)object, (s32)OBJECT_FLAG_ENEMY, 0, 0);
+    door_enemy_came();
+    object_stand(c->index);
+    ai_start(object, AI_SENSE);
+    ai_start(object, AI_COMBAT);
+    slv_log("%s becomes an enemy\n", (const char *)script_memory(object + OBJECT_NAME, 1));
+    c->index = -1;
+}
+
 void treasure_tick(void)
 {
     int i;
@@ -247,6 +299,12 @@ void treasure_tick(void)
         }
         if (object == 0) {
             c->index = -1;
+            continue;
+        }
+        if (c->mimic) {
+            if (charanim_ended(c->index)) {
+                become_enemy(c, object);
+            }
             continue;
         }
         switch (get(object + OBJECT_STATE)) {

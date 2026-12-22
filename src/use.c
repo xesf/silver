@@ -101,8 +101,8 @@ void use_cancel(int hero)
     }
 }
 
-/* silver.exe 0x004E0D68: to the chest. The original's MIMIC is not
- * done, nor a locked chest's keys (0x00503294, 0x00500D94). */
+/* silver.exe 0x004E0D68: to the chest, or the mimic. A locked chest's
+ * keys are not done (0x00503294, 0x00500D94). */
 static int open(int hero, int object)
 {
     u32 address = object_address(object), id;
@@ -113,10 +113,8 @@ static int open(int hero, int object)
         return 0;
     }
     id = get(address + OBJECT_ID) & OBJECT_ID_CHARACTER;
-    if (id != TREASURE_ID || get(address + OBJECT_STATE) != TREASURE_SHUT) {
-        if (id == MIMIC_ID) {
-            slv_log("use: the mimic is not done yet\n");
-        }
+    if (!(id == TREASURE_ID && get(address + OBJECT_STATE) == TREASURE_SHUT)
+        && !(id == MIMIC_ID && get(address + OBJECT_STATE) == MIMIC_SHUT)) {
         return 0;
     }
     if (get(address + OBJECT_FLAGS_18) & FLAGS_18_LOCKED) {
@@ -309,8 +307,12 @@ static void arrived(struct aim_of *a)
                             + (h.position[1] - v.position[1]) * (h.position[1] - v.position[1])
                             + (h.position[2] - v.position[2]) * (h.position[2] - v.position[2]));
 
-            if (d < OPEN_REACH && (state == TREASURE_SHUT || state == OBJECT_STATE_17)
-                && (get(address + OBJECT_ID) & OBJECT_ID_CHARACTER) == TREASURE_ID) {
+            u32 id = get(address + OBJECT_ID) & OBJECT_ID_CHARACTER;
+
+            if (d < OPEN_REACH && id == MIMIC_ID && state == MIMIC_SHUT) {
+                treasure_mimic_open(a->object);     /* 0x004C9800 */
+            } else if (d < OPEN_REACH && (state == TREASURE_SHUT || state == OBJECT_STATE_17)
+                       && id == TREASURE_ID) {
                 treasure_open(a->object);
             }
         }

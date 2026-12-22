@@ -85,6 +85,10 @@ int combat_dying(int index);
 /* Whether it is in a fight. */
 int combat_fighting(int index);
 
+/* The handle of a character's general animation `slot` (its own, else
+ * the table's), loaded; 0 when it has none. */
+int combat_general_anim(int index, int slot);
+
 /* Whether a move plays on the character. */
 int combat_busy(int index);
 

@@ -386,6 +386,11 @@ static int general_handle(int index, int slot)
     return name != NULL ? charanim_load(name) : 0;
 }
 
+int combat_general_anim(int index, int slot)
+{
+    return general_handle(index, slot);
+}
+
 /* A move's animation, from the character's move set. */
 static int move_handle(int index, int kind)
 {
