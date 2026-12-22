@@ -9,6 +9,7 @@
 #include <strings.h>
 
 #include "actors.h"
+#include "blend.h"
 #include "banks.h"
 #include "charanim.h"
 #include "clock.h"
@@ -323,6 +324,29 @@ static void cover_from_scene(const struct render3d_target *t, float depth)
                      t->pitch, t->origin_x, t->origin_y, t->drawn_x0, t->drawn_y0, t->drawn_x1, t->drawn_y1);
 }
 
+/* The original marks the polygons of the character's model; ours keeps
+ * the table by the object. */
+static struct { u32 address; int table; } s_fades[OBJECT_VIEW_MAX];
+
+void actors_set_fade(int index, int table)
+{
+    if (index >= 0 && index < OBJECT_VIEW_MAX) {
+        s_fades[index].address = table < 0 ? 0 : object_address(index);
+        s_fades[index].table = table;
+    }
+}
+
+void actors_leave_scene(void)
+{
+    memset(s_fades, 0, sizeof(s_fades));
+}
+
+static const u8 *fade_of(int index)
+{
+    return index < OBJECT_VIEW_MAX && s_fades[index].address != 0 && s_fades[index].address == object_address(index)
+           ? blend_table(s_fades[index].table) : NULL;
+}
+
 void actors_draw(const struct actors_scene *scene, struct render3d_target *target)
 {
     const struct camera *cam = scene->camera;
@@ -401,7 +425,9 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
             s_scene = scene;
             target->cover = scene->depth != NULL ? cover_from_scene : NULL;
             target->masks = order[i].index < GROUND_FIRST ? RENDER3D_MASKS_MAX : 1;
+            target->blend = order[i].index < GROUND_FIRST ? fade_of(order[i].index) : NULL;
             render3d_draw_parts(parts, count, cam, target);
+            target->blend = NULL;
             target->cover = NULL;
         }
         s_drawn[order[i].index].x0 = target->drawn_x0;

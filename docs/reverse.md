@@ -2223,7 +2223,8 @@ that walked its AI list to the end goes on (`0x00511710`).
   `0x0053CC48`) and shows the next. `scene_leave` empties the queue
   (`show_queue_clear` `0x0053CBD4`); opening the ring closes the panel.
 - Engine function 241 (`charfx_ethereal_step`, `0x004E7BFC`, charfx.c):
-  the ethereal look's step on a character (8 down to 4). Not done.
+  the ethereal look's step on a character (8 down to 4): the blend
+  tables from `0x005D7D90`, eight lights, then the eight mixes.
 
 ## Glass' palace to Chains
 
@@ -2484,3 +2485,35 @@ that walked its AI list to the end goes on (`0x00511710`).
   state 31); state 34. Ours makes the move; not the cost, the state
   nor 0x6E. A drag of 20 pixels makes a
   gesture (`0x004B4914`).
+
+## Characters that come and go
+
+- The characters' effects are the table `0x00592AD8` (script variable
+  64): 20 effect scripts, started by a template (its +0x0C,
+  `char_template` `0x0048DB70`), `char_vanish` (8), `char_appear` (6)
+  and engine function 250 (8). Their operation 13 draws the caster and
+  what it holds through the mix tables, 7 (hardly seen) down to 0;
+  12 the light tables; 11 (`0x004E71A0`) ends it. The setter is
+  `char_set_blend` (`0x004E6514`).
+- A blended texture's pixel is table + colour x 256 + the pixel under it
+  (`0x00405254`; a flat colour `0x004044F6`): the characters use only
+  colours below 128.
+- Particle makers of these effects: `0x0046EF08` (rings, two shades),
+  `0x0046F11C` "golemrock", `0x0051B2F0` "telblob", `0x0051BA00` "spoked
+  explosion" (eight unseen particles, each with a trail of its own),
+  `0x00460D24` "PotionSmash" and `0x0051A2F4` "ice rockbolt" (the last
+  two not done).
+- Engine functions: 141 `char_disguise` (`0x005064C8`), a character takes
+  another's looks (+0x104 the id, +0x108 its own), again gives them
+  back: NETHER's David is Nemesis' double (id 196, nemdave). 140
+  (`0x00442A0C`) room for a character's files, always 1 here; 143
+  (`0x004E3420`) loads them ahead. 253 `char_use_item`, 254 and 306 put
+  an item away (animation 40, or 87 for both hands). 128 the weapon's
+  kind, 224 the item or the best below it, 142 empties the party's pie,
+  107 clears an item's flags, 163 selects one, 12 is 13 with the point
+  in floats, 31 casts at a point, 115 and 59 clear fields.
+- Not done: 68 (`0x0051DF48`, the history's records dropped), 158
+  (`0x004204F4`, a light), 217 (`0x004E04C0`, a character out of its
+  side's list: the raft), 157 and 0 (GOINGDWN's lift: a model the
+  animation "liftdwna" moves, its riders' height that of its bone 1,
+  `0x0051401C`), 170's glow on a sealed chest (`0x004E9978`).

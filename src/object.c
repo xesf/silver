@@ -17,6 +17,7 @@
 #include "items.h"
 #include "movement.h"
 #include "door.h"
+#include "fxscript.h"
 #include "object.h"
 #include "party.h"
 #include "projectile.h"
@@ -156,6 +157,18 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_CHARACTER_HERE 22    /* 0x0042FE58 */
 #define NATIVE_ENEMY_COUNT 129      /* 0x0042FE34 */
 #define NATIVE_WHOLE_TO_FLOATS 14   /* 0x00434038 */
+#define NATIVE_DISGUISE 141         /* 0x005064C8 */
+#define NATIVE_ROOM_FOR 140         /* 0x00442A0C */
+#define NATIVE_LOAD_AHEAD 143       /* 0x004E3420 */
+#define NATIVE_CLEAR_DOOR 59        /* 0x0053BB60 */
+#define NATIVE_SELECT 163           /* 0x0053A550 */
+#define NATIVE_HEROES_FREE 115      /* 0x00538054 */
+#define OBJECT_98 0x98              /* door.c's, not named */
+#define OBJECT_A8 0xA8
+#define OBJECT_LOOKS_ID 0x104       /* whose looks it has, 0 its own (0x00506681) */
+#define OBJECT_OWN_ID 0x108
+#define PART_80_124 0x124           /* not named */
+#define FLAGS_1C_1 1u
 #define NATIVE_CHARFX_GLOW 170      /* 0x004E97C4 */
 #define FLAGS_1C_400000 0x400000u   /* +0x1E bit 0x40: a chest then does not open (0x00541E5E); not named */
 #define HANDLE_MAX 0xC70000u        /* MAX_HANDLE: 199 << 16 (0x0042FE69) */
@@ -861,6 +874,19 @@ static s32 native_whole_to_floats(s32 vector, s32 b, s32 c, s32 d)
     return 0;
 }
 
+static u32 word_at(u32 address);
+static struct object *character_checked(s32 address, int fn);
+static const struct object *next_hero(const struct object *after);
+
+static void put_word(u32 address, u32 value)
+{
+    u8 *p = script_memory(address, 4);
+
+    if (p != NULL) {
+        wr_u32(p, value);
+    }
+}
+
 /* Engine function 170 (silver.exe 0x004E97C4, charfx.c): f170(object)
  * sets its flag FLAGS_1C_400000 and starts an effect on its model
  * (0x004E84AC, then 0x004E9978 every tick: the model's colours
@@ -880,6 +906,113 @@ static s32 native_charfx_glow(s32 object, s32 b, s32 c, s32 d)
     wr_u32(o + OBJECT_FLAGS_1C, rd_u32(o + OBJECT_FLAGS_1C) | FLAGS_1C_400000);
     if (!s_told++) {
         slv_log("%s: function 170's effect is not done\n", (const char *)o + OBJECT_NAME);
+    }
+    return 0;
+}
+
+/* silver.exe 0x00446CA8 character_name_by_id: the folder of the looks an
+ * object has now. */
+static const char *looks_of(const struct object *o)
+{
+    const u8 *p = script_memory(o->address, OBJECT_SIZE), *entry;
+    u32 id = p != NULL ? rd_u32(p + OBJECT_LOOKS_ID) : 0;
+    const char *name;
+
+    if (id == 0) {
+        return o->base;
+    }
+    entry = script_memory((u32)script_variable(SCRIPT_VAR_CHARACTERS) + (((id >> 16) - 1) & 0xFFFF) * CHARACTER_ENTRY, 4);
+    name = entry != NULL ? script_string(rd_u32(entry)) : NULL;
+    return name != NULL ? name : o->base;
+}
+
+/* silver.exe 0x005064C8 (weapon.c): f141(character, id), it takes the
+ * looks of another character (its model, animations, portrait), or,
+ * when it had, its own again: NETHER's David becomes Nemesis' double. */
+static s32 native_disguise(s32 object, s32 id, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_DISGUISE);
+    u8 *p;
+
+    (void)c;
+    (void)d;
+    if (o == NULL || (p = script_memory(o->address, OBJECT_SIZE)) == NULL) {
+        return 0;
+    }
+    if (rd_u32(p + OBJECT_OWN_ID) != 0) {
+        wr_u32(p + OBJECT_OWN_ID, 0);
+        wr_u32(p + OBJECT_LOOKS_ID, 0);
+    } else {
+        wr_u32(p + OBJECT_OWN_ID, rd_u32(p + OBJECT_ID) & OBJECT_ID_CHARACTER);
+        wr_u32(p + OBJECT_LOOKS_ID, (u32)id);
+    }
+    slv_log("%s takes the looks of %s\n", (const char *)p + OBJECT_NAME, looks_of(o));
+    return 0;
+}
+
+/* silver.exe 0x00442A0C: f140(id), whether there is room to load a
+ * character (15 slots there); ours always has it. */
+static s32 native_room_for(s32 id, s32 b, s32 c, s32 d)
+{
+    (void)id;
+    (void)b;
+    (void)c;
+    (void)d;
+    return 1;
+}
+
+/* silver.exe 0x004E3420: f143(name), a character's files loaded ahead.
+ * Ours loads them when they are first needed. */
+static s32 native_load_ahead(s32 name, s32 b, s32 c, s32 d)
+{
+    (void)name;
+    (void)b;
+    (void)c;
+    (void)d;
+    return 0;
+}
+
+/* silver.exe 0x0053BB60 (door.c): f59(character), its +0x98 and +0xA8
+ * cleared. */
+static s32 native_clear_door(s32 object, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (object != 0) {
+        put_word((u32)object + OBJECT_98, 0);
+        put_word((u32)object + OBJECT_A8, 0);
+    }
+    return 0;
+}
+
+/* silver.exe 0x0053A550 (select.c): f163(character), the one selected. */
+static s32 native_select(s32 object, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (object != 0 && state_of((u32)object) != NULL) {
+        set_first_selected(0);
+        select_char_add((u32)object);
+    }
+    return 0;
+}
+
+/* silver.exe 0x00538054: f115(), each hero's part +0x80 +0x124 and
+ * +0x1C bit 0 cleared, and an event taken from it (0x0044656D: not
+ * read). */
+static s32 native_heroes_free(s32 a, s32 b, s32 c, s32 d)
+{
+    const struct object *o;
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    for (o = next_hero(NULL); o != NULL; o = next_hero(o)) {
+        put_word(word_at(o->address + OBJECT_PART_80) + PART_80_124, 0);
+        put_word(o->address + OBJECT_FLAGS_1C, word_at(o->address + OBJECT_FLAGS_1C) & ~FLAGS_1C_1);
     }
     return 0;
 }
@@ -1014,8 +1147,6 @@ static int template_name(s32 index, s32 instance, char *full, u32 *word)
 #define TEMPLATE_STATE_18 0x12          /* the place word that sets FLAGS_18_TEMPLATE_12 */
 #define FLAGS_18_TEMPLATE_12 0x800000u  /* not named yet */
 
-static u32 word_at(u32 address);
-static struct object *character_checked(s32 address, int fn);
 
 static u32 template_address(s32 index)
 {
@@ -1026,9 +1157,9 @@ static u32 template_address(s32 index)
 }
 
 /* silver.exe 0x0048DB70: the rest of a template, once the character is
- * made: its items, its AI, and a sleeper's animation (ai_sleep). Not
- * done: the effect script 0x00592AD8 names (0x0048DDF3, fxscript_new),
- * and state 18's start (0x0048DDAC). */
+ * made: its items, its AI, a sleeper's animation (ai_sleep) and the
+ * effect it comes with (0x0048DDF3, fxscript_new). Not done: state 18's
+ * start (0x0048DDAC). */
 static void template_setup(u32 object, u32 template)
 {
     u8 *o = script_memory(object, OBJECT_SIZE);
@@ -1057,7 +1188,7 @@ static void template_setup(u32 object, u32 template)
         ai_sleep(object, (int)sleep);
     }
     if (wake > -1) {
-        slv_log("%s: the template's effect %d is not done\n", (const char *)o + OBJECT_NAME, (int)wake);
+        fxscript_start(FXSCRIPT_TABLE_6, (int)wake, NULL, object_index(object));
     }
 }
 
@@ -2020,6 +2151,12 @@ static const struct {
     { NATIVE_ENEMY_COUNT, native_enemy_count },
     { NATIVE_WHOLE_TO_FLOATS, native_whole_to_floats },
     { NATIVE_CHARFX_GLOW, native_charfx_glow },
+    { NATIVE_DISGUISE, native_disguise },
+    { NATIVE_ROOM_FOR, native_room_for },
+    { NATIVE_LOAD_AHEAD, native_load_ahead },
+    { NATIVE_CLEAR_DOOR, native_clear_door },
+    { NATIVE_SELECT, native_select },
+    { NATIVE_HEROES_FREE, native_heroes_free },
     { NATIVE_STAND, native_stand },
     { NATIVE_IN_STATE_55, native_in_state },
     { NATIVE_SET_SIDE, native_set_side },
@@ -2669,7 +2806,7 @@ int object_view(int index, struct object_view *out)
     if (model == NULL) {
         return 0;
     }
-    out->name = o->base;
+    out->name = looks_of(o);
     for (i = 0; i < 3; i++) {
         out->position[i] = rd_f32(model + MODEL_POSITION + 4 * (u32)i);
     }

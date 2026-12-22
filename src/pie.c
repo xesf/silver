@@ -154,7 +154,12 @@ static u32 s_items_made;
 #define NATIVE_ITEM_FLAGS 274           /* 0x004F61E4 (items.c) */
 #define NATIVE_ITEM_154 247             /* 0x0052267C (magic.c) */
 #define NATIVE_USE_ITEM 253             /* 0x00502EA4 (weapon.c) */
-#define PART_70_ITEM 0x114              /* the item it uses (0x00503135) */
+#define NATIVE_PUT_AWAY_INDEX 306       /* 0x00433A78 (dialog.c) */
+#define NATIVE_PUT_AWAY_WEAPON 254      /* 0x00503158 (weapon.c) */
+#define NATIVE_WEAPON_KIND 128          /* 0x00504E00 (weapon.c) */
+#define NATIVE_ITEM_OR_LESS 224         /* 0x00451EA0 (pie.c) */
+#define NATIVE_EMPTY_GLOBAL 142         /* 0x0045015C (pie.c) */
+#define NATIVE_ITEM_FLAGS_CLEAR 107     /* 0x004F6310 (items.c) */
 #define OBJECT_FLAG_ITEM 0x80u          /* +0x20: an item object (0x0052275B) */
 #define NATIVE_DROP_ALL 40              /* 0x00500168 */
 #define DROP_SPEED 2.0f                 /* 0x00585A80: engine function 40's, outwards */
@@ -1560,14 +1565,12 @@ static s32 native_item_154(s32 item, s32 value, s32 c, s32 d)
     return 0;
 }
 
-/* silver.exe 0x00502EA4: f253(character, item), the character uses the
- * item it holds ("%s is not holding %s" else): state 0x27, part +0x70
- * +0x114 the item, the use routine 0x004F943C. Ours: the item is
- * recorded; the use is not done. */
+/* silver.exe 0x00502EA4 char_use_item: f253(character, item), it puts
+ * away the item it holds (put_away below). */
+static int put_away(u32 character, u32 item);
 static s32 native_use_item(s32 character, s32 item, s32 c, s32 d)
 {
     u32 part = character != 0 ? get((u32)character + OBJECT_PART_70) : 0;
-    static int s_missing;
 
     (void)c;
     (void)d;
@@ -1575,11 +1578,136 @@ static s32 native_use_item(s32 character, s32 item, s32 c, s32 d)
         slv_log("Accessing NULL Object (f%d)\n", NATIVE_USE_ITEM);
         return 0;
     }
-    put(part + PART_70_ITEM, (u32)item);
-    if (s_missing++ == 0) {
-        slv_log("f%d: the item's use is not done\n", NATIVE_USE_ITEM);
+    put_away((u32)character, (u32)item);
+    return 0;
+}
+
+/* silver.exe 0x00433A78: f306(character, index), the item of that index
+ * it has equipped put away; 0 when it has none equipped, or, as there,
+ * no other in its pie. */
+static s32 native_put_away_index(s32 character, s32 index, s32 c, s32 d)
+{
+    s32 item = native_equipped_item(character, index, 0, 0);
+
+    (void)c;
+    (void)d;
+    return item != 0 && put_away((u32)character, (u32)item);
+}
+
+/* silver.exe 0x00503158: f254(character), the weapon in its hand put
+ * away (0x004FA2AC). */
+static s32 native_put_away_weapon(s32 character, s32 b, s32 c, s32 d)
+{
+    u32 part = character != 0 ? get((u32)character + OBJECT_PART_70) : 0, item = part != 0 ? get(part + EQUIPPED_PROF_2_3) : 0;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    return item != 0 && put_away((u32)character, item);
+}
+
+/* silver.exe 0x00504E00: f128(character), the kind of the weapon in its
+ * hand, 0 none. */
+static s32 native_weapon_kind(s32 character, s32 b, s32 c, s32 d)
+{
+    u32 part = character != 0 ? get((u32)character + OBJECT_PART_70) : 0, item = part != 0 ? get(part + EQUIPPED_PROF_2_3) : 0;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    return item != 0 ? (s32)get(entry_of(item) + ITEM_KIND) : 0;
+}
+
+/* silver.exe 0x00451EA0: f224(character, index), its item of that
+ * index, not equipped and that it can ready, else the last of a lower
+ * id in the same node. */
+static s32 native_item_or_less(s32 character, s32 index, s32 c, s32 d)
+{
+    u32 entry = items_entry(index), items[PIE_OCTANT_ITEMS], less = 0;
+    int o, k, node;
+
+    (void)c;
+    (void)d;
+    if (character == 0 || entry == 0) {
+        return 0;
+    }
+    node = (int)(get(entry) >> 16);
+    for (o = 0; o < PIE_OCTANTS; o++) {
+        if (!pie_octant((u32)character, node, o, items)) {
+            return 0;
+        }
+        for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+            if (items[k] == 0 || get(items[k] + ITEM_OBJECT_EQUIPPED_BY) != 0
+                || !pie_can_ready((u32)character, items[k])) {
+                continue;
+            }
+            if (entry_of(items[k]) == entry) {
+                return (s32)items[k];
+            }
+            if ((s32)get(entry_of(items[k])) < (s32)get(entry)) {
+                less = items[k];
+            }
+        }
+    }
+    return (s32)less;
+}
+
+/* silver.exe 0x0045015C: f142(), the party's pie emptied. */
+static s32 native_empty_global(s32 a, s32 b, s32 c, s32 d)
+{
+    int n, o, k;
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    for (n = 0; n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            for (k = PIE_OCTANT_ITEMS - 1; k >= 0; k--) {
+                u32 item = s_global.nodes[n].octants[o].items[k];
+
+                if (item != 0) {
+                    pie_remove_item(0, item);
+                    item_free(item);
+                }
+            }
+        }
     }
     return 0;
+}
+
+/* silver.exe 0x004F6310: f107(item, flags), the flags cleared in its
+ * ITEM_OBJECT_STATE. */
+static s32 native_item_flags_clear(s32 item, s32 flags, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (item != 0) {
+        put((u32)item + ITEM_OBJECT_STATE, get((u32)item + ITEM_OBJECT_STATE) & ~(u32)flags);
+    }
+    return 0;
+}
+
+static const struct {
+    int id;
+    script_native_fn fn;
+} HAND_NATIVES[] = {
+    { NATIVE_USE_ITEM, native_use_item },
+    { NATIVE_PUT_AWAY_INDEX, native_put_away_index },
+    { NATIVE_PUT_AWAY_WEAPON, native_put_away_weapon },
+    { NATIVE_WEAPON_KIND, native_weapon_kind },
+    { NATIVE_ITEM_OR_LESS, native_item_or_less },
+    { NATIVE_EMPTY_GLOBAL, native_empty_global },
+    { NATIVE_ITEM_FLAGS_CLEAR, native_item_flags_clear }
+};
+
+static void hand_natives(int on)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(HAND_NATIVES) / sizeof(HAND_NATIVES[0]); i++) {
+        script_set_native(HAND_NATIVES[i].id, on ? HAND_NATIVES[i].fn : NULL);
+    }
 }
 
 /* silver.exe 0x004F61E4: f274(item, flags), the flags set in its
@@ -1668,7 +1796,7 @@ void pie_free_all(void)
     script_set_native(NATIVE_DROP_INDEX, NULL);
     script_set_native(NATIVE_ITEM_FLAGS, NULL);
     script_set_native(NATIVE_ITEM_154, NULL);
-    script_set_native(NATIVE_USE_ITEM, NULL);
+    hand_natives(0);
     script_set_native(NATIVE_READY, NULL);
     script_set_native(NATIVE_UNEQUIP_ALL, NULL);
     script_set_native(NATIVE_UNEQUIP, NULL);
@@ -1716,7 +1844,7 @@ static void new_game(int all)
     script_set_native(NATIVE_DROP_INDEX, native_drop_index);
     script_set_native(NATIVE_ITEM_FLAGS, native_item_flags);
     script_set_native(NATIVE_ITEM_154, native_item_154);
-    script_set_native(NATIVE_USE_ITEM, native_use_item);
+    hand_natives(1);
     script_set_native(NATIVE_READY, native_ready);
     script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
     script_set_native(NATIVE_UNEQUIP, native_unequip);
@@ -2129,7 +2257,35 @@ static int take_effect(u32 character, u32 entry)
 #define PROF_TWO_HANDS 2
 static struct meal {
     u32 character, entry, state, shield, weapon;
+    u32 away;                           /* an item it puts away instead */
 } s_meals[OBJECT_VIEW_MAX];
+
+/* silver.exe 0x004F943C, 0x004FA2AC: the item goes from the hand at the
+ * end of general animation 40, or 87 for one held in both; another kind
+ * than a weapon at once (ours: 0x004FC424, 0x004FBFEC, 0x00502B80 are
+ * not read). 1 when it had it. */
+#define GEN_AWAY 40
+#define GEN_AWAY_BOTH 87
+#define STATE_AWAY 39
+static int put_away(u32 character, u32 item)
+{
+    int index = object_index(character);
+
+    if (index < 0 || get(item + ITEM_OBJECT_EQUIPPED_BY) != character) {
+        return 0;
+    }
+    if (get(get(character + OBJECT_PART_70) + EQUIPPED_PROF_2_3) == item && !combat_busy(index)
+        && combat_play_general(index, get(entry_of(item) + ITEM_PROF) == PROF_TWO_HANDS ? GEN_AWAY_BOTH : GEN_AWAY,
+                               STATE_AWAY)) {
+        memset(&s_meals[index], 0, sizeof(s_meals[index]));
+        s_meals[index].character = character;
+        s_meals[index].state = STATE_AWAY;
+        s_meals[index].away = item;
+    } else {
+        take_off(character, item);
+    }
+    return 1;
+}
 
 /* silver.exe 0x005008E8 char_eat and 0x0052478C char_drink: refused when
  * it would do nothing. The shield, and a weapon for both hands, are put
@@ -2195,6 +2351,13 @@ void pie_tick(void)
             continue;
         }
         if (get(m->character + OBJECT_STATE) == m->state && combat_busy(i)) {
+            continue;
+        }
+        if (m->away != 0) {
+            if (pie_holds(m->character, m->away)) {
+                take_off(m->character, m->away);
+            }
+            m->character = 0;
             continue;
         }
         /* Its end; a blow that ends it sooner loses nothing (ours). */

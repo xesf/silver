@@ -33,6 +33,8 @@ struct render3d_target {
      * nothing does. */
     void (*cover)(const struct render3d_target *target, float depth);
     int masks;
+
+    const u8 *blend;                /* a table (blend.h) the colours go through, or NULL */
 };
 
 /* The bones' places for `anim` at `frame` (NULL: the model's own pose),

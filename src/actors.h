@@ -35,6 +35,11 @@ int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1);
 /* The same for an item on the ground, by its slot (ground.h). */
 int actors_ground_drawn(int slot, int *x0, int *y0, int *x1, int *y1);
 
+/* An object and what it holds drawn through a table of blend.h, until
+ * another; -1 none (silver.exe 0x004E6514, 0x004E71A0). */
+void actors_set_fade(int index, int table);
+void actors_leave_scene(void);
+
 /* Frees the models loaded for them. */
 void actors_free(void);
 

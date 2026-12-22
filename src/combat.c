@@ -25,6 +25,8 @@
 #include "sfx.h"
 
 #define NATIVE_MOVE 13                  /* 0x004350B0 */
+#define NATIVE_QUEUE_MOVE 12            /* 0x004B656C (control.c) */
+#define NATIVE_CAST_AT 31               /* 0x00436804 (dialog.c) */
 #define NATIVE_SPECIAL 152              /* 0x004375C4 (dialog.c) */
 #define SPECIAL_FIRST 20                /* the specials f152 plays */
 #define SPECIAL_LAST 27
@@ -2060,6 +2062,49 @@ static s32 native_move(s32 object, s32 kind, s32 point, s32 target)
     return 0;
 }
 
+/* silver.exe 0x004B656C char_queue_move: f12(character, kind, &point,
+ * target), the same with the point in floats. */
+static s32 native_queue_move(s32 object, s32 kind, s32 point, s32 target)
+{
+    int index = character(object, NATIVE_QUEUE_MOVE), i;
+    const u8 *p = script_memory((u32)point, 12);
+    u32 part;
+
+    if (index < 0 || p == NULL || (part = get((u32)object + OBJECT_PART_70)) == 0) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        s_moves[index].point[i] = rd_f32(p + 4 * i);
+        put(part + PART_70_POINT + 4 * (u32)i, rd_u32(p + 4 * i));
+    }
+    put(part + PART_70_TARGET, (u32)target);
+    put(part + PART_70_KIND, (u32)kind);
+    put(part + PART_70_WAITS, 1);
+    s_moves[index].kind = kind;
+    s_moves[index].waits = 1;
+    return 0;
+}
+
+/* silver.exe 0x00436804: f31(character, &point), it casts what its orb
+ * holds at a point of three whole numbers (char_init_cast_ranged). */
+static s32 native_cast_at(s32 object, s32 point, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_CAST_AT), i;
+    const u8 *p = script_memory((u32)point, 12);
+    float at[3];
+
+    (void)c;
+    (void)d;
+    if (index < 0 || p == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        at[i] = (float)(s32)rd_u32(p + 4 * i);
+    }
+    combat_move_any(index, COMBAT_NORMAL_ATTACK, at);
+    return 0;
+}
+
 /* silver.exe 0x004375C4 "perform special": f152(character, special
  * 20 .. 27), the character shows a special move (state 0x22, the move's
  * routine 0x005380C0 .. 0x00538B7C as its event): specials 20 to 24 play
@@ -2383,6 +2428,8 @@ void combat_init_natives(void)
     script_set_native(NATIVE_STOP_FIGHT, native_stop_fight);
     script_set_native(NATIVE_NOT_FIGHTING, native_not_fighting);
     script_set_native(NATIVE_MOVE, native_move);
+    script_set_native(NATIVE_QUEUE_MOVE, native_queue_move);
+    script_set_native(NATIVE_CAST_AT, native_cast_at);
     script_set_native(NATIVE_DODGE, native_dodge);
     script_set_native(NATIVE_PARRY, native_parry);
 }

@@ -417,28 +417,23 @@ static int action_start_none(u32 object, u32 action)
 
 /* silver.exe 0x004ACBE0, 0x004E7D30: the character goes from sight:
  * +0x18 bit 0x40, which the senses and the pick pass over, and the
- * others forget it (char_forget_fallen 0x004DA9A8). Not done: its
- * effect script (0x00592AD8's +0x20). */
+ * others forget it (char_forget_fallen 0x004DA9A8), fading. */
 static int action_vanish(u32 object, u32 action)
 {
-    static int s_told;
-
     (void)action;
     wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) | ACTION_VANISH_FLAG);
     combat_forget_fallen(object_index(object));
-    if (!s_told++) {
-        slv_log("ai: action %d's effect is not done\n", ACTION_VANISH);
-    }
+    fxscript_start(FXSCRIPT_TABLE_6, FXSCRIPT_VANISH, NULL, object_index(object));
     return 1;
 }
 
 /* silver.exe 0x004ACD80, 0x004E7E7C: the character comes back into
- * sight: +0x18 bit 0x40 cleared. Not done: its effect script
- * (0x00592AD8's +0x18) at its place. */
+ * sight: +0x18 bit 0x40 cleared, and it fades in. */
 static int action_appear(u32 object, u32 action)
 {
     (void)action;
     wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~ACTION_VANISH_FLAG);
+    fxscript_start(FXSCRIPT_TABLE_6, FXSCRIPT_APPEAR, NULL, object_index(object));
     return 1;
 }
 

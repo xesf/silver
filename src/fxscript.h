@@ -16,6 +16,9 @@
 #define FXSCRIPT_TABLE_4 60             /* 0x00592ADC */
 #define FXSCRIPT_TABLE_5 61             /* 0x00592AD0 */
 #define FXSCRIPT_TABLE_2 58             /* 0x00592AE4 */
+#define FXSCRIPT_TABLE_6 64             /* 0x00592AD8, the characters' */
+#define FXSCRIPT_APPEAR 6               /* of it: from see-through to solid */
+#define FXSCRIPT_VANISH 8
 #define FXSCRIPT_TABLE_7 71             /* 0x00592AE8 */
 
 /* silver.exe 0x00437CE8 fxscript_new: starts effect `index` of the

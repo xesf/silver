@@ -19,6 +19,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "actors.h"
+#include "blend.h"
 #include "clock.h"
 #include "combat.h"
 #include "fxscript.h"
@@ -30,6 +32,7 @@
 
 #define NATIVE_START 246                /* 0x00437B60 */
 #define NATIVE_CHARACTER_EFFECT 250     /* 0x004E74F0 */
+#define NATIVE_ETHEREAL 241             /* 0x004E7BFC (charfx.c) */
 #define NATIVE_SFX_PLAY 162             /* 0x00410E74 sfx_play */
 #define SOUND_CHARACTER_EFFECT 0xE9     /* 0x004E7635 */
 #define PART_80_EFFECT 0x134            /* the effect object it made */
@@ -40,7 +43,7 @@
 #define OPS_MAX 256                     /* ours: a script without its end stops here */
 #define SCRIPT_END (-1)
 enum {
-    OP_WAVE = 1, OP_PARTICLES = 2, OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6, OP_SCRIPT = 8, OP_LIGHTNING_THIN = 9, OP_UP = 10,
+    OP_WAVE = 1, OP_PARTICLES = 2, OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6, OP_SCRIPT = 8, OP_LIGHTNING_THIN = 9, OP_UP = 10, OP_SOLID = 11, OP_LIGHT = 12, OP_FADE = 13,
     OP_WAIT = 14, OP_LIGHTNING_THICK = 19,
     OP_LOOP = 18, OP_HIT = 20, OP_HITS_CASTER = 23
 };
@@ -279,6 +282,15 @@ static void run_op(struct effect *e, s32 op, s32 argument)
         break;
     case OP_HITS_CASTER:
         e->hits_caster = 1;
+        break;
+    case OP_SOLID:                      /* the caster and what it holds */
+        actors_set_fade(e->caster, -1);
+        break;
+    case OP_LIGHT:
+    case OP_FADE:                       /* 0 the most to be seen .. 7. Not done: its shadow */
+        if (argument >= 0 && argument < BLEND_LIGHTS) {
+            actors_set_fade(e->caster, op == OP_FADE ? BLEND_MIXES + argument : argument);
+        }
         break;
     default:
         break;
@@ -564,6 +576,7 @@ void fxscript_tick(void)
 void fxscript_leave_scene(void)
 {
     memset(s_effects, 0, sizeof(s_effects));
+    actors_leave_scene();
 }
 
 /* silver.exe 0x00437B60 fxscript_start: f246(table, index, &point,
@@ -593,8 +606,7 @@ static s32 native_start(s32 table, s32 index, s32 point, s32 character)
 
 /* silver.exe 0x004E74F0 (charfx.c): f250(character), the effect
  * 0x00592AD8's +0x20 names on the character (fxscript_new, its handle
- * kept at part +0x80's +0x134) and sound 0xE9 at its place. Ours plays
- * the sound; the effect is not done (none is kept). */
+ * kept at part +0x80's +0x134: ours 0) and sound 0xE9 at its place. */
 static s32 native_character_effect(s32 character, s32 b, s32 c, s32 d)
 {
     const u8 *o = character != 0 ? script_memory((u32)character, OBJECT_SIZE) : NULL;
@@ -610,12 +622,27 @@ static s32 native_character_effect(s32 character, s32 b, s32 c, s32 d)
     if ((part80 = script_memory(rd_u32(o + OBJECT_PART_80) + PART_80_EFFECT, 4)) != NULL) {
         wr_u32(part80, 0);
     }
+    fxscript_start(FXSCRIPT_TABLE_6, FXSCRIPT_VANISH, NULL, object_index((u32)character));
     script_call(NATIVE_SFX_PLAY, SOUND_CHARACTER_EFFECT, 0, 0, (s32)(rd_u32(o + OBJECT_MODEL) + MODEL_POSITION));
+    return 0;
+}
+
+/* silver.exe 0x004E7BFC charfx_ethereal_step: f241(character, step), the
+ * tables 0x005D7D90 on: 8 up mix it with what is behind, below 8 they
+ * add its light. */
+static s32 native_ethereal(s32 character, s32 step, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (character != 0 && step >= 0 && step < 2 * BLEND_LIGHTS) {
+        actors_set_fade(object_index((u32)character), step < BLEND_LIGHTS ? step : BLEND_MIXES + step - BLEND_LIGHTS);
+    }
     return 0;
 }
 
 void fxscript_init_natives(void)
 {
+    script_set_native(NATIVE_ETHEREAL, native_ethereal);
     script_set_native(NATIVE_START, native_start);
     script_set_native(NATIVE_CHARACTER_EFFECT, native_character_effect);
 }
@@ -625,5 +652,6 @@ void fxscript_free(void)
     fxscript_leave_scene();
     s_place = 0;
     script_set_native(NATIVE_START, NULL);
+    script_set_native(NATIVE_ETHEREAL, NULL);
     script_set_native(NATIVE_CHARACTER_EFFECT, NULL);
 }

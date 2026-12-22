@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "blend.h"
 #include "render3d.h"
 #include "util.h"
 
@@ -172,6 +173,17 @@ struct fill {
     const u8 *texture;
 };
 
+/* A pixel, through the target's table when it has one: its values are
+ * the colours below 128. Ours: one above is left out. */
+static void put(const struct render3d_target *t, u8 *at, u8 colour)
+{
+    if (t->blend == NULL) {
+        *at = colour;
+    } else if (colour < BLEND_VALUES) {
+        *at = t->blend[colour * 256 + *at];
+    }
+}
+
 static void span(const struct fill *f, int y, float x0, float x1, const struct corner *l, const struct corner *r)
 {
     u8 *row = f->t->pixels + (size_t)y * (size_t)f->t->pitch;
@@ -191,17 +203,17 @@ static void span(const struct fill *f, int y, float x0, float x1, const struct c
     for (x = xs; x < xe; x++, s += ds, u += du, v += dv) {
         switch (f->style) {
         case MODEL_STYLE_GOURAUD:
-            row[x] = (u8)((int)s >> 8);
+            put(f->t, &row[x], (u8)((int)s >> 8));
             break;
         case MODEL_STYLE_TEXTURE:
         case MODEL_STYLE_TEXTURE_4: {
             u32 tu = (u32)(s32)u >> 16, tv = (u32)(s32)v >> 16;
 
-            row[x] = f->texture[(tv & TEXTURE_V_MASK) * TEXTURE_ROW + (tu & TEXTURE_U_MASK)];
+            put(f->t, &row[x], f->texture[(tv & TEXTURE_V_MASK) * TEXTURE_ROW + (tu & TEXTURE_U_MASK)]);
             break;
         }
         default:
-            row[x] = f->colour;
+            put(f->t, &row[x], f->colour);
             break;
         }
     }

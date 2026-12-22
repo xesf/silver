@@ -31,7 +31,7 @@
 #define BOUNCE 0.5f                     /* ours */
 
 enum { DRAW_DOT, DRAW_SPRITE, DRAW_LINE };                      /* +0x128: 1, 2, 3 */
-enum { POINT, BALL, DISC, RING, BURST, BOX };                   /* +0x118 */
+enum { POINT, BALL, DISC, RING, BURST, BOX, TRAIL };                   /* +0x118 */
 
 /* The emitters' constants. */
 static const struct emitter {
@@ -145,6 +145,24 @@ static const struct emitter {
      * +0xF0 in the original, is ours. */
     { 0x00517A70u, DRAW_SPRITE, POINT, 0, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 700, 0, -1, 1, 1, 0, 1, 60.0f, 0.0f, 60.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 4, 0, -1, OPAQUE, 0, 0 },
     { 0x0051AF74u, DRAW_SPRITE, POINT, 0, 0, { 0.0f, 0.0f, 0.0f }, { 2.0f, 2.0f, 2.0f }, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 15, 5, -1, 1, 2, 0, 100, 80.0f, 0.0f, 30.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 9, 0, -1, BLEND_ALPHA, 64, 0 },
+    /* 0x0046EF08, in two shades. */
+    { 0x0046EEA4u, DRAW_SPRITE, RING, 0, 3, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.2f, 50.0f, 0.0f, 0.0f, 1.0f, 40, 0, 25, 2, 1, 0, 20, 120.0f, 0.0f, 30.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 0, 0 },
+    { 0x0046EED4u, DRAW_SPRITE, RING, 0, 3, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.2f, 50.0f, 0.0f, 0.0f, 1.0f, 40, 0, 25, 2, 1, 0, 20, 120.0f, 0.0f, 30.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 64, 0 },
+    /* 0x0046F11C, "golemrock", with two sprites. */
+    { 0x0046F34Cu, DRAW_SPRITE, POINT, 1, 3, { 0.0f, 20.0f, 0.0f }, { 10.0f, 5.0f, 10.0f }, 0.0f, -0.5f, 10.0f, 0.0f, 0.0f, 1.0f, 100, 10, 5, 3, 1, 0, 20, 70.0f, 0.0f, 70.0f, 70.0f, 30.0f, 0.0f, 0.0f, 18, 0, 18, 0, OPAQUE, 0, 0 },
+    { 0x0046F380u, DRAW_SPRITE, POINT, 1, 3, { 0.0f, 20.0f, 0.0f }, { 10.0f, 5.0f, 10.0f }, 0.0f, -0.5f, 10.0f, 0.0f, 0.0f, 1.0f, 100, 10, 5, 3, 1, 0, 20, 70.0f, 0.0f, 70.0f, 70.0f, 30.0f, 0.0f, 0.0f, 44, 5, 44, 5, OPAQUE, 0, 0 },
+    /* 0x0051B2F0, "telblob". Ours: a round spot, where the original's is a
+     * shaded shape (0x00406F81). */
+    { 0x0051B2F0u, DRAW_DOT, RING, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, 100.0f, 0.0f, 0.0f, 1.0f, 20, 0, 40, 2, 1, 0, 30, 10.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0, -1, 0, -1, 2, 0, 0 },
+    /* 0x0051BA00, "spoked explosion": eight that are not seen, and what they trail. */
+    { 0x0051B8E4u, DRAW_SPRITE, BURST, 0, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 40.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 12, 0, 1, 8, 1, 0, 100, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 0, 0, -1, 0, 0, 0 },
+    { 0x0051B8E4u, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.06f, 10.0f, 0.0f, 0.0f, 1.0f, 64, 5, -1, 1, 1, 0, 100, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 1, 0, -1, 0, 0, 0 },
+    { 0x0051B968u, DRAW_SPRITE, BURST, 0, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 25.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 8, 0, 1, 8, 1, 0, 100, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 0, 0, -1, 0, 0, 0 },
+    { 0x0051B968u, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.03f, 5.0f, 0.0f, 0.0f, 1.0f, 64, 5, -1, 1, 1, 0, 100, 50.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 1, 0, -1, 0, 0, 0 },
+    { 0x0051B910u, DRAW_SPRITE, BURST, 0, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 80.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 20, 0, 1, 8, 1, 0, 100, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 0, 0, -1, 0, 0, 0 },
+    { 0x0051B910u, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.06f, 10.0f, 0.0f, 0.0f, 1.0f, 64, 5, -1, 1, 1, 0, 100, 130.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 1, 0, -1, 0, 0, 0 },
+    { 0x0051B93Cu, DRAW_SPRITE, BURST, 0, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 100.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 42, 0, 1, 8, 1, 0, 100, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 0, 0, -1, 0, 0, 0 },
+    { 0x0051B93Cu, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.06f, 10.0f, 0.0f, 0.0f, 1.0f, 64, 5, -1, 1, 1, 0, 500, 200.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 1, 0, -1, 0, 0, 0 },
 };
 #define EMITTER_COUNT ((int)(sizeof(EMITTERS) / sizeof(EMITTERS[0])))
 
@@ -238,7 +256,7 @@ static void begin(int index, const struct system *s, struct particle *p)
     }
 }
 
-static void launch(int index, int count)
+static void launch_from(int index, int count, const float at[3])
 {
     struct system *s = &s_systems[index];
     const struct emitter *e = s->e;
@@ -252,12 +270,13 @@ static void launch(int index, int count)
             continue;
         }
         memset(p, 0, sizeof(*p));
-        memcpy(p->at, s->at, sizeof(p->at));
+        memcpy(p->at, at, sizeof(p->at));
         for (k = 0; k < 3; k++) {
             p->speed[k] = e->speed[k] + e->spread[k] * each_way();
         }
         switch (e->launch) {
         case BALL:
+        case TRAIL:
             b = share() * TURN;
             p->at[0] += r * sinf(a) * sinf(b);
             p->at[1] += r * cosf(a);
@@ -292,6 +311,33 @@ static void launch(int index, int count)
         s->out++;
         n++;
     }
+}
+
+/* A trail starts at each particle of the emitter before it (+0x18C, its
+ * parent); 0 when there are none left. */
+static int launch(int index, int count)
+{
+    const struct system *s = &s_systems[index];
+    int i, parent, any = 0;
+
+    if (s->e->launch != TRAIL) {
+        launch_from(index, count, s->at);
+        return 1;
+    }
+    for (parent = 0; parent < SYSTEMS_MAX; parent++) {
+        if (parent != index && s_systems[parent].e != NULL && s_systems[parent].handle == s->handle) {
+            break;
+        }
+    }
+    for (i = 0; parent < SYSTEMS_MAX && i < PARTICLES_MAX; i++) {
+        if (s_particles[i].system == parent + 1) {
+            any = 1;
+            if (s->out + count <= s->e->most) {
+                launch_from(index, count, s_particles[i].at);
+            }
+        }
+    }
+    return any;
 }
 
 u32 psys_start(u32 maker, const float at[3], const float other[3], float size, int amount)
@@ -432,8 +478,8 @@ void psys_tick(void)
         } else {
             int count = s->amount > 0 ? s->amount : e->count;
 
-            if (s->out + count <= e->most) {
-                launch(i, count);
+            if (s->out + count <= e->most && !launch(i, count)) {
+                s->left = 0;
             }
             /* The original counts a launch's own tick among the wait's. */
             s->wait = e->every_random > 0 ? clock_random_range(0, e->every_random + 1) : e->every;
@@ -607,8 +653,8 @@ void psys_draw_begin(const struct actors_scene *scene, struct render3d_target *t
             s_seen_count++;
         }
     }
+    blend_set_palette(palette);         /* the characters' fades use it too */
     if (s_seen_count > 0) {
-        blend_set_palette(palette);
         qsort(s_seen, (size_t)s_seen_count, sizeof(s_seen[0]), far_first);
     }
 }
