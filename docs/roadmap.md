@@ -98,8 +98,8 @@ Apocalypse flies in, talks and fights (variant 19: its flight in and
 landing done, its fight on the ground as the hounds'); the outro: the
 heroes brought back (engine function 221), the run from the collapsing
 palace, the ship and OUTCOMP.AVI, engine function 38 and the credits
-(game state 14: the pictures of levels/credit at their lines, the music;
-not the text, which is only in the program), then the main menu. So
+(game state 14: the scrolling text, the pictures of levels/credit at
+their lines, the music), then the main menu. So
 the story plays from start to end, by hand with save points.
 
 The map of Jarrah and its travel (game state 11) are done, and the

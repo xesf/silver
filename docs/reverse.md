@@ -2217,9 +2217,21 @@ that walked its AI list to the end goes on (`0x00511710`).
   `0x004E7E7C`, charfx.c) set and clear +0x18 bit 0x40, with an
   effect script each; 19 also has the others forget the character
   (`char_forget_fallen` `0x004DA9A8`).
-- Engine function 38 (`0x00540C30`) ends the game: the palettes black,
-  the control 0, and 0x00693618 = 4, which `state_in_game`'s scene
-  change (`0x004453F8`) turns into game state 14, the credits
-  (`0x00540CD4`): the pictures in levels/credit (table `0x0056BEA0`,
-  seven words each, the name first), the text at `0x0056C018`, and
-  sound/credits.
+- Engine function 38 (`game_end` `0x00540C30`) ends the game: the
+  palettes black, the control 0, and 0x00693618 = 4, which
+  `state_in_game`'s scene change (`0x004453F8`) turns into game state
+  14, `state_credits` (`0x00540CD4`, credits.c). It sets FONT (bank 22,
+  `font_set` `0x00413BC0`), a line of the font's height and 12, plays
+  CREDITS and scrolls 0.3 pixels a frame. `credits_draw` (`0x00541790`)
+  runs `credits_script` (`0x0056BFC4`; op 0 ends a line, 1 centres on
+  x 320, 2 sets the shade, 3 the left, 4 a picture, 5 the end; any word
+  of 0x10000 or more a string; the ops' lengths at `0x0056BE88`): titles
+  red (shade 16) at x 80, names grey at x 390. The first picture line on
+  screen not yet shown starts `credits_fade` (`0x005412A8`): the old
+  picture fades out, `credits_load_picture` (`0x005415E4`) and the new
+  one fades in. `credits_pictures` (`0x0056BEA0`, seven words: the name,
+  x, y, then pointers and +0x18 the shown mark) are levels/credit/*,
+  .RAW images whose first 32 colours are fixed.pal's but for colour 0.
+  When the last line has gone off the top, `credits_free_pictures`
+  (`0x00540E54`) and game state 5. The text is only in the program;
+  credits.c keeps it.

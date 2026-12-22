@@ -7,16 +7,18 @@
  * pictures are levels/credit/<name>, .RAW images (background.h). Then
  * the game is left for the main menu (game state 5).
  *
- * The text of the lines is in the program, not in the player's files,
- * so ours shows the pictures at the lines they come with and draws no
- * text.
+ * The lines' text is in the program, not in the player's files; ours
+ * keeps it in credits.c.
  */
 
 #ifndef SLV_CREDITS_H
 #define SLV_CREDITS_H
 
-/* Starts the credits: the music and the first picture. */
-void credits_start(void);
+#include "silver.h"
+
+/* Starts the credits: the music, a black screen. `fixed` is fixed.pal's
+ * first 32 colours, the text's. */
+void credits_start(const u8 *fixed);
 
 /* A tick: 1 while they run, 0 when they ended or were skipped. */
 int credits_tick(int skip);

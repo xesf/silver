@@ -1664,11 +1664,8 @@ static enum game_state credits_state_tick(void)
     static int started;
 
     if (!started) {
-        u8 black[768];
-
-        memset(black, 0, sizeof(black));
-        screen_set_palette(black);
-        credits_start();
+        load_fixed_palette();
+        credits_start(g.fixed);
         started = 1;
     }
     if (credits_tick(input_pressed(INPUT_CONFIRM) || input_pressed(INPUT_CANCEL)
