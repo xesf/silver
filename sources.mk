@@ -20,6 +20,8 @@ ENGINE_SRC := \
 	src/fxwave.c \
 	src/orbital.c \
 	src/psys.c \
+	src/charfx.c \
+	src/lightray.c \
 	src/potion.c \
 	src/menu.c \
 	src/object.c \

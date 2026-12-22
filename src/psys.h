@@ -41,4 +41,12 @@ struct actors_scene;
 void psys_draw_begin(const struct actors_scene *scene, struct render3d_target *target, const u8 *palette);
 void psys_draw_past(float depth);
 
+/* A sprite's animation `age` ticks on (`step` ticks a frame, 0 its own),
+ * its largest side `wide` pixels, through a blend table or NULL, its
+ * values `moved`. `box` is where it went, x0 y0 x1 y1. */
+struct sprite_bank;
+float psys_anim_most(const struct sprite_bank *b, int anim);
+void psys_draw_scaled(struct render3d_target *target, const struct sprite_bank *b, int anim, int step, u32 age, float x,
+                      float y, float wide, const u8 *table, int moved, int box[4]);
+
 #endif

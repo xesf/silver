@@ -166,6 +166,8 @@ struct corner {
     float u, v;                     /* texture: 16.16 */
 };
 
+#define STYLE_HAZE (-1)                 /* ours, of fill.style: the fills table's 0x0A, 0x1A */
+
 struct fill {
     struct render3d_target *t;
     int style;
@@ -210,6 +212,12 @@ static void span(const struct fill *f, int y, float x0, float x1, const struct c
             u32 tu = (u32)(s32)u >> 16, tv = (u32)(s32)v >> 16;
 
             put(f->t, &row[x], f->texture[(tv & TEXTURE_V_MASK) * TEXTURE_ROW + (tu & TEXTURE_U_MASK)]);
+            break;
+        }
+        case STYLE_HAZE: {              /* 0x00405314 */
+            int hx = SLV_MIN(x + (int)u, f->t->clip_x1 - 1), hy = SLV_MIN(y + (int)v, f->t->clip_y1 - 1);
+
+            row[x] = f->t->pixels[(size_t)hy * (size_t)f->t->pitch + (size_t)hx];
             break;
         }
         default:
@@ -476,6 +484,13 @@ void render3d_draw_parts(const struct render3d_part *parts, int part_count, cons
                 f.style = MODEL_STYLE_FLAT;
             } else {
                 f.texture = m->texture + m->texture_offsets[p->texture];
+            }
+        }
+        if (target->haze_high > 0) {
+            f.style = STYLE_HAZE;
+            for (k = 0; k < n; k++) {   /* 0x00404B06: the two change places */
+                c[k].u = k % 2 == 0 ? target->haze_low : target->haze_high;
+                c[k].v = k % 2 == 0 ? target->haze_high : target->haze_low;
             }
         }
         fill_poly(&f, c, n);

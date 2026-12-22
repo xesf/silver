@@ -47,6 +47,7 @@
 #define ITEM_OBJECT_STATS 0x15C         /* a ranged weapon's statistics, three times */
 #define ITEM_OBJECT_STATS_2 0x160
 #define ITEM_OBJECT_STATS_3 0x164
+#define ITEM_OBJECT_POWER 0x168         /* float: what a use takes from (combat.c) */
 #define ITEM_OBJECT_STATE 0x16C         /* engine function 6's third argument, and flags */
 #define ITEM_OBJECT_STATE_SECOND 0x40u  /* it has a second item object */
 #define ITEM_OBJECT_STATE_DROPS 0x1u    /* START_ITEM_DROPPED: dropped from its owner; counts in +0xD0 */
@@ -132,7 +133,7 @@ struct pie {
 };
 
 #define PIES_MAX 64                     /* ours: the characters with a pie at once */
-#define ITEM_OBJECTS_MAX 1024           /* ours */
+#define ITEM_OBJECTS_MAX PIE_ITEM_OBJECTS   /* ours */
 
 static struct pie s_global;
 static struct pie s_pies[PIES_MAX];
@@ -358,8 +359,8 @@ static void forget_item_object(u32 item)
     }
 }
 
-/* silver.exe 0x004F3C70 item_new_one. Not done: 0x004F3F20 and
- * 0x004F4DB8, which set +0x168 and more. */
+/* silver.exe 0x004F3C70 item_new_one, with 0x004F3F20: one with a cost
+ * starts with its whole power. Not done: 0x004F4DB8. */
 static u32 item_new_one(int index)
 {
     u32 entry = items_entry(index), item;
@@ -380,6 +381,9 @@ static u32 item_new_one(int index)
     wr_u32(o + ITEM_OBJECT_ENTRY, entry);
     wr_u32(o + ITEM_OBJECT_154, 1);
     wr_u32(o + ITEM_OBJECT_158, 1);
+    if (get(entry + ITEM_COST) != 0) {
+        wr_f32(o + ITEM_OBJECT_POWER, 1.0f);
+    }
     if (get(entry + ITEM_KIND) == ITEM_KIND_SHIELD) {
         u32 stats = get(entry + ITEM_STATS);
 
@@ -1096,6 +1100,18 @@ static void take_off(u32 owner, u32 item)
             o->total++;                 /* char_equip took it off the total */
         }
     }
+}
+
+void pie_take_off(u32 character, u32 item)
+{
+    if (character != 0 && item != 0) {
+        take_off(character, item);
+    }
+}
+
+u32 pie_item_object(int i)
+{
+    return i >= 0 && i < ITEM_OBJECTS_MAX ? s_item_objects[i] : 0;
 }
 
 /* silver.exe 0x00504F54 (weapon.c): f97(character), its equipped

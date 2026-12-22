@@ -146,6 +146,7 @@ static struct projectile {
     s32 life;
     int beam;                           /* a lightning: from `at` to `end` */
     float end[3];
+    int weapon_level;                   /* +0x1A4: of the weapon it left, 0 none */
     int target;                         /* whom it turns to, or -1 */
     u32 target_address;
     int turn_in;                        /* +0x1A0: ticks before it does */
@@ -362,6 +363,7 @@ int projectile_fire(int kind, int caster, const float from[3], int target, const
     p->caster_address = object_address(caster);
     p->side = caster_side(get(p->caster_address + OBJECT_FLAGS));
     p->number = ++s_numbers;
+    p->weapon_level = combat_weapon_level(caster);
     memcpy(p->at, from, sizeof(p->at));
     memcpy(p->was, from, sizeof(p->was));
     for (i = 0; i < 3; i++) {
@@ -552,7 +554,7 @@ static void beam_tick(struct projectile *p)
         p->struck[p->struck_count++] = other;
         slv_log("projectile: lightning %d strikes %s\n", p->kind, (const char *)script_memory(other + OBJECT_NAME, 1));
         if (object_address(p->caster) == p->caster_address) {
-            combat_shot_hit(p->caster, j, KIND[p->kind].row, 1);
+            combat_shot_hit(p->caster, j, KIND[p->kind].row, 1, 0);
         }
     }
 }
@@ -612,7 +614,8 @@ void projectile_tick(void)
             }
             slv_log("projectile: kind %d hits %s\n", p->kind, (const char *)script_memory(other + OBJECT_NAME, 1));
             if (object_address(p->caster) == p->caster_address) {
-                combat_shot_hit(p->caster, j, KIND[p->kind].row, (KIND[p->kind].flags & KIND_MAGIC) != 0);
+                combat_shot_hit(p->caster, j, KIND[p->kind].row, (KIND[p->kind].flags & KIND_MAGIC) != 0,
+                                p->weapon_level);
                 if (kind == 'F' && object_kind(p->caster) == 'H' && magic_orb(p->caster_address) != 0) {
                     magic_practise();   /* 0x004ED33C */
                 }

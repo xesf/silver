@@ -26,7 +26,7 @@ enum aim { AIM_NONE = 0, AIM_PICK_UP = 5, AIM_UNLOCK = 6, AIM_OPEN = 7, AIM_TALK
 #define OPEN_REACH 350.0f           /* 0x0058380C: the chest opens from nearer than this */
 #define OBJECT_STATE_17 17          /* 0x004C96E2: opens like a shut chest; not known */
 #define FLAGS_18_LOCKED 0x1000u     /* +0x19 bit 0x10: a key opens it (0x004E0E28) */
-#define FLAGS_1C_400000 0x400000u   /* +0x1E bit 0x40: it does not open (0x004E0D7E); not known */
+#define FLAGS_1C_HIDDEN 0x400000u   /* +0x1E bit 0x40: it does not open (0x004E0D7E); hidden, charfx.c */
 #define PICK_UP_HEIGHT 200.0f       /* 0x00584F34: farther up or down, out of reach */
 #define STATS_34 0x34               /* the statistics' +0x34 (0x004F76D3); not known */
 #define PICK_UP_REACH 1.2f          /* 0x00584F3C: times the statistics' +0x34 */
@@ -109,7 +109,7 @@ static int open(int hero, int object)
     struct object_view v;
     float at[3], a;
 
-    if (address == 0 || (get(address + OBJECT_FLAGS_1C) & FLAGS_1C_400000) || !object_view(object, &v)) {
+    if (address == 0 || (get(address + OBJECT_FLAGS_1C) & FLAGS_1C_HIDDEN) || !object_view(object, &v)) {
         return 0;
     }
     id = get(address + OBJECT_ID) & OBJECT_ID_CHARACTER;

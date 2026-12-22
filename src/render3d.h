@@ -35,6 +35,10 @@ struct render3d_target {
     int masks;
 
     const u8 *blend;                /* a table (blend.h) the colours go through, or NULL */
+
+    /* Not 0: the polygons show the frame behind them, this many pixels
+     * off at their corners in turn (0x00404B33). */
+    float haze_low, haze_high;
 };
 
 /* The bones' places for `anim` at `frame` (NULL: the model's own pose),

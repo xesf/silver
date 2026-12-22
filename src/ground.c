@@ -8,6 +8,7 @@
 #include "ground.h"
 #include "object.h"
 #include "pie.h"
+#include "psys.h"
 #include "script.h"
 
 #define PUT_HEIGHT 8.0f             /* 0x005859E8: above the owner's place */
@@ -24,6 +25,8 @@ struct lying {
     int resting;
     int sliding;                    /* +0x134: ticks left of engine function 155's slide */
     float slide_to[3];              /* +0x138 */
+    u32 effect;                     /* +0x150: an orb's particles (psys.h) */
+    int effect_seen;                /* ours: it was started */
 };
 
 static struct lying s_lying[GROUND_MAX];
@@ -144,10 +147,36 @@ static void slide(struct lying *l)
     }
 }
 
+/* silver.exe 0x00417A98: what each orb gives off as it lies, by its item
+ * index. Light's rays (0x0041F808) are actors.c's. */
+static const u32 ORB_EFFECTS[] = {
+    0x004180ECu, 0x00417C7Cu, 0x00418D94u, 0x00418B68u, 0x00418334u, 0x00417EB4u, 0x00418874u
+};
+
+static void orb_effect(struct lying *l)
+{
+    int index = l->item != 0 ? pie_item_index(l->item) : -1;
+
+    if (index < 0 || index >= (int)(sizeof(ORB_EFFECTS) / sizeof(ORB_EFFECTS[0]))) {
+        psys_stop(l->effect);
+        l->effect = 0;
+        l->effect_seen = 0;
+        return;
+    }
+    if (!l->effect_seen) {
+        l->effect = psys_start(ORB_EFFECTS[index], l->position, NULL, 0, 0);
+        l->effect_seen = 1;
+    }
+    psys_move(l->effect, l->position);
+}
+
 void ground_tick(void)
 {
     int i;
 
+    for (i = 0; i < GROUND_MAX; i++) {
+        orb_effect(&s_lying[i]);
+    }
     for (i = 0; i < GROUND_MAX; i++) {
         if (s_lying[i].item == 0 || s_lying[i].resting) {
             continue;
@@ -221,6 +250,7 @@ u32 ground_item(int slot)
 void ground_take(int slot)
 {
     if (slot >= 0 && slot < GROUND_MAX) {
+        psys_stop(s_lying[slot].effect);
         memset(&s_lying[slot], 0, sizeof(s_lying[slot]));
     }
 }

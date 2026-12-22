@@ -19,6 +19,7 @@
 #include "gameover.h"
 #include "generate.h"
 #include "lift.h"
+#include "lightray.h"
 #include "teleport.h"
 #include "history.h"
 #include "particle.h"
@@ -47,6 +48,7 @@
 #include "actors.h"
 #include "camera.h"
 #include "charanim.h"
+#include "charfx.h"
 #include "combat.h"
 #include "scroll.h"
 #include "control.h"
@@ -1149,6 +1151,7 @@ static void play_tick(void)
     teleport_tick();
     use_tick();
     combat_tick();
+    charfx_tick();
     projectile_tick();
     fxscript_tick();
     fxwave_tick();
@@ -1205,6 +1208,8 @@ static void leave_scene(int run_leave_entry)
     fxwave_leave_scene();
     orbital_leave_scene();
     psys_leave_scene();
+    charfx_leave_scene();
+    lightray_leave_scene();
     psys_set_scene_map(NULL);
     generate_leave_scene();
     particle_leave_scene();

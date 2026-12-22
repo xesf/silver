@@ -1226,8 +1226,7 @@ another id too. The other functions of the module (36, 68, 221, 258)
 are not read yet.
 
 Engine function 170 (`0x004E97C4`, charfx.c) sets an object's flags
-+0x1C bit `0x400000` and starts an effect on its model (`0x004E84AC`,
-then `0x004E9978` each tick: its colours pulsing).
++0x1C bit `0x400000`: a hidden chest (see "What is hidden").
 
 ## The map
 
@@ -2518,7 +2517,7 @@ that walked its AI list to the end goes on (`0x00511710`).
   with its bone 1 (`lift_carry` `0x0051401C`).
 - Not done: 68 (`0x0051DF48`, the history's records dropped), 158
   (`0x004204F4`, a light), 217 (`0x004E04C0`, a character out of its
-  side's list: the raft), 170's glow on a sealed chest (`0x004E9978`).
+  side's list: the raft).
 
 ## Animations that carry, special moves, numbers
 
@@ -2585,3 +2584,51 @@ that walked its AI list to the end goes on (`0x00511710`).
   315, 135 and 225 degrees in turn (`0x0056B7DC`), 200, 283 and 200 away
   (`0x0056B7EC`), then 8 degrees at a time until there is floor
   (`0x0053C790`).
+
+## What is hidden, worn and lying about
+
+- Engine function 170 (`charfx_hide_chest` `0x004E97C4`) hides a chest
+  ("btreasure9", some 40 of them): +0x1C bit 0x400000, it does not open,
+  and `charfx_haze_start` (`0x004E84AC`) marks its polygons 0x40. The
+  fills 0x0A and 0x1A (`fill_haze` `0x00404B33`, `span_haze`
+  `0x00405314`) copy the frame itself from a few pixels off, two
+  distances that change places at each corner (`edges_haze`
+  `0x00404B06`). They swing (`charfx_haze_tick` `0x004E9978`): sine + 2.0
+  at 512 a tick and sine + 4.1 at 284.75, 92160 a turn.
+- What is worn is part +0x70's +0xFC (kind 12): the Ring of Invisibility
+  (icon 0x36), the Amulet of Seeing (0x38), the Ring of Resist Magic
+  (0x3A). `equip_ring` (`0x004FC7D8`), then each tick
+  `maintain_equipped_ring` (`0x004FCBA4`). Invisible: +0x18 bit 0x40 and
+  the haze on the character and what it holds. The amulet shows every
+  hidden chest (the haze goes in 100 ticks, `charfx_haze_shown`
+  `0x004E9C44`, then effect 18 of the characters' table) and takes the
+  rings of invisible enemies off. Resist Magic: +0x18 bit 0x80,
+  `modify_damage` (`0x004E31D8`) makes a magic shot (its kind's flags'
+  sign) and an area's harm nothing. Not done: what is drawn then
+  (`0x004E6FBC`), and that the pointer does not find who is unseen.
+- `item_recharge` (`0x004F6A90`, `item_recharge_start` `0x004F3F20`): an
+  item with a cost (+0x40) starts at power 1. Cost byte +9: 0x80 it
+  charges, 0x40 it has no ticks (the scrolls), 4 it runs down as worn
+  things do. Worn, kind 12 loses the need a tick (the amulet 5000 ticks,
+  the rings 2500) and comes off when it is below it (not an enemy's), off
+  it gains. A staff (kind 7) takes a quarter a cast, 3900 or 4800 ticks
+  for the whole; without it the cast is a normal attack (`0x004CDBB6`).
+  A bow or a throw gains 1 / (6 x its cost) a tick, times 0.6 to 2.0 by
+  the holder's skill / 60 (`0x00569B3C`): an enemy waits for the whole
+  of it to shoot again (`ai_shoot` `0x004B0467`), a hero never does.
+- A bow's level (`projectile_damage` `0x0048ADF0`): the weapon's +0x54,
+  kept in the shot's +0x1A4 (kinds 1, 2, 7, 11). An archer above it
+  shoots at that level, with the skill +0xB4 grown a fifth a level
+  instead of +0x10. Its power has no part in the damage.
+- Items on the ground (`item_body_new` `0x004F455C`): a sprite's size is
+  the entry's +0x3C (`sprite_place_scaled` `0x0044A3E4`: its largest
+  side). An orb gives off particles (`orb_effect_new` `0x00417A98`, the
+  second set of each: fire `0x004180EC`, ice `0x00417C7C`, life
+  `0x00418D94`, lightning `0x00418B68`, earth `0x00418334`, acid
+  `0x00417EB4`, time `0x00418874`), light has 15 rays (`lightgen_new`
+  `0x0041F808` kind 1, `lightray_new` `0x0042051C`, `lightray_tick`
+  `0x00420A8C`), the others the shine of ORBS' animation 1 under them,
+  +0x4000 in the alpha table (`item_shine_follow` `0x004FFC3C`).
+- Two launches more: `particle_launch_plume` (`0x0045B998`: +0x178
+  degrees on at each, shared round) and `0x0045C0C0` with +0x6C bit 0x20
+  (its angle +0x230, +0x234 a tick).

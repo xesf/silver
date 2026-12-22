@@ -7,6 +7,7 @@
 
 #include "ai.h"
 #include "charanim.h"
+#include "charfx.h"
 #include "clock.h"
 #include "combat.h"
 #include "floatnum.h"
@@ -76,12 +77,15 @@
 
 /* The item entry's fields the weapon class reads (0x0046E4E0). */
 #define ITEM_OBJECT_ENTRY 0xE4
+#define ITEM_OBJECT_EQUIPPED_BY 0x11C   /* pie.c */
 #define ITEM_PROF 0x14
 #define PROF_2 2
 #define KIND_6 6
 #define KIND_16 16
 #define KIND_1 1
 #define KIND_2 2                        /* the bows (BowBob's stand, 0x004C76D4) */
+#define KIND_11 11                      /* what is thrown (0x004CDD54) */
+#define KIND_12 12                      /* the rings and the amulet (charfx.c) */
 #define KIND_7 7                        /* the wands (the ice staff, ...): they cast (0x004CDD40) */
 #define ITEM_CODE 0x34                  /* the entry's own number; a wand's picks its shot (0x004D1C56) */
 #define CODE_ICE_STAFF 0x30
@@ -164,7 +168,6 @@ static struct mover {
     int timed;                          /* time magic's ticks left */
     u32 timed_look;                     /* its particles */
     int lies;                           /* knocked down (f39): the ticks left there, + 1 */
-    int missile;                        /* a bow or a throw: its counter goes down as it leaves */
     int self;                           /* a cast about itself: its area spell + 1, or SELF_LIFE */
     int shield;                         /* the shield is up (state 24) */
     int cast_at;                        /* its target, pool index + 1; 0: at cast_point */
@@ -235,6 +238,8 @@ static u32 weapon_class(u32 part)
 #define STATS_ABSORBS 0x70              /* damage kinds that heal it (0x00543CB7) */
 #define STATS_WEAK 0x74                 /* damage kinds it takes at the attacker's strength */
 #define STATS_STRENGTH_BASE 0xAC
+#define STATS_MISSILE 0x10              /* not named: a missile's measure (+0xB0 of the shot) */
+#define STATS_MISSILE_BASE 0xB4         /* 0x004EA56D */
 #define STATS_FAVOURITE_CLASS 0xD8      /* its favourite weapon class, 0x10000 unarmed */
 #define STATS_FAVOURITE_ITEM 0xDC       /* and item, -1 none */
 #define FAVOURITE_NONE 0xFFFFFFFFu
@@ -605,6 +610,10 @@ static int magic_strike(int index, u32 orb, const float point[3], int target)
 
 static int s_kill_for, s_kill_wait;    /* f133, native_kill_enemies */
 static int missile_held(int index);
+static int weapon_paid(int index);
+static int wand_charged(int index);
+static int wand_shot(int index);
+static int cast(int index, int target, int kind);
 static void kill_enemies_tick(void);
 static int time_strike(int index, u32 orb);
 static int missile_strike(int index, int held, int target, const float point[3]);
@@ -632,7 +641,14 @@ int combat_move(int index, int kind, const float point[3])
         kind = COMBAT_NORMAL_ATTACK;
     }
     if ((held = missile_held(index)) >= 0) {
-        return missile_strike(index, held, -1, point);
+        return weapon_paid(index) && missile_strike(index, held, -1, point);
+    }
+    if (kind == COMBAT_NORMAL_ATTACK && (held = wand_shot(index)) >= 0 && wand_charged(index)) {
+        int foe = magic_target(index);  /* char_do_move 0x004CDD40 */
+
+        if (foe >= 0 && weapon_paid(index)) {
+            return cast(index, foe, held);
+        }
     }
     /* A sword's blow to the side or behind turns as it falls (0x004CE048:
      * with the slot 8 filled); the turning slice goes round from where
@@ -801,6 +817,85 @@ static void scroll_recharge(u32 character, u32 item)
 /* silver.exe 0x004F65D4: each hero's timed event (0x004F6590, each
  * tick): the scrolls in the party's SPECIALS node recharge, but not in
  * a cutscene or a conversation (0x004B69D4). */
+/* 0x00569B3C: what a bow's power gains is times this, by the holder's
+ * skill (STATS_MISSILE / 60). */
+#define SKILL_STEP 60
+static const float SKILL_GAIN[] = {
+    0.6f, 0.7f, 0.8f, 1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f, 1.6f, 1.7f, 1.8f, 1.9f, 2.0f
+};
+#define SKILL_GAINS ((int)(sizeof(SKILL_GAIN) / sizeof(SKILL_GAIN[0])))
+
+/* silver.exe 0x004F6A90: a tick of another item's power, its own. A worn
+ * ring or amulet runs down; what is held comes back once used, a bow by
+ * its holder's skill. Not done: the sound and the item shown when one
+ * with COST_TELLS is full again. */
+#define COST_TELLS 0x04                 /* of COST_CHARGES: it runs down as a ring does */
+#define COST_STILL 0x40                 /* no ticks of its own (0x004F404C): a scroll's */
+static void item_recharge(u32 item)
+{
+    u32 entry = get(item + ITEM_OBJECT_ENTRY), cost = entry != 0 ? get(entry + ITEM_COST) : 0;
+    u32 by = get(item + ITEM_OBJECT_EQUIPPED_BY);
+    const u8 *c = cost != 0 ? script_memory(cost, COST_CHARGES + 1) : NULL;
+    u8 *power, *flags;
+    float p;
+
+    if (c == NULL || (c[COST_CHARGES] & COST_STILL) || (power = script_memory(item + ITEM_POWER, 4)) == NULL
+        || (flags = script_memory(item + ITEM_POWER_FLAGS, 4)) == NULL) {
+        return;
+    }
+    p = rd_f32(power);
+    if (c[COST_CHARGES] & COST_SIGN) {
+        if ((c[COST_CHARGES] & COST_TELLS) || get(entry + ITEM_KIND) == KIND_12) {
+            p += by != 0 ? -rd_f32(c + COST_NEED) : rd_f32(c + COST_GAIN);
+        } else if (flags[0] & POWER_USED) {
+            p += rd_f32(c + COST_GAIN);
+        }
+    } else if (!(flags[0] & POWER_USED)) {
+        p = POWER_MOST;                 /* ours: a saved game from before the items had it */
+    } else if (by != 0) {
+        int skill = (int)(s32)get(get(by + OBJECT_STATS) + STATS_MISSILE) / SKILL_STEP;
+
+        p += rd_f32(c + COST_GAIN) * SKILL_GAIN[skill < 0 ? 0 : skill >= SKILL_GAINS ? SKILL_GAINS - 1 : skill];
+    }
+    flags[0] = (u8)(p >= rd_f32(c + COST_NEED) ? flags[0] | POWER_CHARGED : flags[0] & ~POWER_CHARGED);
+    flags[0] = (u8)(p >= POWER_MOST ? flags[0] | POWER_FULL : flags[0] & ~POWER_FULL);
+    wr_f32(power, p < 0 ? 0 : p > POWER_MOST ? POWER_MOST : p);
+}
+
+static void items_recharge(void)
+{
+    int i;
+
+    if (control_mode() == CONTROL_2 || control_mode() == CONTROL_DIALOG) {
+        return;
+    }
+    for (i = 0; i < PIE_ITEM_OBJECTS; i++) {
+        u32 item = pie_item_object(i);
+
+        if (item != 0) {
+            item_recharge(item);
+        }
+    }
+}
+
+/* The weapon in hand's use paid (0x004CDB75, ai_shoot 0x004B0462): 0
+ * when it is not charged for one, and is to wait. */
+static int weapon_paid(int index)
+{
+    u32 address = object_address(index), weapon = get(get(address + OBJECT_PART_70) + PART_70_WEAPON);
+
+    return weapon != 0 && item_use_cost(weapon, address) == COST_PAID;
+}
+
+/* Whether the staff in hand has the power for a cast. Without it the
+ * original turns the cast into the normal attack (0x004CDBB6). */
+static int wand_charged(int index)
+{
+    u32 weapon = get(get(object_address(index) + OBJECT_PART_70) + PART_70_WEAPON);
+
+    return weapon != 0 && (get(weapon + ITEM_POWER_FLAGS) & POWER_CHARGED) != 0;
+}
+
 static void scrolls_recharge(void)
 {
     int i, octant, k;
@@ -1379,7 +1474,6 @@ static void hurt(int attacker, int target)
 #define DAMAGE_BY_STRENGTH 0x0C
 #define DAMAGE_MOST 0x10
 #define DAMAGE_KINDS 0x28
-#define STATS_MISSILE 0x10              /* not named: a missile's measure (+0xB0 of the shot) */
 #define STATS_MAGIC 0x14                /* a spell's (+0xAC) */
 
 /* What a shot or an area does once its damage is known: rolled (0.8 of
@@ -1427,16 +1521,29 @@ static int can_be_hit(int target)
         && !s_moves[target].down;
 }
 
-/* silver.exe 0x0048ADF0 projectile_damage. Not done: a bow's own level
- * (the shot's +0x1A4) under the archer's. */
-void combat_shot_hit(int attacker, int target, int row, int magic)
+int combat_weapon_level(int index)
+{
+    u32 weapon = get(get(object_address(index) + OBJECT_PART_70) + PART_70_WEAPON);
+    u32 entry = weapon != 0 ? get(weapon + ITEM_OBJECT_ENTRY) : 0;
+
+    switch (entry != 0 ? get(entry + ITEM_KIND) : 0) {
+    case KIND_1: case KIND_2: case KIND_7: case KIND_11:
+        return (int)(s32)get(entry + WEAPON_LEVEL);
+    default:
+        return 0;
+    }
+}
+
+/* silver.exe 0x0048ADF0 projectile_damage. An archer above the bow's
+ * level shoots at the bow's, with the skill of its base grown to it. */
+void combat_shot_hit(int attacker, int target, int row, int magic, int weapon_level)
 {
     u32 rows = (u32)script_variable(VAR_DAMAGE), r = rows != 0 && row >= 0 ? get(rows + 4u * (u32)row) : 0;
     u32 a = object_address(attacker), st = get(a + OBJECT_STATS);
     int level = level_of(st), i;
     float d = (float)(s32)get(r + DAMAGE_SHOT), measure;
 
-    if (!can_be_hit(target) || r == 0) {
+    if (!can_be_hit(target) || r == 0 || (magic && charfx_resists_magic(object_address(target)))) {
         return;
     }
     if (d <= 0) {
@@ -1444,6 +1551,12 @@ void combat_shot_hit(int attacker, int target, int row, int magic)
     }
     if (magic) {
         measure = stat(st, get(r + DAMAGE_BY_STRENGTH) != 0 ? STATS_STRENGTH : STATS_MAGIC);
+    } else if (weapon_level > 0 && weapon_level < level) {
+        level = weapon_level;
+        measure = stat(st, STATS_MISSILE_BASE);
+        for (i = 1; i < level; i++) {
+            measure = (float)(measure * 0.2 + measure);     /* 0x0057EB64 */
+        }
     } else {
         measure = stat(st, STATS_MISSILE);
     }
@@ -1464,7 +1577,7 @@ void combat_area_hit(int attacker, int target, s32 damage, s32 row_level, s32 le
     int at = level < 1 ? 1 : level > LEVEL_TOP ? LEVEL_TOP : (int)level, i;
     float d = (float)damage;
 
-    if (!can_be_hit(target)) {
+    if (!can_be_hit(target) || charfx_resists_magic(object_address(target))) {
         return;
     }
     for (i = 1; i < at; i++) {
@@ -1681,8 +1794,7 @@ static const struct { u32 code; int kind, anim; } MISSILES[] = {
 #define MISSILE_COUNT ((int)(sizeof(MISSILES) / sizeof(MISSILES[0])))
 
 /* The missile weapon in a character's hand, its place in MISSILES, or
- * -1; for a hero only while its counter has some left. Not done: a
- * bow's power (its cost), which is of its own (+0x168). */
+ * -1; for a hero only while its counter has some left. */
 static int missile_held(int index)
 {
     u32 address = object_address(index), weapon = get(get(address + OBJECT_PART_70) + PART_70_WEAPON);
@@ -1704,8 +1816,7 @@ static int missile_held(int index)
     return i;
 }
 
-/* It looses one at a foe, or a point. Its place's kind is kept in
- * mover.missile, to take one off the counter as it leaves. */
+/* It looses one at a foe, or a point. */
 static int missile_strike(int index, int held, int target, const float point[3])
 {
     struct mover *m = &s_moves[index];
@@ -1743,7 +1854,6 @@ static int missile_strike(int index, int held, int target, const float point[3])
         return 0;
     }
     m->casting = MISSILES[held].kind + 1;
-    m->missile = 1;
     m->cast_at = target + 1;
     memcpy(m->cast_point, at, sizeof(at));
     m->fire_frame = (float)(s32)get(table + (u32)anim * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
@@ -1814,16 +1924,7 @@ static void cast_fire(int index)
         if (m->orb != 0) {
             magic_spend(object_address(index), m->orb, MAGIC_COST_CAST);    /* 0x004CF40D */
         }
-        if (m->missile && (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
-            u32 weapon = get(get(object_address(index) + OBJECT_PART_70) + PART_70_WEAPON);
-            u32 counter = get(get(weapon + ITEM_OBJECT_ENTRY) + ITEM_COUNTER);
-
-            if (counter != 0 && (s32)get(counter + COUNTER_NOW) > 0) {
-                put(counter + COUNTER_NOW, get(counter + COUNTER_NOW) - 1);
-            }
-        }
     }
-    m->missile = 0;
     m->casting = 0;
     m->orb = 0;
 }
@@ -1915,7 +2016,11 @@ static void fight(int index)
     if (m->playing || m->waits) {
         return;
     }
-    if ((shot = wand_shot(index)) >= 0 || magic_castable(index) || (held = missile_held(index)) >= 0) {
+    shot = wand_shot(index);
+    if (shot >= 0 && (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO) && !wand_charged(index)) {
+        shot = -1;                      /* it strikes with the staff */
+    }
+    if (shot >= 0 || magic_castable(index) || (held = missile_held(index)) >= 0) {
         if (shot < 0 && held >= 0 && !projectile_carries(MISSILES[held].kind, v.position, t.position)) {
             if (movement_walking(index) || step_nearer(index, v.position, t.position)) {
                 return;
@@ -1925,6 +2030,10 @@ static void fight(int index)
             object_stand(index);
         }
         if ((s32)(g_tick_count - m->next) >= 0) {
+            if ((shot >= 0 || held >= 0) && !weapon_paid(index)) {
+                movement_face(index, t.position);
+                return;                 /* 0x004B0467: it waits for its weapon */
+            }
             if (shot >= 0) {
                 cast(index, m->target - 1, shot);
             } else if (held >= 0) {
@@ -2034,6 +2143,7 @@ void combat_tick(void)
 {
     int i;
 
+    items_recharge();
     scrolls_recharge();
     magic_comes_back();
     kill_enemies_tick();

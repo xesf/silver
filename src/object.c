@@ -170,7 +170,7 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define PART_80_124 0x124           /* not named */
 #define FLAGS_1C_1 1u
 #define NATIVE_CHARFX_GLOW 170      /* 0x004E97C4 */
-#define FLAGS_1C_400000 0x400000u   /* +0x1E bit 0x40: a chest then does not open (0x00541E5E); not named */
+#define FLAGS_1C_HIDDEN 0x400000u   /* +0x1E bit 0x40: a hidden chest (charfx.c) */
 #define HANDLE_MAX 0xC70000u        /* MAX_HANDLE: 199 << 16 (0x0042FE69) */
 #define NATIVE_HERO_PAST_LINE 138   /* 0x004301A4 */
 #define NATIVE_HEROES_ARRIVED 139   /* 0x0043012C */
@@ -888,13 +888,11 @@ static void put_word(u32 address, u32 value)
 }
 
 /* Engine function 170 (silver.exe 0x004E97C4, charfx.c): f170(object)
- * sets its flag FLAGS_1C_400000 and starts an effect on its model
- * (0x004E84AC, then 0x004E9978 every tick: the model's colours
- * pulsing). Not done: the effect. */
-static s32 native_charfx_glow(s32 object, s32 b, s32 c, s32 d)
+ * hides a chest: charfx.c draws it as a haze and keeps it from opening
+ * until an Amulet of Seeing shows it. */
+static s32 native_hide_chest(s32 object, s32 b, s32 c, s32 d)
 {
     u8 *o = object != 0 ? script_memory((u32)object, OBJECT_SIZE) : NULL;
-    static int s_told;
 
     (void)b;
     (void)c;
@@ -903,10 +901,7 @@ static s32 native_charfx_glow(s32 object, s32 b, s32 c, s32 d)
         slv_log("Accessing NULL Object\n");
         return 0;
     }
-    wr_u32(o + OBJECT_FLAGS_1C, rd_u32(o + OBJECT_FLAGS_1C) | FLAGS_1C_400000);
-    if (!s_told++) {
-        slv_log("%s: function 170's effect is not done\n", (const char *)o + OBJECT_NAME);
-    }
+    wr_u32(o + OBJECT_FLAGS_1C, rd_u32(o + OBJECT_FLAGS_1C) | FLAGS_1C_HIDDEN);
     return 0;
 }
 
@@ -2150,7 +2145,7 @@ static const struct {
     { NATIVE_CHARACTER_HERE, native_character_here },
     { NATIVE_ENEMY_COUNT, native_enemy_count },
     { NATIVE_WHOLE_TO_FLOATS, native_whole_to_floats },
-    { NATIVE_CHARFX_GLOW, native_charfx_glow },
+    { NATIVE_CHARFX_GLOW, native_hide_chest },
     { NATIVE_DISGUISE, native_disguise },
     { NATIVE_ROOM_FOR, native_room_for },
     { NATIVE_LOAD_AHEAD, native_load_ahead },

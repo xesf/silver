@@ -113,10 +113,13 @@ Done since: the fights of Fuge, the Tarasque, the samurai imp and his
 golems, Tyronis' following, the imps that call for more, the demon's
 imps and behaviour 7's levels 3 and 4; the characters' arrival effects
 and fades; animations that carry the character (a lunge goes forward);
-the damage numbers; the immunities; Falcon against Apocalypse.
+the damage numbers; the immunities; Falcon against Apocalypse; hidden
+chests, the amulet and the rings; the staffs' and bows' power; the orbs'
+effects on the ground.
 Next: a full play by a person, with a gamepad and by touch. Small things
-left: how much a resisted blow hurts (statistics +0xA8), a bow's power,
-the orbs' effects on the ground, the glow of a sealed chest.
+left: how much a resisted blow hurts (statistics +0xA8), the Summon
+Golem and Lycanthrope items (kinds 9 and 16, `0x004F9C48`,
+`0x00506860`), what is drawn as Resist Magic stops a spell.
 Result: Silver playable from start to end, as the original.
 
 ## 5. Sound and movies (most done)

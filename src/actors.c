@@ -12,12 +12,14 @@
 #include "blend.h"
 #include "banks.h"
 #include "charanim.h"
+#include "charfx.h"
 #include "clock.h"
 #include "ground.h"
 #include "movement.h"
 #include "object.h"
 #include "items.h"
 #include "lift.h"
+#include "lightray.h"
 #include "pie.h"
 #include "projectile.h"
 #include "psys.h"
@@ -245,20 +247,25 @@ static int held_parts(int index, const struct cast *holder, const float *place, 
  * and its animation the entry's ITEM_SPRITE_ANIM, run by 0x0044A7D8: a
  * frame every field4 ticks (of 0x005C9AEC, which adds the game's whole
  * ticks, 0x00444ECF). Ours: the sprite's foot on the item's point; a
- * GOTO goes back to the first entry (its argument is not decoded). Not
- * done: its size (entry +0x3C, 0x0044A3E4), the orbs' effect
- * (0x00417A98, light's 0x0041F808) and ORBS' anim 1 under the others.
+ * GOTO goes back to the first entry (its argument is not decoded). Its
+ * size is the entry's (0x0044A3E4), and what is not an orb has the
+ * shine of ORBS' animation 1 under it, as large (0x004FFC3C). The orbs'
+ * effects are ground.c's.
  * 0 when the item is not a sprite. */
+#define ITEM_LAST_ORB 7                 /* items 0 .. 7: the orbs (0x004F4604), light's the last */
+#define ITEM_SIZE 0x3C                  /* the entry's: how large its sprite is */
+#define BANK_ORBS 32                    /* 0x004F4612 */
+#define ANIM_SHINE 1
+#define SHINE_STEP 8                    /* 0x004F4642: ticks a frame */
+#define SHINE_SHADE 64                  /* 0x004F4658: its values moved */
 static int draw_sprite_item(int slot, const struct camera *cam, struct render3d_target *target)
 {
     u32 item = ground_item(slot), entry = item != 0 ? word(item + ITEM_OBJECT_ENTRY) : 0;
     u32 flags = entry != 0 ? word(entry + ITEM_FLAGS) : 0;
-    const struct sprite_bank *bank;
-    const struct sprite_anim *anim;
-    const struct sprite_frame *f;
+    const struct sprite_bank *bank, *shine;
     struct ground_view g;
-    float px, py, depth;
-    int frames, step, frame, x, y;
+    float px, py, depth, size;
+    int box[4];
 
     if (!(flags & ITEM_FLAG_SPRITE)) {
         return 0;
@@ -266,26 +273,25 @@ static int draw_sprite_item(int slot, const struct camera *cam, struct render3d_
     target->drawn_x0 = target->drawn_x1 = 0;
     bank = banks_get((int)(flags & ITEM_FLAG_BANK));
     if (bank == NULL || word(entry + ITEM_SPRITE_ANIM) >= (u32)bank->anim_count || !ground_view(slot, &g)
-        || !camera_project(cam, g.position, &px, &py, &depth)) {
+        || !camera_project(cam, g.position, &px, &py, &depth) || depth <= 1.0f) {
         return 1;
     }
-    anim = &bank->anims[word(entry + ITEM_SPRITE_ANIM)];
-    for (frames = 0; frames < anim->count && sprite_anim_entry(anim, frames) >= 0; frames++) {
+    size = (float)(s32)word(entry + ITEM_SIZE) * cam->focal / depth;
+    px += (float)target->origin_x;
+    py += (float)target->origin_y;
+    if (items_index(entry) == ITEM_LAST_ORB) {
+        lightray_draw(slot, g.position, cam, target);
     }
-    step = anim->field4 > 0 ? (int)anim->field4 : 1;
-    frame = frames > 0 ? (int)sprite_anim_entry(anim, (int)((g_tick_count / (u32)step) % (u32)frames)) : -1;
-    if (frame < 0 || frame >= bank->frame_count) {
-        return 1;
+    if (items_index(entry) > ITEM_LAST_ORB && (shine = banks_get(BANK_ORBS)) != NULL && shine->anim_count > ANIM_SHINE) {
+        psys_draw_scaled(target, shine, ANIM_SHINE, SHINE_STEP, g_tick_count, px, py,
+                         size * psys_anim_most(shine, ANIM_SHINE) / psys_anim_most(bank, (int)word(entry + ITEM_SPRITE_ANIM)),
+                         blend_table(BLEND_ALPHA), SHINE_SHADE, box);
     }
-    f = &bank->frames[frame];
-    x = (int)px + target->origin_x - f->width / 2;
-    y = (int)py + target->origin_y - f->height;
-    sprite_draw(bank, frame, x - f->x_offset, y - f->y_offset, target->pixels, target->pitch, target->clip_x0,
-                target->clip_y0, target->clip_x1 - target->clip_x0, target->clip_y1 - target->clip_y0);
-    target->drawn_x0 = SLV_MAX(x, target->clip_x0);
-    target->drawn_y0 = SLV_MAX(y, target->clip_y0);
-    target->drawn_x1 = SLV_MIN(x + f->width, target->clip_x1);
-    target->drawn_y1 = SLV_MIN(y + f->height, target->clip_y1);
+    psys_draw_scaled(target, bank, (int)word(entry + ITEM_SPRITE_ANIM), 0, g_tick_count, px, py, size, NULL, 0, box);
+    target->drawn_x0 = SLV_MAX(box[0], target->clip_x0);
+    target->drawn_y0 = SLV_MAX(box[1], target->clip_y0);
+    target->drawn_x1 = SLV_MIN(box[2], target->clip_x1);
+    target->drawn_y1 = SLV_MIN(box[3], target->clip_y1);
     return 1;
 }
 
@@ -456,8 +462,13 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
             target->cover = scene->depth != NULL ? cover_from_scene : NULL;
             target->masks = order[i].index < GROUND_FIRST ? RENDER3D_MASKS_MAX : 1;
             target->blend = order[i].index < GROUND_FIRST ? fade_of(order[i].index) : NULL;
+            if (order[i].index >= GROUND_FIRST
+                || !charfx_haze(order[i].index, &target->haze_low, &target->haze_high)) {
+                target->haze_low = target->haze_high = 0;
+            }
             render3d_draw_parts(parts, count, cam, target);
             target->blend = NULL;
+            target->haze_low = target->haze_high = 0;
             target->cover = NULL;
         }
         s_drawn[order[i].index].x0 = target->drawn_x0;

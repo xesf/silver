@@ -31,7 +31,7 @@
 #define BOUNCE 0.5f                     /* ours */
 
 enum { DRAW_DOT, DRAW_SPRITE, DRAW_LINE };                      /* +0x128: 1, 2, 3 */
-enum { POINT, BALL, DISC, RING, BURST, BOX, TRAIL };                   /* +0x118 */
+enum { POINT, BALL, DISC, RING, BURST, BOX, TRAIL, PLUME, SWIRL };                   /* +0x118 */
 
 /* The emitters' constants. */
 static const struct emitter {
@@ -163,14 +163,29 @@ static const struct emitter {
     { 0x0051B910u, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.06f, 10.0f, 0.0f, 0.0f, 1.0f, 64, 5, -1, 1, 1, 0, 100, 130.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 1, 0, -1, 0, 0, 0 },
     { 0x0051B93Cu, DRAW_SPRITE, BURST, 0, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 100.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 42, 0, 1, 8, 1, 0, 100, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 0, 0, -1, 0, 0, 0 },
     { 0x0051B93Cu, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.06f, 10.0f, 0.0f, 0.0f, 1.0f, 64, 5, -1, 1, 1, 0, 500, 200.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 1, 0, -1, 0, 0, 0 },
+    /* The orbs' as they lie on the ground (0x00417A98), each the second of
+     * its maker's two: fire, ice, life, lightning, earth, acid, time. */
+    { 0x004180ECu, DRAW_SPRITE, BALL, 0, 0, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.1f, 47.0f, 0.0f, 0.0f, 1.0f, 25, 0, -1, 2, 1, 0, 100, 50.0f, 0.0f, 29.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 6, 0, -1, 2, 0, 0 },
+    { 0x00417C7Cu, DRAW_SPRITE, PLUME, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.3f, 0.3f, 0.3f }, -7.0f, 0.0f, 50.0f, 0.0f, 0.0f, 1.0f, 30, 0, -1, 2, 2, 0, 100, 60.0f, 0.0f, 60.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 64, 0 },
+    { 0x00418D94u, DRAW_SPRITE, SWIRL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, 0.0f, 30.0f, 0.0f, 60.0f, 1.0f, 16, 0, -1, 1, 1, 0, 100, 10.0f, 0.0f, 70.0f, 70.0f, 10.0f, 0.0f, 0.0f, 48, 3, 48, 3, 0, 0, 0 },
+    { 0x00418B68u, DRAW_SPRITE, POINT, 0, 0, { 0.0f, 0.0f, 0.0f }, { 15.0f, 15.0f, 15.0f }, 0.0f, 0.0f, 82.0f, 0.0f, 0.0f, 1.0f, 15, 2, -1, 2, 1, 0, 100, 130.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 9, 0, -1, BLEND_ALPHA, 64, 0 },
+    { 0x00418334u, DRAW_SPRITE, BALL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.2f, 50.0f, 0.0f, 0.0f, 1.0f, 25, 0, -1, 3, 1, 0, 100, 50.0f, 0.0f, 15.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 15, 0, -1, BLEND_ALPHA, 0, 0 },
+    { 0x00417EB4u, DRAW_SPRITE, PLUME, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.3f, 0.3f, 0.3f }, -7.0f, 0.0f, 50.0f, 0.0f, 0.0f, 1.0f, 30, 0, -1, 2, 2, 0, 100, 60.0f, 0.0f, 60.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 80, 0 },
+    { 0x00418874u, DRAW_SPRITE, SWIRL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, 0.0f, 30.0f, 0.0f, 60.0f, 1.0f, 16, 0, -1, 1, 1, 0, 100, 10.0f, 0.0f, 90.0f, 90.0f, 10.0f, 0.0f, 0.0f, 20, 7, 20, 7, 0, 0, 0 },
 };
 #define EMITTER_COUNT ((int)(sizeof(EMITTERS) / sizeof(EMITTERS[0])))
+
+#define PLUME_TURN 84.0f                /* +0x178: degrees on at each launch (0x0045B998) */
+#define SWIRL_TURN 16.0f                /* +0x234: degrees a tick (0x0045C0C0) */
+#define SWIRL_DOWN 30.0f                /* +0x134: the orbs' swirls start under them */
+#define FULL_TURN 360.0f
 
 static struct system {
     const struct emitter *e;            /* NULL: free */
     u32 handle;
     float at[3], other[3];
     float size, radius;
+    float phase;                        /* a plume's or swirl's angle, degrees */
     int amount;
     int left, wait;
     int out;                            /* +0x23C: its particles */
@@ -290,6 +305,18 @@ static void launch_from(int index, int count, const float at[3])
             p->at[0] += r * sinf(a);
             p->at[2] += r * cosf(a);
             break;
+        case PLUME:
+        case SWIRL:
+            a = (s->phase + (e->launch == PLUME ? FULL_TURN * (float)n / (float)count : 0)) / FULL_TURN * TURN;
+            p->at[0] += r * cosf(a);
+            p->at[1] += e->launch == SWIRL ? e->height * share() - SWIRL_DOWN : 0;
+            p->at[2] += r * sinf(a);
+            if (e->launch == PLUME) {   /* 0x0045BB5B: the next one's way */
+                a += TURN / (float)count;
+            }
+            p->speed[0] += e->ring_speed * cosf(a);
+            p->speed[2] += e->ring_speed * sinf(a);
+            break;
         case BOX:
             for (k = 0; k < 3; k++) {
                 p->at[k] += (s->other[k] - s->at[k]) * share();
@@ -298,7 +325,7 @@ static void launch_from(int index, int count, const float at[3])
         default:
             break;
         }
-        if (e->ring_speed != 0) {
+        if (e->ring_speed != 0 && e->launch != PLUME && e->launch != SWIRL) {
             a = e->launch == BURST ? TURN * (float)n / (float)count : a;
             p->speed[0] = e->ring_speed * sinf(a);
             p->speed[2] = e->ring_speed * cosf(a);
@@ -320,6 +347,9 @@ static int launch(int index, int count)
     const struct system *s = &s_systems[index];
     int i, parent, any = 0;
 
+    if (s->e->launch == PLUME) {
+        s_systems[index].phase = fmodf(s->phase + PLUME_TURN, FULL_TURN);
+    }
     if (s->e->launch != TRAIL) {
         launch_from(index, count, s->at);
         return 1;
@@ -473,6 +503,9 @@ void psys_tick(void)
             s->left--;
         }
         s->radius += e->radius_grows;
+        if (e->launch == SWIRL) {
+            s->phase = fmodf(s->phase + SWIRL_TURN, FULL_TURN);
+        }
         if (s->wait > 0) {
             s->wait--;
         } else {
@@ -548,22 +581,12 @@ static void cover(float depth, int x0, int y0, int x1, int y1)
     }
 }
 
-/* silver.exe 0x004065D0: a sprite scaled, its frame's offset too. */
-static void draw_sprite(const struct seen *q, const struct particle *p, const struct emitter *e, float wide)
+/* The largest side of an animation's frames. */
+float psys_anim_most(const struct sprite_bank *b, int anim)
 {
-    const struct sprite_bank *b;
-    const struct sprite_anim *a = p->stage != 0 ? anim_of(e->bank_2, e->anim_2, &b) : anim_of(e->bank, e->anim, &b);
-    const u8 *table = e->blend == OPAQUE ? NULL : blend_table(e->blend);
-    const struct sprite_frame *f;
-    static u8 picture[256 * 256];
-    int frames, at, frame, most = 1, i, x, y, w, h, x0, y0;
-    float scale;
+    const struct sprite_anim *a = &b->anims[anim];
+    int most = 1, i, frames = anim_frames(a);
 
-    if (a == NULL || (frames = anim_frames(a)) == 0) {
-        return;
-    }
-    at = p->age / SLV_MAX((int)a->field4, 1);
-    frame = (int)sprite_anim_entry(a, p->stage != 0 ? SLV_MIN(at, frames - 1) : at % frames);
     for (i = 0; i < frames; i++) {
         int k = (int)sprite_anim_entry(a, i);
 
@@ -571,32 +594,76 @@ static void draw_sprite(const struct seen *q, const struct particle *p, const st
             most = SLV_MAX(most, SLV_MAX(b->frames[k].width, b->frames[k].height));
         }
     }
-    if (frame >= b->frame_count) {
-        return;
-    }
-    f = &b->frames[frame];
-    scale = SLV_MIN(wide / (float)most, 255.0f / SPRITE_FULL);
+    return (float)most;
+}
+
+/* silver.exe 0x004065D0: a sprite scaled, its frame's offset too. */
+static void draw_frame(const struct sprite_bank *b, int frame, float x, float y, float scale, const u8 *table, int moved,
+                       int box[4])
+{
+    const struct sprite_frame *f = &b->frames[frame];
+    static u8 picture[256 * 256];
+    int w, h, i, j;
+
+    scale = SLV_MIN(scale, 255.0f / SPRITE_FULL);
     w = (int)((float)f->width * scale);
     h = (int)((float)f->height * scale);
+    box[0] = box[2] = (int)(x + (float)f->x_offset * scale);
+    box[1] = box[3] = (int)(y + (float)f->y_offset * scale);
     if (w <= 0 || h <= 0 || f->width > 256 || f->height > 256) {
         return;
     }
-    x0 = (int)(q->x + (float)f->x_offset * scale);
-    y0 = (int)(q->y + (float)f->y_offset * scale);
+    box[2] += w;
+    box[3] += h;
     memset(picture, 0, (size_t)f->width * (size_t)f->height);
     sprite_draw(b, frame, -f->x_offset, -f->y_offset, picture, f->width, 0, 0, f->width, f->height);
-    for (y = 0; y < h; y++) {
-        const u8 *row = picture + (size_t)(y * f->height / h) * (size_t)f->width;
+    for (j = 0; j < h; j++) {
+        const u8 *row = picture + (size_t)(j * f->height / h) * (size_t)f->width;
 
-        for (x = 0; x < w; x++) {
-            int value = row[x * f->width / w];
+        for (i = 0; i < w; i++) {
+            int value = row[i * f->width / w];
 
             if (value != 0) {
-                blend_pixel(x0 + x, y0 + y, value + e->moved, table);
+                blend_pixel(box[0] + i, box[1] + j, value + moved, table);
             }
         }
     }
-    cover(q->depth, x0, y0, x0 + w, y0 + h);
+}
+
+void psys_draw_scaled(struct render3d_target *target, const struct sprite_bank *b, int anim, int step, u32 age, float x,
+                      float y, float wide, const u8 *table, int moved, int box[4])
+{
+    const struct sprite_anim *a = &b->anims[anim];
+    int frames = anim_frames(a), frame;
+
+    box[0] = box[1] = box[2] = box[3] = 0;
+    step = step > 0 ? step : SLV_MAX((int)a->field4, 1);
+    if (frames == 0 || (frame = (int)sprite_anim_entry(a, (int)(age / (u32)step % (u32)frames))) >= b->frame_count) {
+        return;
+    }
+    s_target = target;
+    draw_frame(b, frame, x, y, wide / psys_anim_most(b, anim), table, moved, box);
+}
+
+static void draw_sprite(const struct seen *q, const struct particle *p, const struct emitter *e, float wide)
+{
+    const struct sprite_bank *b;
+    const struct sprite_anim *a = p->stage != 0 ? anim_of(e->bank_2, e->anim_2, &b) : anim_of(e->bank, e->anim, &b);
+    int frames, at, frame, box[4];
+
+    if (a == NULL || (frames = anim_frames(a)) == 0) {
+        return;
+    }
+    at = p->age / SLV_MAX((int)a->field4, 1);
+    frame = (int)sprite_anim_entry(a, p->stage != 0 ? SLV_MIN(at, frames - 1) : at % frames);
+    if (frame >= b->frame_count) {
+        return;
+    }
+    draw_frame(b, frame, q->x, q->y, wide / psys_anim_most(b, (int)(a - b->anims)),
+               e->blend == OPAQUE ? NULL : blend_table(e->blend), e->moved, box);
+    if (box[0] < box[2]) {
+        cover(q->depth, box[0], box[1], box[2], box[3]);
+    }
 }
 
 static void draw_dot(const struct seen *q, const struct particle *p, const struct emitter *e, float wide)

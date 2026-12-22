@@ -79,6 +79,13 @@ int pie_item_shade(u32 item);          /* a spell's colour on the page */
 int pie_can_ready(u32 character, u32 item);
 int pie_ready(u32 character, u32 item);
 
+/* Takes an equipped item off (silver.exe 0x005058C8). */
+void pie_take_off(u32 character, u32 item);
+
+/* The item objects there are, by slot: 0 an empty one. */
+#define PIE_ITEM_OBJECTS 1024
+u32 pie_item_object(int i);
+
 /* A node's name in the global text (conversation MENU): "MAIN" ... */
 const char *pie_node_token(int node);
 

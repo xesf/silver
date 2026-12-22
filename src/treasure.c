@@ -22,7 +22,7 @@
 #define STATS_34_CHEST 80
 #define FLAGS_18_OPENED 0x08000800u /* set when it opens (0x00541F14); +0x1B bit 8 keeps it shut after */
 #define FLAGS_18_OPEN_TESTED 0x08000000u
-#define FLAGS_1C_400000 0x400000u   /* +0x1E bit 0x40: it does not open (0x00541E5E, 0x004E0D7E); not known */
+#define FLAGS_1C_HIDDEN 0x400000u   /* +0x1E bit 0x40: it does not open (0x00541E5E, 0x004E0D7E); hidden, charfx.c */
 #define ANIM_OPENING 0              /* its own animation slots (treasure.sct): FLIPOPEN */
 #define ANIM_OPEN 2                 /* OPENED */
 #define ANIM_ONCE 1                 /* 0x004DC950's third argument */
@@ -149,7 +149,7 @@ int treasure_open(int index)
         slv_log("Too Many Items In Treasure Chest.\n");
         count = ITEMS_MAX;
     }
-    if (get(object + OBJECT_FLAGS_1C) & FLAGS_1C_400000) {
+    if (get(object + OBJECT_FLAGS_1C) & FLAGS_1C_HIDDEN) {
         return 0;
     }
     if ((c = chest_of(index, 1)) == NULL) {
