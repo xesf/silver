@@ -1290,6 +1290,7 @@ static int wander_door(struct wanderer *w)
 static void wander_came(struct wanderer *w, int index, int slot)
 {
     u32 object = object_address(index);
+    float at[3];
 
     put(object + OBJECT_ID, get(object + OBJECT_ID) | TAG_FLAG | (u32)w->id << TAG_ID_SHIFT | (u32)slot);
     if (w->member_count < OBJECT_VIEW_MAX) {
@@ -1297,7 +1298,10 @@ static void wander_came(struct wanderer *w, int index, int slot)
     }
     w->chosen[slot] = 0;
     w->left--;
-    slv_log("wandering generator %d: template %d came, %d left\n", w->id, w->types[slot], w->left);
+    if (position_of(index, at)) {
+        slv_log("wandering generator %d: template %d came at %.0f %.0f %.0f, %d left\n", w->id, w->types[slot],
+                (double)at[0], (double)at[1], (double)at[2], w->left);
+    }
 }
 
 /* silver.exe 0x00510C44: one chosen template put before they are woken. */
@@ -1412,7 +1416,8 @@ static void wander_wake(struct wanderer *w, u32 hero)
         if (hero != 0) {
             ai_set_target(object, hero);
         }
-        if (ai_paused(object) != 0) {
+        /* One still on its list (+0x938) is let go at the list's end. */
+        if (ai_paused(object) != 0 && w->on_list[w->members[i]] != object) {
             ai_resume(object);
         }
     }
