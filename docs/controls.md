@@ -38,11 +38,11 @@ What each device does:
 | Use, talk, take, a lever, a door | A | click it | Enter, Space | tap it |
 | Choose a hero | d-pad | click the hero | Tab, 1 to 3, `'` | tap the hero |
 | Item ring | Y | right click | I | hold a finger still |
-| The stance | hold R2 or L2 | hold Shift (or Ctrl, not on a Mac) | hold Shift | hold one finger, act with a second |
+| The stance | hold R1 or R2 | hold Shift (or Ctrl, not on a Mac) | hold Shift | hold one finger, act with a second |
 | Attack, in the stance | X | click | X | tap |
 | Lunge, slices, backslash | flick a stick, d-pad | drag | arrows | swipe |
 | Special move, cast at oneself | hold X | hold the button | hold X | hold the second finger still |
-| Dodge / shield | B / hold R1 | right click / hold it | Escape / Page Down | tap / hold a third finger |
+| Dodge / shield | B / hold L1 or L2 | right click / hold it | Escape / Page Down | tap / hold a third finger |
 | A foe, without the stance | X | | X | tap it: a blow, or the hero runs to it |
 | A line of talk skipped, with its voice; an answer | A, d-pad | click | Enter, arrows | tap |
 | Map, menu | Select, Start | the ring's backpack, | M, Escape | the ring's backpack, Back |
@@ -67,15 +67,15 @@ Direct control instead of click to move:
 |---|---|
 | Walk the primary hero; push fully to run | left stick |
 | Use, talk, pick up (the focused thing, marked by the original's pointer for it) | A |
-| Next / previous thing in reach | R1 / L1 (when not fighting) |
+| Next / previous thing in reach | tap R1 / L1 (0.2 s at most) |
 | Inventory, equipment | Y |
-| Combat stance (the original's Ctrl) | hold R2 or L2 |
+| Combat stance (the original's Ctrl) | hold R1 or R2 |
 | Swipes, lunge, backslash (in stance) | flick either stick, or press the d-pad, left / right / up / down |
 | Quick slash (in stance) | X |
 | Special move (in stance) | hold X (a scroll readied, a sword in hand) |
 | Cast at oneself (in stance) | hold X (an orb in hand): the area spell; life goes to the hero who needs it most, time quickens the caster (an attack with it slows a foe) |
-| Dodge / shield (in stance) | B / hold R1 |
-| Ranged weapon, spell (in stance) | aims at the nearest enemy; L1 changes the target |
+| Dodge / shield (in stance) | B / hold L1 or L2 |
+| Ranged weapon, spell (in stance) | aims at the nearest enemy; a tap of L1 changes the target |
 | Next / previous hero; all heroes | d-pad right / left; d-pad up (in play; elsewhere the d-pad steps) |
 | Answer a question in a conversation (Nee / Ja) | d-pad or stick left / right, then A |
 | The inventory page | the ring's BACKPACK, then its first octant |
@@ -120,10 +120,10 @@ one: ours, they have no diagonals); A (Enter) or a click chooses, B
 (Escape) or a right click goes back, Y closes. The ring opens around the hero, or the pointer.
 X attacks (a normal attack) toward the nearest foe; with none near, it
 aims at the nearest hotspot a shot can strike (RAY_SEC's bell, the
-sluice in AdeSew02: ours, as a pad has no pointer to aim with). Holding R2 (Shift, Ctrl) is the stance: the hero
+sluice in AdeSew02: ours, as a pad has no pointer to aim with). Holding R1 or R2 (Shift, Ctrl) is the stance: the hero
 stands; a flick of either stick (the arrows) left or right slices, up
 lunges, down slices turning (the backslash); X attacks, B (Escape)
-dodges back, a click attacks toward the point. Holding R1 in the stance (or, as
+dodges back, a click attacks toward the point. Holding L1 or L2 in the stance (or, as
 the original, the right button) raises the shield when one is in the
 off hand (state 24), and letting go lowers it; a short press of the
 right button (16 ticks at most) dodges, as the original's. The hero's

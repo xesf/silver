@@ -115,8 +115,49 @@ static float stick(s16 x, s16 y, float *out_x, float *out_y)
     return to;
 }
 
+/* The shoulder buttons. A right one held is the stance, either of them:
+ * on a handheld the triggers are easily taken for the bumpers, and some
+ * have none. In the stance a left one held raises the shield (or both
+ * right ones). A bumper let go at once is a tap: the next or the last
+ * thing in reach, and L1's in the stance the next foe. */
+#define BUMPER_TAP_MS 200u
+#define SHOULDERS_RIGHT (1u << PAD_R1 | 1u << PAD_R2)
+static void shoulders(u32 b)
+{
+    static const struct { int button; enum input_action tap; } BUMPERS[2] = {
+        { PAD_R1, INPUT_PAGE_NEXT }, { PAD_L1, INPUT_PAGE_PREV }
+    };
+    static int was[2], taps[2];
+    static u32 since[2];
+    u32 now = platform_ticks();
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        int held = (b >> BUMPERS[i].button) & 1;
+
+        if (held && !was[i]) {
+            since[i] = now;
+            taps[i] = 1;
+        }
+        if (i == 0 && held && (b & ~(1u << PAD_R1)) != 0) {
+            taps[i] = 0;                /* it held the stance for another button */
+        }
+        if (!held && was[i] && taps[i] && now - since[i] <= BUMPER_TAP_MS) {
+            s_pad_down |= 1u << BUMPERS[i].tap;
+        }
+        was[i] = held;
+    }
+    if (b & SHOULDERS_RIGHT) {
+        s_pad_down |= 1u << INPUT_STANCE;
+        if ((b & SHOULDERS_RIGHT) == SHOULDERS_RIGHT || (b & (1u << PAD_L2)) || (was[1] && now - since[1] > BUMPER_TAP_MS)) {
+            s_pad_down |= 1u << INPUT_PAGE_NEXT;    /* the shield, as Page Down */
+        }
+    }
+}
+
 static void read_pads(void)
 {
+    u32 all = 0;
     struct pad_state pad;
     float mx = 0, my = 0, cx = 0, cy = 0;
     int i, analog = 0;
@@ -131,18 +172,16 @@ static void read_pads(void)
             continue;
         }
         b = pad.buttons;
+        all |= b;
         if (b & (1u << PAD_A)) s_pad_down |= 1u << INPUT_CONFIRM;
         if (b & (1u << PAD_B)) s_pad_down |= 1u << INPUT_CANCEL;
         if (b & (1u << PAD_Y)) s_pad_down |= 1u << INPUT_INVENTORY;
         if (b & (1u << PAD_X)) s_pad_down |= 1u << INPUT_ATTACK;
-        if (b & (1u << PAD_R2 | 1u << PAD_L2)) s_pad_down |= 1u << INPUT_STANCE;
         if (b & (1u << PAD_R3)) s_pad_down |= 1u << INPUT_TOGGLE_VIEW;
         if (b & (1u << PAD_L3)) s_pad_down |= 1u << INPUT_DEBUG;
         if (b & (1u << PAD_SELECT)) s_pad_down |= 1u << INPUT_MAP;
-        if (b & (1u << PAD_R1)) s_pad_down |= 1u << INPUT_PAGE_NEXT;
-        if (b & (1u << PAD_L1)) s_pad_down |= 1u << INPUT_PAGE_PREV;
         if (b & (1u << PAD_START)) s_pad_down |= 1u << INPUT_MENU;
-        if (!(b & (1u << PAD_R2 | 1u << PAD_L2))) {     /* in the stance they are its moves */
+        if (!(b & SHOULDERS_RIGHT)) {     /* in the stance they are its moves */
             if (b & (1u << PAD_RIGHT)) s_pad_down |= 1u << INPUT_HERO_NEXT;
             if (b & (1u << PAD_LEFT)) s_pad_down |= 1u << INPUT_HERO_PREV;
             if (b & (1u << PAD_UP)) s_pad_down |= 1u << INPUT_HERO_ALL;
@@ -159,6 +198,7 @@ static void read_pads(void)
             g_input.last_device = INPUT_DEVICE_PAD;
         }
     }
+    shoulders(all);
     mx += (float)(s_arrow[3] - s_arrow[2]);
     my += (float)(s_arrow[1] - s_arrow[0]);
     g_input.move_analog = analog;
