@@ -79,6 +79,10 @@ int ai_fights_alone(u32 object);
  * and the character goes on. */
 int ai_death(u32 object);
 
+/* Whether an enemy that raises the broken is about (silver.exe
+ * 0x004B1FA8; behaviour 2's variant 13). */
+int ai_raiser(void);
+
 #define AI_BEHAVIOUR_SHOOT 9        /* shoots from its perches (0x004AFD50) */
 
 /* A generator's character with a behaviour value (its token 6):

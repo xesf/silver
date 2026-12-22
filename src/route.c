@@ -2,6 +2,7 @@
  * route.c - a test route for the player's hero (route.h).
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -25,6 +26,7 @@
 
 enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY, ORDER_HOLD, ORDER_STICK, ORDER_POINT, ORDER_CLICK };
 #define ROUTE_NAME_SIZE 32
+#define USE_TRIES 8
 #define GOTO_WAIT_TICKS 300             /* a goto waits this long for its door to open */
 
 struct order {
@@ -145,6 +147,46 @@ static void clear_arm(int hero, int fighting)
     }
 }
 
+/* None to walk to, and nothing that shoots: a scroll's special move, as
+ * Falcon in Nether, from the nearest place it can stand at. */
+#define LEAP_NEAR 200
+#define LEAP_FAR 700
+#define LEAP_STEP 100
+#define LEAP_WAYS 16
+#define LEAP_EVERY 120
+static int clear_leap(int hero)
+{
+    struct object_view v, t;
+    int n, foe, way, d;
+
+    if (!object_view(hero, &v) || combat_busy(hero) || movement_walking(hero) || s_clearing % LEAP_EVERY != 0) {
+        return 0;
+    }
+    for (n = 0; (foe = object_enemy(n)) >= 0; n++) {
+        if (combat_dying(foe) || !object_view(foe, &t)) {
+            continue;
+        }
+        for (d = LEAP_NEAR; d <= LEAP_FAR; d += LEAP_STEP) {
+            float dx = t.position[0] - v.position[0], dz = t.position[2] - v.position[2];
+
+            if (dx * dx + dz * dz <= (float)d * (float)d) {
+                return combat_special(hero, t.position);
+            }
+            for (way = 0; way < LEAP_WAYS; way++) {
+                float a = 6.2831853f * (float)way / LEAP_WAYS, at[3];
+
+                at[0] = t.position[0] + sinf(a) * (float)d;
+                at[1] = v.position[1];
+                at[2] = t.position[2] + cosf(a) * (float)d;
+                if (movement_walk_to(hero, at) && movement_walking(hero)) {
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 /* None near: it goes for the nearest it can walk to. */
 static int clear_go(int hero)
 {
@@ -170,6 +212,8 @@ static int clear_go(int hero)
     }
     if (to >= 0) {
         combat_fight(hero, to);
+    } else if (!s_shoots) {
+        clear_leap(hero);
     }
     return to >= 0;
 }
@@ -414,7 +458,14 @@ void route_tick(int tick)
                         o->point[2]);
             }
         } else if (o->kind == ORDER_USE) {
-            if (!player_use_named(o->name, o->letter)) {
+            int nth = o->letter, used = player_use_named(o->name, nth);
+
+            /* Their order may differ from one visit to the next: a chest
+             * opened before is passed over. */
+            for (nth = 1; !used && nth <= USE_TRIES; nth++) {
+                used = nth != o->letter && player_use_named(o->name, nth);
+            }
+            if (!used) {
                 slv_log("route: tick %d: %s not used\n", tick, o->name);
             }
         } else if (o->kind == ORDER_TRAVEL) {

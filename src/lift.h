@@ -29,4 +29,10 @@ void lift_tick(void);
 /* The scene is left: no lift moves. */
 void lift_leave_scene(void);
 
+/* A lift that is a model of its own, by its number: its model, place,
+ * animation (or NULL) and frame. 0 when there is none. */
+struct anim;
+#define LIFT_VIEWS 2
+int lift_view(int i, const char **name, float at[3], const struct anim **anim, float *frame);
+
 #endif

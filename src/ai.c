@@ -9,6 +9,7 @@
 #include "ai.h"
 #include "charanim.h"
 #include "fxscript.h"
+#include "fxwave.h"
 #include "clock.h"
 #include "combat.h"
 #include "control.h"
@@ -20,6 +21,7 @@
 #include "particle.h"
 #include "pie.h"
 #include "projectile.h"
+#include "psys.h"
 #include "save.h"
 #include "script.h"
 #include "sfx.h"
@@ -1426,6 +1428,8 @@ static s32 native_set_level(s32 object, s32 fn, s32 value, s32 d);
 
 /* ---- behaviour 7: combat ---- */
 
+static float distance_between(u32 a, u32 b);
+
 /* silver.exe 0x00497C90: levels 1 and 2 (2 is every new character's):
  * no more than parameter 7's low half (1) fight one target at once
  * (0x0049950C); the others keep a ring about it, 7 to 13 of its widths
@@ -1522,9 +1526,126 @@ static int waits_its_turn(u32 object, u32 record, u32 target)
     return 1;
 }
 
+/* Levels 3 (0x00497344) and 4 (0x004963A8), who attack from behind.
+ * Level 3 goes round its target, 450 to 650 out (0x00496B68), while it
+ * looks its way (0x0048F1E8) or is farther than 800, and goes in once it
+ * does not, with a taunt on the way at times; level 4 stands, runs 700
+ * away when it is looked at from nearer than 500, and else goes in, 30
+ * in 101 a tick. Both leave the fight when it turns to them. Ours: the
+ * way round is a point farther round the ring, one at a time, and one
+ * hit in the last while, or kept waiting too long, goes in all the
+ * same. */
+#define LEVEL_FLANKS 3
+#define LEVEL_COWARD 4
+#define LOOKS_COS 0.35202f              /* 0x0057F074 */
+#define FLANK_FAR 800.0f
+#define FLANK_NEAR 450
+#define FLANK_OUT 650
+#define FLANK_LEAVES 650.0f
+#define FLANK_STEP 50.0f                /* ours: degrees round, a walk */
+#define FLANK_TAUNT_REACH 200.0f
+#define FLANK_WAIT_MOST 600             /* ours: ticks */
+#define TAUNT_1 30
+#define TAUNT_2 37
+#define COWARD_REACH 500.0f
+#define COWARD_AWAY 700.0f
+#define COWARD_CHANCE 30
+static struct { u32 object, since; int taunted; } s_flank[AI_OBJECTS_MAX];
+
+/* silver.exe 0x0048F1E8: whether the target looks its way. */
+static int looked_at(u32 object, u32 target)
+{
+    struct object_view v, t;
+    float dx, dz, d;
+
+    if (!object_view(object_index(object), &v) || !object_view(object_index(target), &t)) {
+        return 0;
+    }
+    dx = v.position[0] - t.position[0];
+    dz = v.position[2] - t.position[2];
+    d = SLV_MAX(sqrtf(dx * dx + dz * dz), 1.0f);
+    return (dx * sinf(t.angle / DEGREES_A_RADIAN_AI) + dz * cosf(t.angle / DEGREES_A_RADIAN_AI)) / d > LOOKS_COS;
+}
+
+static int go_away(int self, float far);
+
+static int waits_for_its_back(u32 object, u32 record, u32 target)
+{
+    int self = object_index(object), looked;
+    u32 level = rd(record + REC_LEVEL);
+    struct object_view v, t;
+    float away, angle, behind, turn, d, at[3];
+
+    if (level < LEVEL_FLANKS || level > LEVEL_COWARD || !(rd(object + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)
+        || combat_shoots(self) || !object_view(self, &v) || !object_view(object_index(target), &t)) {
+        return 0;
+    }
+    if (s_flank[self].object != object) {
+        s_flank[self].object = object;
+        s_flank[self].since = g_tick_count;
+        s_flank[self].taunted = 0;
+    }
+    away = distance_between(object, target);
+    looked = looked_at(object, target);
+    if (g_tick_count - s_flank[self].since > FLANK_WAIT_MOST) {
+        s_flank[self].object = 0;
+        return 0;
+    }
+    if (combat_busy(self) || movement_walking(self)) {
+        return 1;
+    }
+    if (level == LEVEL_COWARD) {
+        if (away >= COWARD_REACH) {
+            return 1;
+        }
+        if (looked) {
+            go_away(self, COWARD_AWAY);
+            return 1;
+        }
+        return clock_random_range(0, 101) >= COWARD_CHANCE;
+    }
+    if (!looked && away <= FLANK_FAR) {
+        if (away > FLANK_TAUNT_REACH && !s_flank[self].taunted) {
+            s_flank[self].taunted = 1;
+            movement_face(self, t.position);
+            combat_play_general(self, clock_random_range(0, 3) == 0 ? TAUNT_1 : TAUNT_2, OBJECT_STANDING);
+            return 1;
+        }
+        return 0;
+    }
+    angle = atan2f(v.position[0] - t.position[0], v.position[2] - t.position[2]) * DEGREES_A_RADIAN_AI;
+    behind = t.angle + FULL_TURN_DEGREES / 2 - angle;
+    behind -= FULL_TURN_DEGREES * floorf(behind / FULL_TURN_DEGREES + 0.5f);
+    turn = SLV_MAX(-FLANK_STEP, SLV_MIN(FLANK_STEP, behind));
+    angle = (angle + turn) / DEGREES_A_RADIAN_AI;
+    d = (float)clock_random_range(FLANK_NEAR, FLANK_OUT);
+    at[0] = t.position[0] + sinf(angle) * d;
+    at[1] = t.position[1];
+    at[2] = t.position[2] + cosf(angle) * d;
+    movement_set_run(self, 1);
+    movement_walk_to(self, at);
+    return 1;
+}
+
+/* It leaves the fight, its target having turned to it. */
+static int gives_it_up(u32 object, u32 record, u32 target)
+{
+    int self = object_index(object);
+    u32 level = rd(record + REC_LEVEL);
+
+    if (level < LEVEL_FLANKS || level > LEVEL_COWARD || !(rd(object + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)
+        || combat_shoots(self) || combat_busy(self) || s_flank[self].object != object
+        || (!looked_at(object, target) && (level == LEVEL_COWARD || distance_between(object, target) <= FLANK_LEAVES))) {
+        return 0;
+    }
+    combat_stop(self);
+    s_flank[self].since = g_tick_count;
+    s_flank[self].taunted = 1;
+    return 1;
+}
+
 /* silver.exe 0x00495D40: behaviour 7, with level 0's tactics
- * (0x00495F70), and 1 and 2's waiting (above); not read: 3's and 4's
- * (0x00497344, 0x004963A8), which fight as 0 in ours. A foe it attacks becomes its target; with a target it hears
+ * (0x00495F70), and 1 to 4's waiting (above). A foe it attacks becomes its target; with a target it hears
  * all round. With no target it leaves the fight; a new one while it
  * fights, it turns to; with one, it engages it ("%s engaged combat
  * with %s") and waits while the fight lasts. While it has a target no
@@ -1535,14 +1656,9 @@ static void behaviour_combat(u32 object)
     u32 part = rd(object + OBJECT_PART_70), stats = rd(object + OBJECT_STATS), state = rd(record + REC_STATE);
     u32 target, attacked = part != 0 ? rd(part + PART_70_TARGET) : 0;
     int self = object_index(object);
-    static u32 s_level_missing;
 
     if (combat_dying(self)) {
         return;
-    }
-    if (rd(record + REC_LEVEL) > 2 && s_level_missing++ == 0) {
-        slv_log("ai: %s: behaviour 7's level %u tactics are not done\n", name_of(object),
-                (unsigned)rd(record + REC_LEVEL));
     }
     if (attacked != 0 && (rd(attacked + OBJECT_FLAGS) & OBJECT_FLAG_CHARACTER) && attacked != rd(block + AI_TARGET)) {
         wr(block + AI_TARGET, attacked);
@@ -1581,14 +1697,15 @@ static void behaviour_combat(u32 object)
         wr(record + REC_STATE, COMBAT_ENGAGE);
         break;
     case COMBAT_ENGAGE:
-        if (target != 0 && object_index(target) >= 0 && !waits_its_turn(object, record, target)) {
+        if (target != 0 && object_index(target) >= 0 && !waits_its_turn(object, record, target)
+            && !waits_for_its_back(object, record, target)) {
             slv_log("%s engaged combat with %s\n", name_of(object), name_of(target));
             combat_fight(self, object_index(target));
             wr(record + REC_STATE, COMBAT_FIGHTING);
         }
         break;
     case COMBAT_FIGHTING:
-        if (!combat_fighting(self)) {
+        if (!combat_fighting(self) || (target != 0 && gives_it_up(object, record, target))) {
             wr(record + REC_STATE, COMBAT_ENGAGE);
         }
         break;
@@ -2769,6 +2886,7 @@ static int rend_rushes(u32 object, int self)
     if (!object_view(self, &v)) {
         return 0;
     }
+    movement_root_off(self);
     s_rend.speed = SLV_MIN(s_rend.speed + REND_CHARGE_FASTER, REND_CHARGE_FASTEST);
     went = movement_push(self, sinf(v.angle * DEGREES_RADIAN) * s_rend.speed, cosf(v.angle * DEGREES_RADIAN) * s_rend.speed);
     if (!object_view(self, &now)) {
@@ -3182,20 +3300,74 @@ static void demon_fire(u32 object, int kind, u32 target)
     projectile_fire(kind, object_index(object), from, object_index(target), NULL);
 }
 
-/* States 8 and 9 (0x004A0F97, 0x004A1025): it strikes the ground near
- * its target. Not done: the point (0x004A1CA8, within 500 of it),
- * 0x00487288, and the strike 0x0042380C (sound 0xF1 and the effects
- * 0x004239BC, 0x0042390C and 0x00423964 there). */
+/* 0x005654D0: where the floor of SCREEN6 opens. */
+static const float DEMON_POINTS[][3] = {
+    { 1965, 625, 6450 }, { 765, 625, 6560 }, { 1865, 625, 6910 }, { 585, 625, 6880 }, { 1215, 625, 7350 },
+    { 1975, 625, 7420 }, { -280, 625, 7400 }, { 1545, 625, 7710 }, { -1060, 625, 7760 }, { 290, 625, 8385 },
+    { 605, 625, 8425 }, { -390, 625, 8375 }, { -205, 625, 7828 }
+};
+#define DEMON_POINT_COUNT ((int)(sizeof(DEMON_POINTS) / sizeof(DEMON_POINTS[0])))
+#define DEMON_POINT_NEAR 100.0f         /* 0x00580538: not under the target's feet */
+#define DEMON_CALL_TICKS 80             /* 0x0042390C */
+#define DEMON_CALLS_MAX 4               /* ours */
+#define DEMON_CALL_WAVE 12              /* 0x0042380C's wave */
+#define SOUND_DEMON_CALL 0xF1
+#define TEMPLATE_IMP 100                /* 0x00429440: the templates' +0x320, 8 bytes each */
+#define TEMPLATE_WINGED_IMP 105         /* 0x004295A0: +0x348 */
+#define PARTICLES_CALLED 0x0046EC70u
+static struct { int ticks, template; float at[3]; } s_calls[DEMON_CALLS_MAX];
+
+/* States 8 and 9 (0x004A0F97, 0x004A1025), demon_strike_ground
+ * (0x0042380C): it strikes the ground, and where the floor opens near
+ * its target (0x004A1CA8) an imp, or a winged one (state 8), comes 80
+ * ticks on. Not done: the disc on the floor (0x00422A50). */
 static void demon_strike(u32 object, u32 record, int how)
 {
-    static int s_told;
+    u32 target = rd(block_of(object) + AI_TARGET);
+    struct object_view t;
+    float least = 0;
+    int i, best = -1;
 
     demon_sound(object, SOUND_DEMON_STRIKES);
     wr(record + REC_PARAMS + DEMON_PARAM_OPEN, 1);
     wr(record + REC_STATE, DEMON_STRUCK);
-    if (!s_told) {
-        s_told = 1;
-        slv_log("ai: %s: the strike on the ground (0x0042380C, %d) is not done\n", name_of(object), how);
+    if (target == 0 || object_index(target) < 0 || !object_view(object_index(target), &t)) {
+        return;
+    }
+    for (i = 0; i < DEMON_POINT_COUNT; i++) {
+        float dx = DEMON_POINTS[i][0] - t.position[0], dz = DEMON_POINTS[i][2] - t.position[2], d = sqrtf(dx * dx + dz * dz);
+
+        if (d > DEMON_POINT_NEAR && (best < 0 || d < least)) {
+            least = d;
+            best = i;
+        }
+    }
+    for (i = 0; i < DEMON_CALLS_MAX && s_calls[i].ticks != 0; i++) {
+    }
+    if (best >= 0 && i < DEMON_CALLS_MAX) {
+        s_calls[i].ticks = DEMON_CALL_TICKS;
+        s_calls[i].template = how == 2 ? TEMPLATE_WINGED_IMP : TEMPLATE_IMP;
+        memcpy(s_calls[i].at, DEMON_POINTS[best], sizeof(s_calls[i].at));
+        fxwave_start(DEMON_CALL_WAVE, s_calls[i].at);
+        sfx_play(SOUND_DEMON_CALL);
+    }
+}
+
+static void demon_calls_tick(void)
+{
+    s32 at[3];
+    int i, k, made;
+
+    for (i = 0; i < DEMON_CALLS_MAX; i++) {
+        if (s_calls[i].ticks == 0 || --s_calls[i].ticks > 0) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            at[k] = (s32)s_calls[i].at[k];
+        }
+        made = object_new_from_template(s_calls[i].template, at);
+        psys_start(PARTICLES_CALLED, s_calls[i].at, NULL, 0, 0);
+        slv_log("ai: %s comes out of the ground\n", made >= 0 ? name_of(object_address(made)) : "no one");
     }
 }
 
@@ -3867,15 +4039,6 @@ static void variant_fire(u32 object)
     }
 }
 
-int ai_fights_alone(u32 object)
-{
-    return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
-        && (rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON || rd(block_of(object) + AI_VARIANT) == VARIANT_FIRE
-            || (rd(block_of(object) + AI_VARIANT) == VARIANT_APOCALYPSE
-                && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_STATE) != APOC_FIGHT)
-            || rd(block_of(object) + AI_VARIANT) == VARIANT_REND);
-}
-
 int ai_death(u32 object)
 {
     return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
@@ -3900,6 +4063,715 @@ static s32 native_demon_comes(s32 object, s32 b, s32 c, s32 d)
         wr(record + REC_STATE, DEMON_APPEAR);
     }
     return 0;
+}
+
+static s32 native_resume(s32 object, s32 b, s32 c, s32 d);
+static void pause(u32 object, u32 m);
+static void start(u32 object, int fn);
+
+/* ---- variants 14, 8, 13 and 15 ---- */
+
+#define VARIANT_TARASQUE 8              /* 0x00409F3C (ai_tarra.c), in SWAMP3 */
+#define VARIANT_RAISER 13               /* 0x004B16B0 (ai_res.c), the samurai imp of SCREEN2 */
+#define VARIANT_TELEPORT 14             /* 0x0040AAF0, Fuge, and the palaces' skaven */
+#define VARIANT_FOLLOW 15               /* 0x004B2030 (ai_follw.c), Tyronis */
+
+#define PARAM(record, n) ((record) + REC_PARAMS + 4u * (u32)(n))
+
+/* The nearest hero standing (g_hero_list's), and how far; -1 none. */
+static int nearest_hero(const float at[3], float *away)
+{
+    struct object_view h;
+    int i, best = -1;
+
+    *away = 0;
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        float d;
+
+        if (object_kind(i) != 'H' || !object_view(i, &h) || rd(object_address(i) + OBJECT_STATE) == OBJECT_STATE_DOWN) {
+            continue;
+        }
+        d = sqrtf((h.position[0] - at[0]) * (h.position[0] - at[0]) + (h.position[2] - at[2]) * (h.position[2] - at[2]));
+        if (best < 0 || d < *away) {
+            best = i;
+            *away = d;
+        }
+    }
+    return best;
+}
+
+/* silver.exe 0x00490E30: it runs that far from the heroes. Ours: the
+ * first way that is open, from straight away on to each side. */
+#define AWAY_TURNS 9
+static int go_away(int self, float far)
+{
+    struct object_view v, h;
+    float away, angle, at[3];
+    int hero, i;
+
+    if (!object_view(self, &v) || (hero = nearest_hero(v.position, &away)) < 0 || !object_view(hero, &h)) {
+        return 0;
+    }
+    angle = atan2f(v.position[0] - h.position[0], v.position[2] - h.position[2]);
+    movement_set_run(self, 1);
+    for (i = 0; i < AWAY_TURNS; i++) {
+        float turn = angle + (float)((i + 1) / 2) * (i & 1 ? 1.0f : -1.0f) * FULL_TURN_DEGREES / (float)AWAY_TURNS / DEGREES_A_RADIAN_AI;
+
+        at[0] = v.position[0] + sinf(turn) * far;
+        at[1] = v.position[1];
+        at[2] = v.position[2] + cosf(turn) * far;
+        if (movement_walk_to(self, at) && movement_walking(self)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The parameters of variant 14; the states of its record. */
+enum {
+    TELE_KEPT, TELE_POINTS, TELE_POINT, TELE_POINT_COUNT, TELE_LEAVES, TELE_COMES, TELE_REACH, TELE_CHANCE,
+    TELE_COUNT_DOWN, TELE_EVERY, TELE_EFFECT, TELE_ANIMATES
+};
+enum {
+    TELE_START, TELE_READY, TELE_LOOKS, TELE_WATCHES, TELE_TURNS, TELE_TURNED, TELE_GOES, TELE_GOING, TELE_ARRIVES,
+    TELE_ARRIVING
+};
+#define TELE_GOES_ANIM 142
+#define TELE_COMES_ANIM 141
+#define TELE_GOES_TICKS 80              /* ours: its effect's end is by ticks */
+#define TELE_FLAGS 0x08800000u          /* +0x1A 0x880: nothing touches it meanwhile */
+#define TELE_BUT_FIGHT 0xFFFFFFFBu      /* 0x0040AC96: every behaviour but this */
+
+/* silver.exe 0x0040B430: the point of its list farthest from the hero
+ * nearest it. */
+static u32 tele_point(u32 record)
+{
+    u32 list = rd(PARAM(record, TELE_POINTS)), best = list;
+    s32 n = (s32)rd(PARAM(record, TELE_POINT_COUNT)), i;
+    float most = 0, away;
+
+    for (i = 0; i < n; i++) {
+        u32 p = list + 12u * (u32)i;
+        float at[3];
+
+        at[0] = (float)(s32)rd(p);
+        at[1] = (float)(s32)rd(p + 4);
+        at[2] = (float)(s32)rd(p + 8);
+        if (nearest_hero(at, &away) >= 0 && away > most) {
+            most = away;
+            best = p;
+        }
+    }
+    return best;
+}
+
+/* silver.exe 0x0040AAF0 ai_variant_teleport: when a foe comes within
+ * parameter 6 (looked at every parameter 9 ticks, the chance parameter
+ * 7) it goes, with effect 4 of the characters' table, and comes back at
+ * the farthest of its points with effect 5. Its other behaviours do the
+ * fighting. */
+static void variant_teleport(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT), block = block_of(object), state = rd(record + REC_STATE);
+    u32 target = rd(block + AI_TARGET), foe = rd(block + AI_NEAREST), at;
+    int self = object_index(object);
+    struct object_view v;
+
+    if (combat_dying(self)) {
+        return;
+    }
+    if (state >= TELE_TURNS) {
+        wr(block + AI_BREAK, 1);
+    }
+    switch (state) {
+    case TELE_START:
+        wr(PARAM(record, TELE_REACH), 1000);
+        wr(PARAM(record, TELE_COMES), FXSCRIPT_APPEAR);
+        wr(PARAM(record, TELE_LEAVES), FXSCRIPT_VANISH);
+        wr(PARAM(record, TELE_EVERY), 60);
+        wr(PARAM(record, TELE_COUNT_DOWN), 60);
+        wr(PARAM(record, TELE_ANIMATES), 1);
+        take_pending(record);
+        wr(record + REC_STATE, TELE_READY);
+        break;
+    case TELE_READY:
+        if (rd(PARAM(record, TELE_POINTS)) != 0) {
+            wr(record + REC_STATE, TELE_LOOKS);
+        }
+        break;
+    case TELE_LOOKS:
+        if (target != 0) {
+            wr(record + REC_STATE, TELE_WATCHES);
+        }
+        break;
+    case TELE_WATCHES:
+        if (foe == 0 || object_index(foe) < 0) {
+            break;
+        }
+        if ((s32)rd(PARAM(record, TELE_COUNT_DOWN)) > 0) {
+            wr(PARAM(record, TELE_COUNT_DOWN), rd(PARAM(record, TELE_COUNT_DOWN)) - 1);
+            break;
+        }
+        wr(PARAM(record, TELE_COUNT_DOWN), rd(PARAM(record, TELE_EVERY)));
+        if (distance_between(object, foe) < (float)(s32)rd(PARAM(record, TELE_REACH))
+            && clock_random_range(0, 100) < (int)rd(PARAM(record, TELE_CHANCE))) {
+            wr(record + REC_STATE, TELE_GOES);
+        }
+        break;
+    case TELE_GOES:
+        if (combat_busy(self)) {
+            break;                      /* the original turns to the foe first (states 4, 5) */
+        }
+        slv_log("ai: %s teleports\n", name_of(object));
+        pause(object, TELE_BUT_FIGHT);
+        wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) | TELE_FLAGS);
+        wr(PARAM(record, TELE_POINT), tele_point(record));
+        combat_stop(self);
+        movement_forget(self);
+        if (rd(PARAM(record, TELE_ANIMATES)) == 1) {
+            combat_play_general(self, TELE_GOES_ANIM, OBJECT_STATE_DOWN);
+        }
+        fxscript_start(FXSCRIPT_TABLE_6, (int)rd(PARAM(record, TELE_LEAVES)), NULL, self);
+        wr(PARAM(record, TELE_COUNT_DOWN), TELE_GOES_TICKS);
+        wr(record + REC_STATE, TELE_GOING);
+        break;
+    case TELE_GOING:
+        if ((s32)rd(PARAM(record, TELE_COUNT_DOWN)) > 0) {
+            wr(PARAM(record, TELE_COUNT_DOWN), rd(PARAM(record, TELE_COUNT_DOWN)) - 1);
+        } else if (!combat_busy(self)) {
+            wr(record + REC_STATE, TELE_ARRIVES);
+        }
+        break;
+    case TELE_ARRIVES:
+        if (object_view(self, &v) && (at = rd(PARAM(record, TELE_POINT))) != 0) {
+            v.position[0] = (float)(s32)rd(at);
+            v.position[1] = (float)(s32)rd(at + 4);
+            v.position[2] = (float)(s32)rd(at + 8);
+            object_place(self, v.position, v.angle);
+        }
+        if (rd(PARAM(record, TELE_ANIMATES)) == 1) {
+            combat_play_general(self, TELE_COMES_ANIM, OBJECT_STATE_DOWN);
+        }
+        fxscript_start(FXSCRIPT_TABLE_6, (int)rd(PARAM(record, TELE_COMES)), NULL, self);
+        wr(PARAM(record, TELE_COUNT_DOWN), TELE_GOES_TICKS);
+        wr(record + REC_STATE, TELE_ARRIVING);
+        break;
+    case TELE_ARRIVING:
+        if (foe != 0 && object_index(foe) >= 0 && object_view(object_index(foe), &v)) {
+            movement_face(self, v.position);
+        }
+        if ((s32)rd(PARAM(record, TELE_COUNT_DOWN)) > 0) {
+            wr(PARAM(record, TELE_COUNT_DOWN), rd(PARAM(record, TELE_COUNT_DOWN)) - 1);
+        } else if (!combat_busy(self)) {
+            native_resume((s32)object, 0, 0, 0);
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~TELE_FLAGS);
+            wr(PARAM(record, TELE_COUNT_DOWN), rd(PARAM(record, TELE_EVERY)));
+            wr(record + REC_STATE, TELE_WATCHES);
+        }
+        break;
+    case STATE_STOPPING:
+        record_clear(record);
+        break;
+    default:
+        break;
+    }
+}
+
+/* The parameters of variant 8, and its states. */
+enum {
+    TARA_FIRST_WAIT, TARA_FIGHTS_FOR, TARA_RESTS_FOR, TARA_WEAK_TO, TARA_LOOK, TARA_AFTER, TARA_TICKS, TARA_GLOW,
+    TARA_MOVE, TARA_BEAT, TARA_STRUCK, TARA_LANDS, TARA_KEY, TARA_CASTS, TARA_HARM, TARA_HIT_POINTS
+};
+enum {
+    TARA_START, TARA_WAITS, TARA_ROARS, TARA_CALMS, TARA_FIGHTS, TARA_CASTS_NOW, TARA_GATHERS, TARA_GATHERING,
+    TARA_CASTING, TARA_RESTS, TARA_STOMPS, TARA_STOMPING, TARA_STOMPED, TARA_REELS, TARA_ALONE
+};
+#define TARA_ANIM_ROAR 128
+#define TARA_ANIM_GATHER 57
+#define TARA_ANIM_STOMP 58
+#define TARA_BEAT_FIRST 35              /* ticks between two sounds as it gathers, 3 fewer each */
+#define TARA_BEAT_LEAST 8
+#define TARA_HARM_MOST 0.07             /* 0x00573BB8, 0x00573BC0: of its hit points */
+#define TARA_KEY_CHARACTER 0x720000u    /* the one that drops the key: SWAMP3's */
+#define TARA_HARM_CHARACTER 0xB20000u   /* the one that casts at once when harmed */
+#define KINDS_ALL 0xFFu
+#define TARA_SOUND_GATHER 2             /* ours: which of its sounds the originals are is not read */
+#define ITEM_BRONZE_KEY 83
+#define NATIVE_ITEM_AT_POINT 154
+#define OBJECT_ID_KIND 0xFFFF0000u
+
+#define STATS_STRENGTH_AI 0x08          /* the damage's measure */
+#define STATS_GUARDED_AI 0x6C           /* combat.c's STATS_IMMUNE */
+
+/* What it is weak to and guarded from. */
+static void tara_guard(u32 object, u32 weak, u32 guarded, int sealed)
+{
+    u32 stats = rd(object + OBJECT_STATS), flags = rd(object + OBJECT_FLAGS_18);
+
+    wr(stats + STATS_WEAK_AI, weak);
+    wr(stats + STATS_GUARDED_AI, guarded);
+    wr(object + OBJECT_FLAGS_18, sealed ? flags | FLAGS_18_ANIM_WAIT : flags & ~FLAGS_18_ANIM_WAIT);
+}
+
+/* Its orb's area spell (0x00515BE4), or, if it cannot, no cast. */
+static int tara_cast(u32 object)
+{
+    u32 orb = pie_first_in_node(object, PIE_INV_ORBS), part = rd(object + OBJECT_PART_70);
+
+    if (orb == 0 || part == 0) {
+        return 0;
+    }
+    if (magic_orb(object) != orb) {
+        pie_ready(object, orb);
+    }
+    return combat_cast_self(object_index(object));
+}
+
+/* silver.exe 0x00409F3C ai_variant_tarasque: it fights as its other
+ * behaviours do for a time, then in turn gathers its spell, open to its
+ * weakness (a blow stops it), and stomps with twice its strength. */
+static void variant_tarasque(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT), block = block_of(object), state = rd(record + REC_STATE);
+    u32 stats = rd(object + OBJECT_STATS), weak;
+    int self = object_index(object), busy = combat_busy(self), fights = 0;
+    struct object_view v, h;
+    float away;
+    int hero;
+    double harm;
+
+    if (combat_dying(self) || stats == 0) {
+        return;
+    }
+    switch (state) {
+    case TARA_START:
+        take_pending(record);
+        wr(PARAM(record, TARA_MOVE), TARA_GATHERS);
+        wr(PARAM(record, TARA_TICKS), rd(PARAM(record, TARA_FIRST_WAIT)));
+        wr(record + REC_STATE, TARA_WAITS);
+        break;
+    case TARA_WAITS:
+        if (rd(PARAM(record, TARA_TICKS)) != 0) {
+            wr(PARAM(record, TARA_TICKS), rd(PARAM(record, TARA_TICKS)) - 1);
+        } else {
+            combat_play_general(self, TARA_ANIM_ROAR, OBJECT_STANDING);
+            wr(record + REC_STATE, TARA_ROARS);
+        }
+        break;
+    case TARA_ROARS:
+        if (!busy) {
+            wr(record + REC_STATE, TARA_CALMS);
+        }
+        break;
+    case TARA_CALMS:
+        wr(PARAM(record, TARA_TICKS), rd(PARAM(record, TARA_FIGHTS_FOR)));
+        wr(PARAM(record, TARA_HARM), 0);
+        wr(PARAM(record, TARA_HIT_POINTS), rd(stats + STATS_NOW_HIT_POINTS));
+        tara_guard(object, 0, KINDS_ALL, 0);
+        wr(record + REC_STATE, TARA_FIGHTS);
+        fights = 1;
+        break;
+    case TARA_FIGHTS:
+        if (rd(stats + STATS_NOW_HIT_POINTS) < rd(PARAM(record, TARA_HIT_POINTS))) {
+            wr(PARAM(record, TARA_HARM), rd(PARAM(record, TARA_HARM)) + rd(PARAM(record, TARA_HIT_POINTS))
+               - rd(stats + STATS_NOW_HIT_POINTS));
+        }
+        wr(PARAM(record, TARA_HIT_POINTS), rd(stats + STATS_NOW_HIT_POINTS));
+        harm = (rd(object + OBJECT_ID) & OBJECT_ID_KIND) == TARA_HARM_CHARACTER
+             ? (double)rd(PARAM(record, TARA_HARM)) / (double)SLV_MAX(rd(stats + STATS_MOST_HIT_POINTS), 1u) : 0;
+        if (rd(PARAM(record, TARA_TICKS)) != 0 && harm <= TARA_HARM_MOST) {
+            if (object_first_selected() < 0) {
+                combat_stop(self);
+                wr(record + REC_STATE, TARA_ALONE);
+            } else {
+                wr(PARAM(record, TARA_TICKS), rd(PARAM(record, TARA_TICKS)) - 1);
+                fights = 1;
+            }
+        } else if (!busy) {
+            if (harm > TARA_HARM_MOST) {
+                wr(PARAM(record, TARA_MOVE), TARA_CASTS_NOW);
+            }
+            combat_stop(self);
+            movement_forget(self);
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) | FLAGS_18_ANIM_WAIT);
+            wr(record + REC_STATE, rd(PARAM(record, TARA_MOVE)));
+        }
+        break;
+    case TARA_CASTS_NOW:
+        if (!busy) {
+            wr(PARAM(record, TARA_MOVE), TARA_STOMPS);
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~FLAGS_18_ANIM_WAIT);
+            tara_cast(object);
+            wr(record + REC_STATE, TARA_CASTING);
+        }
+        break;
+    case TARA_GATHERS:
+        if (busy) {
+            break;
+        }
+        slv_log("ai: %s gathers its spell\n", name_of(object));
+        wr(PARAM(record, TARA_MOVE), TARA_STOMPS);
+        weak = rd(PARAM(record, TARA_WEAK_TO));
+        tara_guard(object, weak, ~weak, 0);
+        combat_play_general(self, TARA_ANIM_GATHER, OBJECT_STANDING);
+        wr(PARAM(record, TARA_TICKS), TARA_BEAT_FIRST);
+        wr(PARAM(record, TARA_BEAT), TARA_BEAT_FIRST);
+        wr(PARAM(record, TARA_HIT_POINTS), rd(stats + STATS_NOW_HIT_POINTS));
+        if ((rd(object + OBJECT_ID) & OBJECT_ID_KIND) == TARA_KEY_CHARACTER) {
+            wr(PARAM(record, TARA_CASTS), rd(PARAM(record, TARA_CASTS)) + 1);
+            if ((rd(PARAM(record, TARA_CASTS)) & 1) == 0) {
+                wr(PARAM(record, TARA_KEY), 1);
+            }
+        }
+        wr(record + REC_STATE, TARA_GATHERING);
+        break;
+    case TARA_GATHERING:
+        if (rd(object + OBJECT_STATE) == OBJECT_STATE_HIT
+            || rd(stats + STATS_NOW_HIT_POINTS) < rd(PARAM(record, TARA_HIT_POINTS))) {
+            slv_log("ai: %s: its spell is stopped\n", name_of(object));
+            if (rd(PARAM(record, TARA_KEY)) != 0 && object_view(self, &v)) {
+                u32 at = script_heap_new(12);
+                int i;
+
+                for (i = 0; at != 0 && i < 3; i++) {
+                    wr(at + 4u * (u32)i, (u32)(s32)v.position[i]);
+                }
+                if (at != 0) {
+                    script_call(NATIVE_ITEM_AT_POINT, (s32)at, ITEM_BRONZE_KEY, 0, 0);
+                    script_heap_free(at);
+                }
+                wr(PARAM(record, TARA_KEY), 0);
+            }
+            wr(PARAM(record, TARA_AFTER), TARA_CALMS);
+            wr(record + REC_STATE, TARA_REELS);
+        } else if (busy) {
+            wr(PARAM(record, TARA_BEAT), rd(PARAM(record, TARA_BEAT)) + 1);
+            if ((s32)rd(PARAM(record, TARA_TICKS)) >= TARA_BEAT_LEAST
+                && rd(PARAM(record, TARA_BEAT)) >= rd(PARAM(record, TARA_TICKS))) {
+                script_call(NATIVE_SOUND, (s32)object, TARA_SOUND_GATHER, 0, 0);
+                wr(PARAM(record, TARA_BEAT), 0);
+                wr(PARAM(record, TARA_TICKS), rd(PARAM(record, TARA_TICKS)) - 3);
+            }
+        } else {
+            tara_guard(object, 0, KINDS_ALL, 1);
+            tara_cast(object);
+            wr(record + REC_STATE, TARA_CASTING);
+        }
+        break;
+    case TARA_CASTING:
+        if (!busy) {
+            wr(PARAM(record, TARA_TICKS), rd(PARAM(record, TARA_RESTS_FOR)));
+            wr(record + REC_STATE, TARA_RESTS);
+        }
+        break;
+    case TARA_RESTS:
+        if (rd(PARAM(record, TARA_TICKS)) != 0) {
+            wr(PARAM(record, TARA_TICKS), rd(PARAM(record, TARA_TICKS)) - 1);
+        } else {
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~FLAGS_18_ANIM_WAIT);
+            wr(record + REC_STATE, TARA_CALMS);
+        }
+        break;
+    case TARA_STOMPS:
+        if (!busy) {
+            wr(PARAM(record, TARA_MOVE), TARA_GATHERS);
+            combat_play_general(self, TARA_ANIM_STOMP, OBJECT_STANDING);
+            wr(record + REC_STATE, TARA_STOMPING);
+        }
+        break;
+    case TARA_STOMPING:
+        if (!busy && object_view(self, &v)) {
+            wr(stats + STATS_STRENGTH_AI, rd(stats + STATS_STRENGTH_AI) * 2);
+            hero = nearest_hero(v.position, &away);
+            combat_move(self, COMBAT_SLOT_TURN_SLICE, hero >= 0 && object_view(hero, &h) ? h.position : v.position);
+            wr(record + REC_STATE, TARA_STOMPED);
+        }
+        break;
+    case TARA_STOMPED:
+        if (!busy) {
+            wr(stats + STATS_STRENGTH_AI, rd(stats + STATS_STRENGTH_AI) / 2);
+            wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~FLAGS_18_ANIM_WAIT);
+            wr(record + REC_STATE, TARA_CALMS);
+        }
+        break;
+    case TARA_REELS:
+        if (!busy) {
+            wr(record + REC_STATE, rd(PARAM(record, TARA_AFTER)));
+        }
+        break;
+    case TARA_ALONE:
+        if (object_first_selected() >= 0) {
+            wr(record + REC_STATE, TARA_CALMS);
+        }
+        break;
+    default:
+        break;
+    }
+    wr(block + AI_BREAK, fights ? 0 : 1);
+}
+
+/* The parameters of variant 13, and its states. */
+enum { RAISE_TICKS, RAISE_WHOM };
+enum {
+    RAISE_START, RAISE_LOOKS, RAISE_GOES, RAISE_TURNS, RAISE_SHOWS, RAISE_CASTS, RAISE_CAST, RAISE_FLEES, RAISE_RESTS,
+    RAISE_HIDDEN, RAISE_FLED, RAISE_FIGHTS, RAISE_FOUGHT
+};
+#define RAISE_EVERY 100
+#define RAISE_FLEES_FOR 150
+#define RAISE_NEAR 500.0f               /* 0x43FA0000: a hero this near sends it off */
+#define RAISE_AWAY 1200.0f
+#define RAISE_ANIM 96
+#define RAISE_FRAME 22.0f
+#define RAISE_ANIM_REST 57
+#define RAISE_PARTICLES 0x0046F3B8u
+#define RAISE_LIFT 40.0f                /* ours: its particles over the bone's place */
+#define FLAGS_BREAKS_AI 0x01000000u     /* +0x20: what it raises (combat.c breaks) */
+
+int ai_raiser(void)
+{
+    int n, index;
+
+    for (n = 0; (index = object_enemy(n)) >= 0; n++) {
+        u32 object = object_address(index);
+
+        if (valid(object) && !combat_dying(index) && rd(block_of(object) + AI_VARIANT) == VARIANT_RAISER
+            && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x004B16B0 ai_variant_resurrect: unseen, it keeps away from
+ * the heroes and goes to raise what lies broken; once none of those is
+ * left it shows itself and fights. */
+static void variant_raiser(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT), state = rd(record + REC_STATE), whom = rd(PARAM(record, RAISE_WHOM));
+    s32 ticks = (s32)rd(PARAM(record, RAISE_TICKS)) - 1;
+    int self = object_index(object), them = whom != 0 ? object_index(whom) : -1, lies = them >= 0 && combat_broken(them);
+    int n, index, left = 0;
+    const struct anim *a;
+    struct object_view v;
+    float away, frame, least = 0;
+
+    if (combat_dying(self) || !object_view(self, &v)) {
+        return;
+    }
+    if (state != RAISE_FOUGHT) {
+        wr(block_of(object) + AI_BREAK, 1);
+        wr(PARAM(record, RAISE_TICKS), (u32)ticks);
+    }
+    switch (state) {
+    case RAISE_START:
+        action_vanish(object, 0);
+        wr(PARAM(record, RAISE_TICKS), RAISE_EVERY);
+        wr(record + REC_STATE, RAISE_HIDDEN);
+        break;
+    case RAISE_HIDDEN:
+    case RAISE_RESTS:
+        if (ticks < 0 && !combat_busy(self)) {
+            wr(PARAM(record, RAISE_TICKS), RAISE_EVERY);
+            wr(record + REC_STATE, RAISE_LOOKS);
+        }
+        break;
+    case RAISE_LOOKS:
+        if (nearest_hero(v.position, &away) >= 0 && away < RAISE_NEAR && go_away(self, RAISE_AWAY)) {
+            wr(PARAM(record, RAISE_TICKS), RAISE_FLEES_FOR);
+            wr(record + REC_STATE, RAISE_FLED);
+            break;
+        }
+        if (ticks >= 0) {
+            break;
+        }
+        wr(PARAM(record, RAISE_TICKS), RAISE_EVERY);
+        whom = 0;
+        for (n = 0; (index = object_enemy(n)) >= 0; n++) {
+            u32 other = object_address(index);
+
+            if (index == self || !(rd(other + OBJECT_FLAGS) & FLAGS_BREAKS_AI) || (combat_dying(index) && !combat_broken(index))) {
+                continue;
+            }
+            left++;
+            if (combat_broken(index) && (whom == 0 || distance_between(object, other) < least)) {
+                whom = other;
+                least = distance_between(object, other);
+            }
+        }
+        wr(PARAM(record, RAISE_WHOM), whom);
+        if (left == 0) {
+            wr(record + REC_STATE, RAISE_FIGHTS);
+        } else if (whom != 0 && object_view(object_index(whom), &v)) {
+            movement_set_run(self, 1);
+            movement_walk_to(self, v.position);
+            wr(record + REC_STATE, RAISE_GOES);
+        }
+        break;
+    case RAISE_GOES:
+        if (!lies) {
+            wr(record + REC_STATE, RAISE_LOOKS);
+        } else if (distance_between(object, whom) < RAISE_NEAR / 2 || !movement_walking(self)) {
+            movement_forget(self);
+            wr(record + REC_STATE, RAISE_TURNS);
+        }
+        break;
+    case RAISE_TURNS:
+        if (!lies || !object_view(them, &v)) {
+            wr(record + REC_STATE, RAISE_LOOKS);
+            break;
+        }
+        movement_face(self, v.position);
+        action_appear(object, 0);
+        wr(PARAM(record, RAISE_TICKS), RAISE_EVERY);
+        wr(record + REC_STATE, RAISE_SHOWS);
+        break;
+    case RAISE_SHOWS:
+        if (ticks < 0) {
+            combat_play_general(self, RAISE_ANIM, OBJECT_STANDING);
+            wr(record + REC_STATE, RAISE_CASTS);
+        }
+        break;
+    case RAISE_CASTS:
+        if (!lies || !object_view(them, &v)) {
+            action_vanish(object, 0);
+            wr(PARAM(record, RAISE_TICKS), RAISE_EVERY);
+            wr(record + REC_STATE, RAISE_LOOKS);
+        } else if (!combat_busy(self) || (charanim_playing(self, &a, &frame) && frame >= RAISE_FRAME)) {
+            slv_log("ai: %s raises %s\n", name_of(object), name_of(whom));
+            v.position[1] += RAISE_LIFT;
+            psys_start(RAISE_PARTICLES, v.position, NULL, 0, 0);
+            combat_mend(them);
+            wr(record + REC_STATE, RAISE_CAST);
+        }
+        break;
+    case RAISE_CAST:
+        if (!combat_busy(self)) {
+            action_vanish(object, 0);
+            go_away(self, RAISE_AWAY);
+            wr(PARAM(record, RAISE_TICKS), RAISE_FLEES_FOR);
+            wr(record + REC_STATE, RAISE_FLEES);
+        }
+        break;
+    case RAISE_FLEES:
+        if (!movement_walking(self) || ticks < 0) {
+            combat_play_general(self, RAISE_ANIM_REST, OBJECT_STANDING);
+            wr(PARAM(record, RAISE_TICKS), RAISE_EVERY);
+            wr(record + REC_STATE, RAISE_RESTS);
+        }
+        break;
+    case RAISE_FLED:
+        if (!movement_walking(self) || ticks < 0) {
+            wr(PARAM(record, RAISE_TICKS), RAISE_EVERY);
+            wr(record + REC_STATE, RAISE_LOOKS);
+        }
+        break;
+    case RAISE_FIGHTS:
+        action_appear(object, 0);
+        start(object, BEHAVIOUR_COMBAT);
+        wr(record + REC_STATE, RAISE_FOUGHT);
+        break;
+    default:
+        break;
+    }
+}
+
+/* The parameters of variant 15, and its states. */
+enum { FOLLOW_REACH, FOLLOW_TICKS, FOLLOW_AGAIN };
+enum { FOLLOW_START, FOLLOW_READY, FOLLOW_WAITS, FOLLOW_WALKS, FOLLOW_FACES, FOLLOW_SETS_OFF };
+#define FOLLOW_REACH_FIRST 400
+#define FOLLOW_EVERY 150
+#define FOLLOW_SET_OFF_TICKS 20
+
+/* silver.exe 0x004B2030 ai_variant_follow: it goes after its leader (AI
+ * +0x10) when they walk or are farther than twice parameter 0, running
+ * past three times it, and turns to them there. Not done: its use of
+ * 0x0048F36C (movement +0x344, flags +0x1C bit 0x01000000). */
+static void variant_follow(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT), leader = rd(block_of(object) + AI_LEADER);
+    s32 ticks = (s32)rd(PARAM(record, FOLLOW_TICKS));
+    int self = object_index(object), mode = control_mode();
+    float reach = (float)(s32)rd(PARAM(record, FOLLOW_REACH)), away;
+    u32 lstate;
+    struct object_view l, v;
+
+    if (mode == CONTROL_DIALOG || mode == CONTROL_2 || combat_dying(self)) {
+        return;
+    }
+    if (leader == 0 || object_index(leader) < 0 || !object_view(object_index(leader), &l) || !object_view(self, &v)) {
+        if (rd(record + REC_STATE) == FOLLOW_START) {
+            wr(PARAM(record, FOLLOW_REACH), FOLLOW_REACH_FIRST);
+            wr(PARAM(record, FOLLOW_TICKS), FOLLOW_EVERY);
+        }
+        wr(record + REC_STATE, FOLLOW_READY);
+        return;
+    }
+    lstate = rd(leader + OBJECT_STATE);
+    away = distance_between(object, leader);
+    switch (rd(record + REC_STATE)) {
+    case FOLLOW_START:
+        wr(PARAM(record, FOLLOW_REACH), FOLLOW_REACH_FIRST);
+        wr(PARAM(record, FOLLOW_TICKS), FOLLOW_EVERY);
+        wr(record + REC_STATE, FOLLOW_READY);
+        break;
+    case FOLLOW_READY:
+        wr(record + REC_STATE, FOLLOW_WAITS);
+        break;
+    case FOLLOW_WAITS:
+        wr(PARAM(record, FOLLOW_TICKS), (u32)(ticks - 1));
+        if (ticks > 0 && rd(PARAM(record, FOLLOW_AGAIN)) == 0) {
+            break;
+        }
+        wr(PARAM(record, FOLLOW_AGAIN), 0);
+        if (lstate == STATE_WALKING || lstate == STATE_RUNNING || away > 2 * reach) {
+            movement_set_run(self, away > 3 * reach || lstate == STATE_RUNNING);
+            wr(PARAM(record, FOLLOW_TICKS), FOLLOW_SET_OFF_TICKS);
+            wr(record + REC_STATE, FOLLOW_SETS_OFF);
+        } else {
+            wr(PARAM(record, FOLLOW_TICKS), FOLLOW_EVERY);
+        }
+        break;
+    case FOLLOW_SETS_OFF:
+        wr(PARAM(record, FOLLOW_TICKS), (u32)(ticks - 1));
+        if (ticks <= 0) {
+            if (away > reach) {
+                int i;
+
+                for (i = 0; i < 3; i++) {       /* 0x00486C68: near them, not on them */
+                    l.position[i] += (v.position[i] - l.position[i]) / away * reach / 2;
+                }
+                movement_walk_to(self, l.position);
+            }
+            wr(PARAM(record, FOLLOW_TICKS), FOLLOW_EVERY);
+            wr(record + REC_STATE, FOLLOW_WALKS);
+        }
+        break;
+    case FOLLOW_WALKS:
+        wr(PARAM(record, FOLLOW_TICKS), (u32)(ticks - 1));
+        if (!movement_walking(self)) {
+            movement_face(self, l.position);
+            wr(record + REC_STATE, FOLLOW_READY);
+        } else if (ticks <= 0) {
+            wr(PARAM(record, FOLLOW_AGAIN), 1);
+            wr(record + REC_STATE, FOLLOW_WAITS);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+int ai_fights_alone(u32 object)
+{
+    return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
+        && (rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON || rd(block_of(object) + AI_VARIANT) == VARIANT_FIRE
+            || (rd(block_of(object) + AI_VARIANT) == VARIANT_APOCALYPSE
+                && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_STATE) != APOC_FIGHT)
+            || rd(block_of(object) + AI_VARIANT) == VARIANT_REND
+            || (rd(block_of(object) + AI_VARIANT) == VARIANT_RAISER
+                && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_STATE) != RAISE_FOUGHT)
+            || (rd(block_of(object) + AI_VARIANT) == VARIANT_TARASQUE
+                && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_STATE) != TARA_FIGHTS));
 }
 
 /* silver.exe 0x0048DB54: behaviour 2, the variant's routine. */
@@ -3928,6 +4800,14 @@ static void behaviour_fight(u32 object)
         variant_apocalypse(object);
     } else if (variant == VARIANT_REND) {
         variant_rend(object);
+    } else if (variant == VARIANT_TELEPORT) {
+        variant_teleport(object);
+    } else if (variant == VARIANT_TARASQUE) {
+        variant_tarasque(object);
+    } else if (variant == VARIANT_RAISER) {
+        variant_raiser(object);
+    } else if (variant == VARIANT_FOLLOW) {
+        variant_follow(object);
     } else if (variant < VARIANTS && !s_variant_missing[variant]) {
         s_variant_missing[variant] = 1;
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);
@@ -4790,6 +5670,64 @@ static void behaviour_bored(u32 object)
  * 3 0x004B1210, 4 0x0040DCB0, 5 0x004A85A0, 6 0x00495A60,
  * 7 0x00495D40, 8 0x0049F86C, 9 0x004AFD50, 10 0x0049B3F0,
  * 11 0x0049CC80, 12 0x004A7FA0, 13 0x004A8DE4. */
+/* silver.exe 0x004B1210 ai_summon: behaviour 3, a generator of its own
+ * (parameter 1 its table, 2 how near a foe must be), and animation 91
+ * for each that comes. Ours: it plays it as they come, where the
+ * original sends them after it. */
+#define REC3_GENERATOR (REC_PARAMS + 0x00)
+#define REC3_TABLE (REC_PARAMS + 0x04)
+#define REC3_REACH (REC_PARAMS + 0x08)
+#define REC3_SENT (REC_PARAMS + 0x1C)
+#define REACH_ANY 0x7FFFFFFFu
+#define SUMMON_ANIM 91
+#define SUMMON_SENDS 1
+#define SUMMON_READY 4
+#define NATIVE_GENERATE_AI 164          /* 0x0050D8A8 */
+static void behaviour_summon(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_3), foe = rd(block_of(object) + AI_NEAREST);
+    int self = object_index(object);
+    s32 sent;
+
+    if (combat_dying(self)) {
+        return;
+    }
+    switch (rd(record + REC_STATE)) {
+    case 0:
+        wr(record + REC3_REACH, REACH_ANY);
+        take_pending(record);
+        wr(record + REC_STATE, SUMMON_READY);
+        break;
+    case SUMMON_READY:
+        if (rd(record + REC3_TABLE) != 0
+            && (rd(record + REC3_REACH) == REACH_ANY
+                || (foe != 0 && object_index(foe) >= 0 && distance_between(object, foe) <= (float)(s32)rd(record + REC3_REACH)))) {
+            wr(record + REC3_GENERATOR, (u32)script_call(NATIVE_GENERATE_AI, (s32)rd(record + REC3_TABLE), 0, 0, 0));
+            wr(record + REC3_SENT, 0);
+            wr(record + REC_STATE, SUMMON_SENDS);
+        }
+        break;
+    case SUMMON_SENDS:
+        sent = generate_sent((s32)rd(record + REC3_GENERATOR));
+        if (sent > (s32)rd(record + REC3_SENT) && rd(object + OBJECT_STATE) == OBJECT_STANDING && !combat_busy(self)) {
+            wr(record + REC3_SENT, (u32)sent);
+            slv_log("ai: %s calls for more\n", name_of(object));
+            combat_play_general(self, SUMMON_ANIM, OBJECT_STANDING);
+        } else if (sent < 0) {
+            wr(record + REC_STATE, STATE_STOPPING);
+        }
+        if (combat_busy(self)) {
+            wr(block_of(object) + AI_BREAK, 1);
+        }
+        break;
+    case STATE_STOPPING:
+        record_clear(record);
+        break;
+    default:
+        break;
+    }
+}
+
 static void run_behaviour(u32 object, int fn)
 {
     wr(block_of(object) + AI_CURRENT, (u32)fn);
@@ -4817,6 +5755,8 @@ static void run_behaviour(u32 object, int fn)
         behaviour_area(object);
     } else if (fn == BEHAVIOUR_BORED) {
         behaviour_bored(object);
+    } else if (fn == BEHAVIOUR_3) {
+        behaviour_summon(object);
     } else {
         behaviour_missing(object);
     }
@@ -4903,6 +5843,7 @@ void ai_forget_character(u32 object, u32 gone)
 
 void ai_forget_all(void)
 {
+    memset(s_calls, 0, sizeof(s_calls));
     s_count = 0;
 }
 
@@ -5061,6 +6002,7 @@ void ai_tick(void)
         }
     }
     s_leaving_count = 0;
+    demon_calls_tick();
 }
 
 /* ---- engine functions ---- */

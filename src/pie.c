@@ -9,6 +9,7 @@
 
 #include "ground.h"
 #include "combat.h"
+#include "floatnum.h"
 #include "items.h"
 #include "object.h"
 #include "pie.h"
@@ -2234,11 +2235,15 @@ static int take_effect(u32 character, u32 entry)
     u32 stats = get(character + OBJECT_STATS), effect = get(entry + ITEM_EFFECT);
 
     if (get(entry + ITEM_KIND) == ITEM_KIND_FOOD) {
+        floatnum_healed(object_index(character), (int)SLV_MIN(get(entry + ITEM_AMOUNT),
+                        get(stats + STATS_HIT_POINTS_MOST) - get(stats + STATS_HIT_POINTS)));
         stat_add(stats, STATS_HIT_POINTS, STATS_HIT_POINTS_MOST, (s32)get(entry + ITEM_AMOUNT));
     } else if (effect == EFFECT_HEALTH) {
         stat_add(stats, STATS_HIT_POINTS, STATS_HIT_POINTS_MOST, (s32)get(stats + STATS_HIT_POINTS_MOST));
+        floatnum_healed(object_index(character), (int)get(stats + STATS_HIT_POINTS));
     } else if (effect == EFFECT_MAGIC) {
         stat_add(stats, STATS_MAGIC_POINTS, STATS_MAGIC_POINTS_MOST, (s32)get(stats + STATS_MAGIC_POINTS_MOST));
+        floatnum_magic(object_index(character), (int)get(stats + STATS_MAGIC_POINTS));
     } else if (!potion_drink(character, entry)) {
         slv_log("pie: the potion %s is not done\n", items_name(items_index(entry)));
         return 0;

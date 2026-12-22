@@ -129,11 +129,14 @@ static const struct scenemap *s_map;
 static struct mover s_movers[OBJECT_VIEW_MAX];
 static struct flier s_fliers[OBJECT_VIEW_MAX];
 
+static void root_forget_all(void);
+
 void movement_set_scene_map(const struct scenemap *map)
 {
     s_map = map;
     memset(s_movers, 0, sizeof(s_movers));
     memset(s_fliers, 0, sizeof(s_fliers));
+    root_forget_all();
     memset(s_groups, 0, sizeof(s_groups));
     s_group_count = 0;
 }
@@ -227,6 +230,13 @@ int movement_walking(int object)
 int movement_holds_root(int object)
 {
     return movement_walking(object) || (object >= 0 && object < OBJECT_VIEW_MAX && s_movers[object].steering);
+}
+
+int movement_draws_held(int object)
+{
+    int kind = object_kind(object);
+
+    return movement_holds_root(object) || kind == 'H' || kind == 'N' || kind == 'F';
 }
 
 void movement_face(int object, const float point[3])
@@ -456,6 +466,132 @@ static int step_to(const float from[3], float dx, float dz, float out[3])
     out[2] = from[2] + dz;
     climb = out[1] - from[1];
     return fabsf(climb) <= STEP_CLIMB;
+}
+
+/* silver.exe 0x004DC3C4 (char.c), 0x004DE37C: how far the root bone went
+ * this tick is added to the character's place, whatever it plays: a
+ * lunge carries it on. Walls (0x004CBC20) and the others (0x004DC0C0)
+ * stop it: ours, the floor's edge, and one nearer than the two widths.
+ * A walk's is the walker's own (above). */
+static struct root {
+    int handle;                         /* what it played */
+    float frame, x, z;                  /* and where its root was */
+    int off;                            /* movement_root_off, this tick */
+} s_root[OBJECT_VIEW_MAX];
+
+#define ROOT_LEAST 0.01f
+#define ROOT_ON_FLOOR 8.0f              /* ours: one higher keeps its height */
+
+static void root_forget_all(void)
+{
+    memset(s_root, 0, sizeof(s_root));
+}
+
+void movement_root_off(int object)
+{
+    if (object >= 0 && object < OBJECT_VIEW_MAX) {
+        s_root[object].off = 1;
+    }
+}
+
+static float half_width(int object)
+{
+    return (float)(s32)word_at(word_at(object_address(object) + OBJECT_STATS) + STATS_34);
+}
+
+/* Whether another stands in its way to `to`. */
+static int someone_there(int object, const float from[3], const float to[3])
+{
+    struct object_view o;
+    int i;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        int kind = object_kind(i);
+        float was, now, near, dx, dz;
+
+        if (i == object || (kind != 'H' && kind != 'N' && kind != 'F') || combat_dying(i) || !object_view(i, &o)
+            || o.hidden || word_at(object_address(i) + OBJECT_STATE) == OBJECT_STATE_DOWN) {
+            continue;
+        }
+        dx = o.position[0] - to[0];
+        dz = o.position[2] - to[2];
+        now = dx * dx + dz * dz;
+        dx = o.position[0] - from[0];
+        dz = o.position[2] - from[2];
+        was = dx * dx + dz * dz;
+        near = half_width(object) + half_width(i);
+        if (now < near * near && now < was && fabsf(o.position[1] - from[1]) < STEP_CLIMB) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void root_tick(int object)
+{
+    struct root *r = &s_root[object];
+    struct anim_bone bones[ROOT_BONES_MAX];
+    struct object_view v;
+    const struct anim *a;
+    float frame, dx, dz, x, z, to[3], floor_y;
+    int handle, zone, off = r->off;
+
+    r->off = 0;
+    if (!charanim_playing(object, &a, &frame) || (handle = charanim_handle(object)) == 0) {
+        r->handle = 0;
+        return;
+    }
+    if (handle != r->handle || frame < r->frame) {
+        anim_pose(a, 0, bones, ROOT_BONES_MAX);
+        r->handle = handle;
+        r->x = bones[0].has_position ? bones[0].position[0] : 0;
+        r->z = bones[0].has_position ? bones[0].position[2] : 0;
+    }
+    anim_pose(a, frame, bones, ROOT_BONES_MAX);
+    x = bones[0].has_position ? bones[0].position[0] - r->x : 0;
+    z = bones[0].has_position ? bones[0].position[2] - r->z : 0;
+    r->frame = frame;
+    r->x += x;
+    r->z += z;
+    if (off || s_map == NULL || s_movers[object].walking || s_movers[object].steering || s_fliers[object].count > 0
+        || fabsf(x) + fabsf(z) < ROOT_LEAST || !object_view(object, &v)) {
+        return;
+    }
+    dx = x * cosf(v.angle / DEGREES_A_RADIAN) + z * sinf(v.angle / DEGREES_A_RADIAN);
+    dz = z * cosf(v.angle / DEGREES_A_RADIAN) - x * sinf(v.angle / DEGREES_A_RADIAN);
+    to[0] = v.position[0] + dx;
+    to[1] = v.position[1];
+    to[2] = v.position[2] + dz;
+    if (object_flies(object_address(object))) {
+        object_place(object, to, v.angle);
+        return;
+    }
+    if (someone_there(object, v.position, to)) {
+        return;
+    }
+    zone = scenemap_zone_near(s_map, v.position[0], v.position[1], v.position[2]);
+    floor_y = zone >= 0 ? scenemap_floor(s_map, zone, v.position[0], v.position[2]) : 0;
+    if (zone < 0) {
+        object_place(object, to, v.angle);      /* a script put it off the floor */
+    } else if (step_to(v.position, dx, dz, to) || step_to(v.position, dx, 0, to) || step_to(v.position, 0, dz, to)) {
+        if (fabsf(floor_y - v.position[1]) > ROOT_ON_FLOOR) {
+            to[1] = v.position[1];
+        }
+        object_place(object, to, v.angle);
+    }
+}
+
+void movement_root_tick(void)
+{
+    int i;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        int kind = object_kind(i);
+
+        if (kind == 'H' || kind == 'N' || kind == 'F') {
+            root_tick(i);
+        }
+    }
 }
 
 void movement_steer(int object, float dx, float dz)

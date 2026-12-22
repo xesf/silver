@@ -9,6 +9,7 @@
 #include "charanim.h"
 #include "clock.h"
 #include "combat.h"
+#include "floatnum.h"
 #include "control.h"
 #include "gameover.h"
 #include "items.h"
@@ -108,6 +109,12 @@
 #define GEN_PARRY_LEFT 18               /* "LParryL" (0x004D6C3B) */
 #define GEN_DIE 38                      /* "DieTwist": ours, the original's choice of death not read */
 #define GEN_HIT_FACE 21
+#define GEN_MENDS 113
+#define FLAGS_BREAKS 0x01000000u        /* +0x20 */
+#define FLAGS_18_BROKEN 0x02A00800u     /* 0x004D9C3E */
+#define STATS_FALLS 0x44
+#define STATS_FALLS_MOST 0xA4
+enum { BROKEN_FALLS = 1, BROKEN_LIES, BROKEN_RISES };
 #define GEN_STAND 0x54                  /* any other item */
 #define GEN_UNC_FALL 72                 /* "unc_fall" (0x004DADCA) */
 #define GEN_UNC_PANT 73                 /* "unc_pant" */
@@ -146,6 +153,8 @@ static struct mover {
     int any_side;                       /* ours: a script's move, which hits whoever is in front */
     int dying;                          /* ours: it leaves the game when its death animation ends */
     int down;                           /* a hero fallen: it pants on the ground */
+    float goes, from[2];                /* a special move: how far its animation carries it, and x z where it began */
+    int broken;                         /* BROKEN_: a golem that will be raised */
     int target;                         /* function 199's, its pool index + 1, or 0 */
     u32 next;                           /* ours: the tick a fighter attacks again */
     int casting;                        /* a wand's cast plays: its projectile kind + 1 */
@@ -220,6 +229,7 @@ static u32 weapon_class(u32 part)
 #define STATS_HIT_POINTS 0x1C           /* now (0x0048A0D8) */
 #define STATS_HIT_POINTS_MOST 0x24
 #define FLAGS_18_KILLED 0x00300000u     /* +0x1A bits 0x30, set as it is killed (0x00530C6F); not known */
+#define STATS_IMMUNE 0x6C               /* damage kinds that do nothing to it (life 4, time 0x40; a fire sprite 1) */
 #define STATS_ABSORBS 0x70              /* damage kinds that heal it (0x00543CB7) */
 #define STATS_WEAK 0x74                 /* damage kinds it takes at the attacker's strength */
 #define STATS_STRENGTH_BASE 0xAC
@@ -493,7 +503,7 @@ static int magic_target(int index)
         u32 other = object_address(i);
         float dx, dz;
 
-        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down
+        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].broken || s_moves[i].down
             || !object_view(i, &t)) {
             continue;
         }
@@ -612,6 +622,7 @@ int combat_move(int index, int kind, const float point[3])
     }
     put(part + PART_70_KIND_NOW, (u32)kind);
     put(part + PART_70_WAITS, 0);
+    s_moves[index].goes = 0;
     return 1;
 }
 
@@ -790,12 +801,26 @@ static const struct { u32 icon; int kind; } SPECIAL_MOVES[] = {
     { 0x60, 20 }, { 0x62, 21 }, { 0x64, 22 }, { 0x66, 23 }, { 0x68, 24 }, { 0x6A, 26 }, { 0x6C, 25 }
 };
 
+/* How far forward the animation playing carries its root. */
+static float move_goes(int index)
+{
+    struct anim_bone bones[1];
+    const struct anim *a = charanim_get(charanim_handle(index));
+
+    if (a == NULL || a->frames < 2) {
+        return 0;
+    }
+    anim_pose(a, (float)(a->frames - 1), bones, 1);
+    return bones[0].has_position ? SLV_MAX(bones[0].position[2], 0.0f) : 0;
+}
+
 int combat_special(int index, const float point[3])
 {
     u32 address = index >= 0 && index < OBJECT_VIEW_MAX ? object_address(index) : 0;
     u32 part = address != 0 ? get(address + OBJECT_PART_70) : 0;
     u32 weapon = part != 0 ? get(part + PART_70_WEAPON) : 0, scroll = part != 0 ? get(part + PART_70_SCROLL) : 0;
     u32 entry = weapon != 0 ? get(weapon + ITEM_OBJECT_ENTRY) : 0, icon;
+    struct object_view v;
     size_t i;
 
     if (entry == 0 || get(entry + ITEM_KIND) != KIND_1 || scroll == 0 || get(scroll + ITEM_OBJECT_ENTRY) == 0) {
@@ -813,7 +838,15 @@ int combat_special(int index, const float point[3])
             }
             slv_log("combat: %s's special move %d\n", (const char *)script_memory(address + OBJECT_NAME, 1),
                     SPECIAL_MOVES[i].kind);
-            return combat_move(index, SPECIAL_MOVES[i].kind, point);
+            if (!combat_move(index, SPECIAL_MOVES[i].kind, point)) {
+                return 0;
+            }
+            s_moves[index].goes = move_goes(index);
+            if (object_view(index, &v)) {
+                s_moves[index].from[0] = v.position[0];
+                s_moves[index].from[1] = v.position[2];
+            }
+            return 1;
         }
     }
     slv_log("combat: the special move of icon 0x%x is not done yet\n", (unsigned)icon);
@@ -971,6 +1004,7 @@ static void life_fire(int index, u32 orb)
     raises = s_moves[whom].down;
     hp = magic_life_heals(magic_level(orb), raises) + (raises ? 0 : (s32)get(st + STATS_HIT_POINTS));
     put(st + STATS_HIT_POINTS, (u32)SLV_MIN(hp, (s32)get(st + STATS_HIT_POINTS_MOST)));
+    floatnum_healed(whom, magic_life_heals(magic_level(orb), raises));
     if (raises) {
         s_moves[whom].down = 0;
         s_moves[whom].playing = 0;
@@ -1167,6 +1201,58 @@ static void fall(int index)
     }
 }
 
+/* silver.exe 0x004D9A5C, the death of one whose +0x20 has bit 0x01000000
+ * (the golem's script sets it): while an enemy that raises them is about
+ * and it has not fallen its last time (stats +0xA4), it breaks and lies
+ * there, its hit points the most halved for each time. 0x004D9C6C: it
+ * gets up when it is raised, or there is no one to raise it. */
+static int breaks(int index)
+{
+    u32 address = object_address(index), st = get(address + OBJECT_STATS), falls;
+
+    if (!(get(address + OBJECT_FLAGS) & FLAGS_BREAKS) || st == 0) {
+        return 0;
+    }
+    falls = get(st + STATS_FALLS) + 1;
+    put(st + STATS_FALLS, falls);
+    if (falls == get(st + STATS_FALLS_MOST) || !ai_raiser() || !play(index, GEN_DIE, 1, OBJECT_STATE_DOWN)) {
+        return 0;
+    }
+    put(st + STATS_HIT_POINTS, SLV_MAX(get(st + STATS_HIT_POINTS_MOST) >> SLV_MIN(falls, 31u), 1u));
+    put(address + OBJECT_FLAGS_18, get(address + OBJECT_FLAGS_18) | FLAGS_18_BROKEN);
+    ai_pause(address, 0xFFFFFFFFu);
+    s_moves[index].target = 0;
+    s_moves[index].waits = 0;
+    s_moves[index].broken = BROKEN_FALLS;
+    combat_forget_fallen(index);
+    slv_log("combat: %s breaks, and can be raised\n", (const char *)script_memory(address + OBJECT_NAME, 1));
+    return 1;
+}
+
+/* 1 while it is down. */
+static int broken_tick(int index)
+{
+    struct mover *m = &s_moves[index];
+    u32 address = object_address(index);
+
+    if (address == 0) {
+        m->broken = 0;
+        return 0;
+    }
+    if (m->broken == BROKEN_FALLS && !m->playing) {
+        m->broken = BROKEN_LIES;
+    } else if (m->broken == BROKEN_LIES
+               && (!(get(address + OBJECT_FLAGS_18) & FLAGS_18_BROKEN) || !ai_raiser())) {
+        m->broken = play(index, GEN_MENDS, 1, OBJECT_STATE_DOWN) ? BROKEN_RISES : 0;
+    } else if (m->broken == BROKEN_RISES && !m->playing) {
+        m->broken = 0;
+        put(address + OBJECT_FLAGS_18, get(address + OBJECT_FLAGS_18) & ~FLAGS_18_BROKEN);
+        ai_resume(address);
+        object_stand(index);
+    }
+    return m->broken != 0;
+}
+
 /* No hit points left: a hero falls, any other plays its death and
  * leaves the game. */
 static void die(int index)
@@ -1177,7 +1263,7 @@ static void die(int index)
         fall(index);
         return;
     }
-    if (ai_death(address)) {
+    if (breaks(index) || ai_death(address)) {
         return;
     }
     s_moves[index].target = 0;
@@ -1217,7 +1303,7 @@ static void hurt_by(int attacker, int target, int damage)
     u32 a = object_address(attacker), t = object_address(target), st = get(t + OBJECT_STATS);
     s32 hp;
 
-    if (st == 0 || s_moves[target].dying || s_moves[target].down) {
+    if (st == 0 || s_moves[target].dying || s_moves[target].broken || s_moves[target].down) {
         return;
     }
     /* Ours, as the hit routine (0x00543800) is not read: "Absolute
@@ -1231,6 +1317,7 @@ static void hurt_by(int attacker, int target, int damage)
     hp = (s32)get(st + STATS_HIT_POINTS) - damage;
     put(st + STATS_HIT_POINTS, (u32)(hp < 0 ? 0 : hp));
     slv_log("combat: %s has %d hit points\n", (const char *)script_memory(t + OBJECT_NAME, 1), hp < 0 ? 0 : (int)hp);
+    floatnum_hit(target, damage, get(get(t + OBJECT_PART_70) + PART_70_CRITICAL) == CRITICAL);
     if (hp <= 0) {
         die(target);
         return;
@@ -1244,7 +1331,7 @@ static void hurt_by(int attacker, int target, int damage)
 
 static void hurt(int attacker, int target)
 {
-    if (!s_moves[target].dying && !s_moves[target].down) {
+    if (!s_moves[target].dying && !s_moves[target].broken && !s_moves[target].down) {
         hurt_by(attacker, target, weapon_damage(object_address(attacker), object_address(target)));
     }
 }
@@ -1271,7 +1358,11 @@ static void hit_for(int attacker, int target, float d, s32 most_done, u32 kinds,
         n = (int)most_done;
     }
     slv_log("%s Damage %d   RDamage %d: %s\n", what, (int)(d + 0.5f), n, (const char *)script_memory(t + OBJECT_NAME, 1));
+    if (kinds != 0 && (get(st + STATS_IMMUNE) & kinds) == kinds) {
+        return;
+    }
     if (get(st + STATS_ABSORBS) & kinds) {
+        floatnum_healed(target, n);
         n += (int)get(st + STATS_HIT_POINTS);
         put(st + STATS_HIT_POINTS, (u32)SLV_MIN(n, (int)get(st + STATS_HIT_POINTS_MOST)));
         return;
@@ -1284,7 +1375,7 @@ static void hit_for(int attacker, int target, float d, s32 most_done, u32 kinds,
     hurt_by(attacker, target, n);
     /* Ours: whoever reeled lately stands the next, or shots from afar
      * would hold a character where it is. */
-    if (!s_moves[target].dying && !s_moves[target].down && (!s_moves[target].playing || !s_moves[target].strikes)
+    if (!s_moves[target].dying && !s_moves[target].broken && !s_moves[target].down && (!s_moves[target].playing || !s_moves[target].strikes)
         && !ai_fights_alone(t) && (s32)(g_tick_count - s_moves[target].reels) >= 0) {
         s_moves[target].reels = g_tick_count + REEL_REST;
         play(target, GEN_HIT_FACE, 1, state);
@@ -1296,6 +1387,7 @@ static int can_be_hit(int target)
     u32 t = object_address(target);
 
     return t != 0 && get(t + OBJECT_PART_70) != 0 && get(t + OBJECT_STATS) != 0 && !s_moves[target].dying
+        && !s_moves[target].broken
         && !s_moves[target].down;
 }
 
@@ -1361,7 +1453,7 @@ static void strike(int index)
 {
     struct object_view v, t;
     u32 address = object_address(index);
-    float fx, fz;
+    float fx, fz, to_go = 0;
     int i;
 
     if (!object_view(index, &v)) {
@@ -1369,18 +1461,34 @@ static void strike(int index)
     }
     fx = sinf(v.angle * DEGREES_RADIAN);
     fz = cosf(v.angle * DEGREES_RADIAN);
+    if (s_moves[index].goes > 0) {
+        float x = v.position[0] - s_moves[index].from[0], z = v.position[2] - s_moves[index].from[1];
+
+        to_go = SLV_MAX(s_moves[index].goes - sqrtf(x * x + z * z), 0.0f);
+    }
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         u32 other = object_address(i), state;
-        float dx, dz, d;
+        float dx, dz, d, along;
 
-        if (i == index || other == 0 || s_moves[i].dying || s_moves[i].down || !object_view(i, &t)
+        if (i == index || other == 0 || s_moves[i].dying || s_moves[i].broken || s_moves[i].down || !object_view(i, &t)
             || !(combat_foes(address, other) || (s_moves[index].any_side && (get(other + OBJECT_FLAGS) & SIDES)
                                                   && !(get(other + OBJECT_FLAGS) & get(address + OBJECT_FLAGS) & SIDES)))) {
             continue;
         }
         dx = t.position[0] - v.position[0];
         dz = t.position[2] - v.position[2];
+        /* A special move's blow is along the way its animation has still to
+         * go: ours, as an edge stops it here (Falcon goes 600: Apocalypse
+         * over the lava is hit so from the ledge). */
+        along = SLV_MAX(0.0f, SLV_MIN(dx * fx + dz * fz, to_go));
+        dx -= along * fx;
+        dz -= along * fz;
         d = sqrtf(dx * dx + dz * dz);
+        if (along > 0 && d < HIT_REACH) {
+            dx = fx;
+            dz = fz;
+            d = 1;
+        }
         if (d > HIT_REACH || (d > 0 && (dx * fx + dz * fz) / d < HIT_COS)) {
             continue;
         }
@@ -1413,7 +1521,7 @@ void combat_hit(int index, int target)
     hurt(index, target);
     slv_log("combat: %s hits %s (tick %u, control %d)\n", (const char *)script_memory(address + OBJECT_NAME, 1),
             (const char *)script_memory(other + OBJECT_NAME, 1), (unsigned)g_tick_count, control_mode());
-    if (!s_moves[target].dying && !s_moves[target].down && (!s_moves[target].playing || !s_moves[target].strikes)
+    if (!s_moves[target].dying && !s_moves[target].broken && !s_moves[target].down && (!s_moves[target].playing || !s_moves[target].strikes)
         && !ai_fights_alone(other)) {
         play(target, GEN_HIT_FACE, 1, state);
     }
@@ -1462,7 +1570,7 @@ int combat_next_foe(int index, int after, float position[3])
 
         i = ((after < 0 ? -1 : after) + n + OBJECT_VIEW_MAX) % OBJECT_VIEW_MAX;
         other = object_address(i);
-        if (i == index || other == 0 || s_moves[i].dying || !combat_foes(address, other) || !object_view(i, &t)) {
+        if (i == index || other == 0 || s_moves[i].dying || s_moves[i].broken || !combat_foes(address, other) || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
@@ -1496,7 +1604,7 @@ int combat_engage(int index)
         int reached;
 
         /* Ours: the player's fight leaves a flier high out of reach. */
-        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].down
+        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].broken || s_moves[i].down
             || !object_view(i, &t)
             || (object_flies(other) && fabsf(t.position[1] - v.position[1]) > FLIER_OUT_OF_REACH)) {
             continue;
@@ -1747,6 +1855,7 @@ static void fight(int index)
     int shot, held = -1;
 
     if (object_address(m->target - 1) == 0 || s_moves[m->target - 1].down || s_moves[m->target - 1].dying
+        || s_moves[m->target - 1].broken
         || !object_view(index, &v) || !object_view(m->target - 1, &t)) {
         combat_stop(index);
         return;
@@ -1908,6 +2017,9 @@ void combat_tick(void)
                 m->lies--;              /* down: it stays so, held at the last frame */
                 continue;
             }
+            if (m->broken) {
+                continue;               /* held at the last frame */
+            }
             if (m->down) {
                 play(i, GEN_UNC_PANT, 1, OBJECT_STATE_DOWN);
                 continue;
@@ -1918,6 +2030,13 @@ void combat_tick(void)
             }
             m->shield = 0;
             object_stand(i);
+        }
+        if (!m->broken && (get(object_address(i) + OBJECT_FLAGS_18) & FLAGS_18_BROKEN) == FLAGS_18_BROKEN
+            && (get(object_address(i) + OBJECT_FLAGS) & FLAGS_BREAKS)) {
+            m->broken = BROKEN_LIES;    /* from a saved game */
+        }
+        if (m->broken && broken_tick(i)) {
+            continue;
         }
         if (m->lies > 0 && m->lies <= KNOCKED_TICKS && !m->playing && --m->lies == 0) {
             play(i, GEN_GETS_UP, 1, OBJECT_STATE_DOWN);
@@ -2212,7 +2331,21 @@ void combat_stop(int index)
 
 int combat_dying(int index)
 {
-    return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].dying;
+    return index >= 0 && index < OBJECT_VIEW_MAX && (s_moves[index].dying || s_moves[index].broken);
+}
+
+int combat_broken(int index)
+{
+    return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].broken == BROKEN_LIES;
+}
+
+void combat_mend(int index)
+{
+    u32 address = object_address(index);
+
+    if (combat_broken(index)) {
+        put(address + OBJECT_FLAGS_18, get(address + OBJECT_FLAGS_18) & ~FLAGS_18_BROKEN);
+    }
 }
 
 int combat_fighting(int index)

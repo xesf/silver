@@ -63,6 +63,12 @@ void movement_face(int object, const float point[3]);
 /* One logic tick: every walking object moves on. */
 void movement_tick(void);
 
+/* Then, once the animations' frame of this tick is known: each goes
+ * where its animation carries it. movement_root_off: not this one, this
+ * tick (it is moved by hand). */
+void movement_root_tick(void);
+void movement_root_off(int object);
+
 /* Ours, for the player's direct control: walks the object one tick's
  * way along the floor direction dx dz (any length), sliding along the
  * walk zones' edges; dx = dz = 0 stops it. */
@@ -73,6 +79,10 @@ void movement_steer_run(int object, float dx, float dz, int run);
 
 /* Whether an object's walk holds its root bone over its place. */
 int movement_holds_root(int object);
+
+/* Whether it is drawn with its root bone over its place: every character,
+ * as the place goes with the root (movement_root_tick). */
+int movement_draws_held(int object);
 
 /* The object at a pool index was freed. */
 void movement_forget(int object);

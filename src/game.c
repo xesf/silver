@@ -22,6 +22,7 @@
 #include "history.h"
 #include "particle.h"
 #include "party.h"
+#include "floatnum.h"
 #include "fxscript.h"
 #include "fxwave.h"
 #include "orbital.h"
@@ -1124,6 +1125,7 @@ static void play_tick(void)
     orbital_tick();
     psys_tick();
     potion_tick();
+    floatnum_tick();
     pie_tick();
     {
         int max_x, max_y;
@@ -1136,6 +1138,7 @@ static void play_tick(void)
     ground_tick();
     charanim_tick();
     clock_tick();
+    movement_root_tick();
     script_set_variable(SCRIPT_VAR_TICKS, script_variable(SCRIPT_VAR_TICKS) + 1);
     dialog_tick();
     door_tick();
@@ -1168,6 +1171,7 @@ static void leave_scene(int run_leave_entry)
     combat_leave_scene();
     projectile_leave_scene();
     fxscript_leave_scene();
+    floatnum_leave_scene();
     fxwave_leave_scene();
     orbital_leave_scene();
     psys_leave_scene();
@@ -1522,6 +1526,7 @@ static enum game_state in_game_tick(void)
                             (int)play.camera_y, &origin_x, &origin_y);
         textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
+    floatnum_draw();
     show_draw();
     {
         /* Ours: on a pad or the keys, the original's pointer for the thing

@@ -137,6 +137,7 @@ struct generator {
     int wait_first;                     /* ours: ticks to its first tick */
     int state;                          /* +0x04 */
     int put_any;                        /* +0x08 */
+    int sent;                           /* ours: how many came */
     int wave_start;                     /* +0x0C */
     int enemies_below;                  /* +0x10 */
     u32 flag;                           /* +0x14: a script address */
@@ -821,6 +822,7 @@ static void put_one(struct generator *g)
             ai_set_target(object, g->target_hero);
         }
         g->put_any = 1;
+        g->sent++;
         put(object + OBJECT_ID, get(object + OBJECT_ID) | TAG_FLAG | (u32)g->id << TAG_ID_SHIFT | (u32)ordinal);
         if (g->member_count < OBJECT_VIEW_MAX) {
             g->members[g->member_count++] = index;
@@ -1661,6 +1663,18 @@ void generate_tick(void)
 /* Engine function 164 (silver.exe 0x0050D8A8): f164(&table, delay), a
  * generator that starts `delay` ticks later; its handle. Not done: the
  * check that the points are on the floor (0x0050ED60, 0x0050EDD8). */
+int generate_sent(s32 handle)
+{
+    int i;
+
+    for (i = 0; i < GENERATORS_MAX; i++) {
+        if (s_gen[i].used && HANDLE_BASE + s_gen[i].id == handle) {
+            return s_gen[i].state == GEN_ALL_OUT || s_gen[i].state == GEN_GONE ? -1 : s_gen[i].sent;
+        }
+    }
+    return -1;
+}
+
 static s32 native_generate(s32 table, s32 delay, s32 c, s32 d)
 {
     struct generator *g = NULL;

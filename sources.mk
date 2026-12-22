@@ -25,7 +25,7 @@ ENGINE_SRC := \
 	src/object.c \
 	src/ai.c \
 	src/items.c src/mapscreen.c src/invpage.c \
-	src/combat.c src/magic.c src/party.c src/projectile.c src/generate.c src/lift.c src/teleport.c src/history.c src/particle.c src/fxscript.c src/gameover.c src/scroll.c src/pie.c src/piemenu.c src/show.c src/debugmenu.c \
+	src/combat.c src/magic.c src/party.c src/projectile.c src/generate.c src/lift.c src/teleport.c src/history.c src/particle.c src/floatnum.c src/fxscript.c src/gameover.c src/scroll.c src/pie.c src/piemenu.c src/show.c src/debugmenu.c \
 	src/ground.c \
 	src/treasure.c \
 	src/sceneanim.c \

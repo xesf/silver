@@ -110,14 +110,16 @@ inventory page (state 10) that opens it by touch; a party arriving by
 a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
-Next: a full play by a person, with a gamepad and by touch; how much a resisted blow hurts (statistics
-+0xA8), a bow's power; the orbs' effects on the ground (they are drawn: a sprite item's
-animation, `src/actors.c`); the rest of the player's
-magic (the bolts, the area spells, life, time and the orbs' levels are
-done; not yet acid's level 3 spread); the bosses' variants and behaviours still missing (variant
-16's fight, the tactics of behaviour 7's levels 3 and 4, a few others the log
-names); the bottle in the hand of who drinks; the model in the
-hand's second object and scale.
+Done since: the fights of Fuge, the Tarasque, the samurai imp and his
+golems, Tyronis' following, the imps that call for more, the demon's
+imps and behaviour 7's levels 3 and 4; the characters' arrival effects
+and fades; animations that carry the character (a lunge goes forward);
+the damage numbers; the immunities; Falcon against Apocalypse.
+Next: a full play by a person, with a gamepad and by touch. Small things
+left: how much a resisted blow hurts (statistics +0xA8), a bow's power,
+the orbs' effects on the ground, acid's level 3 spread, the bottle in
+the hand of who drinks, the hand's second object, the turns before a
+shot, the glow of a sealed chest, the villagers' chat.
 Result: Silver playable from start to end, as the original.
 
 ## 5. Sound and movies (most done)

@@ -117,7 +117,7 @@ input, it plays `INTRO.AVI` if there is one (state 4).
 | `0x005321BC` | `menu_line` | Type 16: a literal string in SMALFONT, 6 pixels a character, centred, shade -7. It upper-cases the text first (the call is into the encrypted runtime; SMALFONT has capitals only). |
 | `0x0053437C` | `menu_hover_sound` | Plays sound 1 when the pointer reaches a new item. |
 | `0x0053111C` | `menu_parchment_enter` | The LOAD and OPTIONS pages' open callback (`0x00530E50`): saves the palette, takes `menu.raw`'s (`g_parchment_palette` `0x006924F0`), and draws `menu.raw` (`menu_parchment_draw`, `blit_640x480`). `0x00530E80` goes back. |
-| `0x005343F4` | `native_save_menu` | Engine function 302, f302(value): keeps the value (`0x00693010`) and goes to game state 8, the save page. A save made there writes the value as the scene's act (`0x00528959`). 48 scenes call it, the save points. (Engine function 0 is `0x00514108`, a lift's +0x68 set: GoingDwn's `f0(lift, 1)`; not done.) |
+| `0x005343F4` | `native_save_menu` | Engine function 302, f302(value): keeps the value (`0x00693010`) and goes to game state 8, the save page. A save made there writes the value as the scene's act (`0x00528959`). 48 scenes call it, the save points. (Engine function 0 is `0x00514108`, a lift's +0x68 set: GoingDwn's `f0(lift, 1)`.) |
 | `0x00532E70` | `menu_save_list` | Type 5: 8 rows of the 64 slots (`0x0052874C` reads their names, EMPTY for none), the top `0x00692FC8`, the chosen `0x00692FB4`; up, down, page up, page down and home move it; a double click (25 ticks) chooses: value 5 loads, 6 saves. |
 | `0x0053352C` | `menu_save_name` | Type 6 (`draw_input_box`): a box 22 characters wide at y 32 with the name, 21 characters at most, typed in (Return ends, Backspace); with +0x16 bit 0 shown only (LOAD). |
 | `0x00534CC4` | `menu_scroll_arrow` | Type 11: a FONT glyph (7 up, 8 down) that presses DirectInput up (0xC8) or down (0xD0) while under the pointer. |
@@ -1537,10 +1537,9 @@ particles are not done.
   `particles_end` (`0x00434A0C`), 226 `char_queue_move_ahead`
   (`0x00432A20`), 234 `char_kill` (`0x00530B58`), 240 `lightning_to_char`
   (`0x0050C784`) and 291 `wander_goes_on` (`0x00510278`: 0 from states 7
-  and 4). Read, not done: 0 and 157 (a lift of GOINGDWN), 59
-  (`0x0053BB60`: a character's +0x98 and +0xA8 cleared), 107
-  (`0x004F6310`: an item's +0x16C bits cleared), 158 (a light), 217, 241
-  and 254 (`0x00503158`: it puts its weapon away).
+  and 4). 59 (`0x0053BB60`) clears a character's +0x98 and +0xA8, 107
+  (`0x004F6310`) an item's +0x16C bits, 254 (`0x00503158`) puts its
+  weapon away.
 - The missiles: a bow looses (`char_shoot_tick` `0x004D0EC0`) and a
   thrown weapon leaves (`char_throw_tick` `0x004D217C`) at the fire
   frame of general animation 0x2F "bowshoot" or 0x7F "throw", or 0x3C to
@@ -2512,8 +2511,63 @@ that walked its AI list to the end goes on (`0x00511710`).
   kind, 224 the item or the best below it, 142 empties the party's pie,
   107 clears an item's flags, 163 selects one, 12 is 13 with the point
   in floats, 31 casts at a point, 115 and 59 clear fields.
+- 157 (`lift_new` `0x005138B0`) and 0 (`lift_set_68`): GOINGDWN's lift,
+  a model that the animation "liftdwna" moves; whoever stands on it goes
+  with its bone 1 (`lift_carry` `0x0051401C`).
 - Not done: 68 (`0x0051DF48`, the history's records dropped), 158
   (`0x004204F4`, a light), 217 (`0x004E04C0`, a character out of its
-  side's list: the raft), 157 and 0 (GOINGDWN's lift: a model the
-  animation "liftdwna" moves, its riders' height that of its bone 1,
-  `0x0051401C`), 170's glow on a sealed chest (`0x004E9978`).
+  side's list: the raft), 170's glow on a sealed chest (`0x004E9978`).
+
+## Animations that carry, special moves, numbers
+
+- `char_move_with_root` (`0x004DC3C4`): what the root bone went this
+  tick (`char_root_step` `0x004DE37C`) is added to the character's
+  place, whatever it plays; walls (`char_push_walls` `0x004CBC20`) and
+  the others (`char_push_others` `0x004DC0C0`) stop it. Ours: the edge
+  of the walk zones, and one nearer than both widths.
+- The special moves' animations: 20 flash, 21 fatal, 22 cutter (500
+  ahead), 23 dethspin (590), 24 tumble (600), 25 laters, 26 2hurrica,
+  27 armaged. Falcon (24) is how Apocalypse is reached the second time:
+  S_THRONE empties the party's pie (function 142), NETHER gives
+  Nemesis' double his sword and shield and Falcon, and shows its scroll
+  as the fight starts; the ledge on the left is 490 from him.
+- Statistics +0x6C are the damage kinds that do nothing to a character:
+  its script sets them (a fire sprite 1, the blue draco 2, Fuge 8).
+- Numbers: `char_show_damage` (`0x0048B690`) puts the damage over the
+  character (`damage_number_new` `0x00455DE4`, 60 ticks, a pixel up
+  every 4), in MEDFONT (bank 29), whose frames are sets of eleven: 11
+  over 75 % of the hit points left, 22 over 50, 33 over 25, 44; not two
+  within 10 ticks but the last. `char_show_amount` (`0x00524E58`) is
+  what food (22) and potions (55 magic) gave. CRITICAL (bank 6): 0 and 1
+  a critical hit on a hero or another; 2 to 5 not known.
+
+## The other fights
+
+- Variant 14 (`ai_variant_teleport` `0x0040AAF0`; Fuge, the palaces'
+  flayers): parameters 1 the points, 3 how many, 4 and 5 its effects, 6
+  how near, 7 the chance, 9 how often it looks. Its point is the one
+  farthest from the nearest hero (`0x0040B430`); general animations 142
+  and 141.
+- Variant 8 (`ai_variant_tarasque` `0x00409F3C`, ai_tarra.c): 0 the
+  first wait, 1 how long it fights, 2 its rest, 3 the kinds it is weak to
+  while it gathers its spell (animation 57; a blow stops it, and every
+  second time it drops the Bronze Key), then stomps (58, move 16, twice
+  the strength).
+- Variant 13 (`ai_variant_resurrect` `0x004B16B0`, ai_res.c): SCREEN2's
+  samurai imp, unseen, raises the golems. A character with +0x20 bit
+  0x01000000 (the golem's script) dies by `char_break` (`0x004D9A5C`):
+  while the raiser is about and it has not fallen statistics +0xA4
+  times, it lies broken (+0x18 bit 0x02000000), its hit points halved
+  each time, until raised (`0x004D9C6C`, animation 113).
+- Variant 15 (`ai_variant_follow` `0x004B2030`, ai_follw.c): Tyronis.
+- Behaviour 3 (`ai_summon` `0x004B1210`): a generator of its own, 1 its
+  table, 2 how near a foe must be; animation 91 as it calls.
+- Behaviour 7's level 3 (`0x00497344`) goes round its target, 450 to 650
+  out (`ai_way_round` `0x00496B68`), while it is looked at
+  (`ai_target_looks` `0x0048F1E8`, cosine 0.352), and strikes from
+  behind, with a taunt (30 or 37); level 4 (`0x004963A8`) stands, runs
+  700 away when looked at from nearer than 500, else attacks 30 times in
+  101 a tick.
+- The demon's strike on the ground (`demon_strike_ground` `0x0042380C`)
+  calls an imp (template 100), or a winged one (105), 80 ticks later at
+  one of 13 points (`0x005654D0`).

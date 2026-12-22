@@ -113,6 +113,12 @@ void combat_stop(int index);
 /* Whether it plays its death (ours: it leaves the game after). */
 int combat_dying(int index);
 
+/* silver.exe 0x004D9A5C: whether it lies broken, to be raised (a golem
+ * while an enemy that raises them is about, ai_raiser), and its raising
+ * (0x004D9C6C: OBJECT_FLAGS_18's FLAGS_18_BROKEN cleared). */
+int combat_broken(int index);
+void combat_mend(int index);
+
 /* Whether it is in a fight. */
 int combat_fighting(int index);
 

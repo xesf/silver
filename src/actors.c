@@ -17,6 +17,7 @@
 #include "movement.h"
 #include "object.h"
 #include "items.h"
+#include "lift.h"
 #include "pie.h"
 #include "projectile.h"
 #include "psys.h"
@@ -79,7 +80,8 @@ struct drawn {
 
 #define GROUND_FIRST OBJECT_VIEW_MAX
 #define SHOT_FIRST (GROUND_FIRST + GROUND_MAX)  /* then a shot in flight (projectile_view) */
-#define DRAWN_MAX (SHOT_FIRST + PROJECTILE_VIEWS)
+#define LIFT_FIRST (SHOT_FIRST + PROJECTILE_VIEWS)      /* then a lift (lift_view) */
+#define DRAWN_MAX (LIFT_FIRST + LIFT_VIEWS)
 #define ARROW_LONG 60.0f                /* ours: an arrow, a line this long */
 #define ARROW_SHADE 22                  /* ours: its colour, of the fixed 32 */
 #define DEGREES_RADIAN 0.017453292f
@@ -109,6 +111,15 @@ static int view_of(int index, struct object_view *v, char *name, size_t size)
 
     if (index < GROUND_FIRST) {
         return object_view(index, v);
+    }
+    if (index >= LIFT_FIRST) {
+        const struct anim *a;
+        float frame;
+
+        v->angle = 0;
+        v->hero = 0;
+        v->hidden = 0;
+        return lift_view(index - LIFT_FIRST, &v->name, v->position, &a, &frame);
     }
     if (index >= SHOT_FIRST) {
         struct projectile_view p;
@@ -378,7 +389,7 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         float frame;
 
         psys_draw_past(order[i].depth);
-        if (order[i].index >= SHOT_FIRST ? draw_arrow(order[i].index - SHOT_FIRST, cam, target)
+        if (order[i].index >= LIFT_FIRST ? 0 : order[i].index >= SHOT_FIRST ? draw_arrow(order[i].index - SHOT_FIRST, cam, target)
             : order[i].index >= GROUND_FIRST && draw_sprite_item(order[i].index - GROUND_FIRST, cam, target)) {
             if (target->drawn_x0 < target->drawn_x1) {
                 s_drawn[order[i].index].x0 = target->drawn_x0;
@@ -397,7 +408,12 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         if (!view_of(order[i].index, &v, name, sizeof(name)) || v.hidden || (c = cast_for(v.name)) == NULL) {
             continue;
         }
-        if (order[i].index >= GROUND_FIRST) {
+        if (order[i].index >= LIFT_FIRST) {
+            const char *model;
+            float at[3];
+
+            lift_view(order[i].index - LIFT_FIRST, &model, at, &a, &frame);
+        } else if (order[i].index >= GROUND_FIRST) {
             a = NULL;
             frame = STANDING_FRAME;
         } else if (!charanim_playing(order[i].index, &a, &frame)
@@ -408,7 +424,7 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
             frame = STANDING_FRAME;
         }
         render3d_pose_held(&c->model, a, frame, c->bones,
-                           order[i].index < GROUND_FIRST && movement_holds_root(order[i].index));
+                           order[i].index < GROUND_FIRST && movement_draws_held(order[i].index));
         render3d_place(place, v.position, v.angle);
         {
             /* The character and what it holds, sorted as one. */

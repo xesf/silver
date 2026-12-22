@@ -3,12 +3,17 @@
  */
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
+#include "charanim.h"
+#include "clock.h"
 #include "lift.h"
 #include "object.h"
 #include "script.h"
 
+#define NATIVE_LIFT_GO 0                /* 0x00514108 */
+#define NATIVE_LIFT_NEW 157             /* 0x005138B0 */
 #define NATIVE_LIFT_MOVE 148
 #define NATIVE_LIFT_RIDE 225
 #define NATIVE_LIFT_OFF 252
@@ -137,8 +142,117 @@ static s32 native_lift_off(s32 rider, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* ---- the lift that is a model of its own (lift.c 0x005138B0) ---- */
+
+#define MODEL_LIFTS 2                   /* ours: in a scene */
+#define MODEL_LIFT_HANDLE 0x4C460000    /* ours: "LF", and its place */
+#define MODEL_LIFT_NAME 40
+#define MODEL_LIFT_REACH 200.0f         /* ours, for the floor face it stands on (+0x74) */
+#define LIFT_BONE 1                     /* 0x0051401C: its riders' height is this bone's */
+static struct model_lift {
+    int used, goes;                     /* +0x68 */
+    char name[MODEL_LIFT_NAME];
+    float at[3];
+    int anim;                           /* +0x84 */
+    float since;                        /* the clock as it set off */
+} s_model_lifts[MODEL_LIFTS];
+
+/* f157(name, &point, a, animation), a lift of the model `name`, moved by
+ * the animation once engine function 0 sets it going. */
+static s32 native_lift_new(s32 name, s32 point, s32 a, s32 anim)
+{
+    const char *n = script_string((u32)name);
+    const u8 *p = script_memory((u32)point, 12);
+    struct model_lift *l;
+    int i, k;
+
+    (void)a;
+    for (i = 0; i < MODEL_LIFTS && s_model_lifts[i].used; i++) {
+    }
+    if (n == NULL || p == NULL || i == MODEL_LIFTS) {
+        slv_log("lift: engine function %d refused\n", NATIVE_LIFT_NEW);
+        return 0;
+    }
+    l = &s_model_lifts[i];
+    memset(l, 0, sizeof(*l));
+    l->used = 1;
+    snprintf(l->name, sizeof(l->name), "%s", n);
+    for (k = 0; k < 3; k++) {
+        l->at[k] = (float)(s32)rd_u32(p + 4 * k);
+    }
+    l->anim = anim;
+    return MODEL_LIFT_HANDLE + i;
+}
+
+/* silver.exe 0x00514108 lift_set_68: f0(lift, value), 1 sets it going. */
+static s32 native_lift_go(s32 lift, s32 value, s32 c, s32 d)
+{
+    int i = lift - MODEL_LIFT_HANDLE;
+
+    (void)c;
+    (void)d;
+    if (i < 0 || i >= MODEL_LIFTS || !s_model_lifts[i].used) {
+        slv_log("Ensure Failed. (lift_object_p != NULL)\n");
+        return 0;
+    }
+    s_model_lifts[i].goes = value;
+    s_model_lifts[i].since = g_clock;
+    return 0;
+}
+
+int lift_view(int i, const char **name, float at[3], const struct anim **anim, float *frame)
+{
+    const struct model_lift *l;
+    const struct anim *a;
+
+    if (i < 0 || i >= MODEL_LIFTS || !s_model_lifts[i].used) {
+        return 0;
+    }
+    l = &s_model_lifts[i];
+    a = charanim_get(l->anim);
+    *name = l->name;
+    memcpy(at, l->at, sizeof(l->at));
+    *anim = a;
+    *frame = a == NULL || !l->goes ? 0 : SLV_MIN(g_clock - l->since, (float)(a->frames - 1));
+    return 1;
+}
+
+/* silver.exe 0x0051401C: who stands on it goes down with it. */
+static void model_lift_tick(struct model_lift *l)
+{
+    const struct anim *a = charanim_get(l->anim);
+    struct anim_bone now[LIFT_BONE + 1], was[LIFT_BONE + 1];
+    float frame = g_clock - l->since, down;
+    int i, b;
+
+    if (!l->goes || a == NULL || frame > (float)(a->frames - 1)) {
+        return;
+    }
+    anim_pose(a, frame, now, LIFT_BONE + 1);
+    anim_pose(a, SLV_MAX(frame - CLOCK_STEP, 0.0f), was, LIFT_BONE + 1);
+    for (b = 0, down = 0; b <= LIFT_BONE; b++) {
+        down += now[b].has_position ? now[b].position[1] - was[b].position[1] : 0;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        struct object_view v;
+        float dx, dz;
+
+        if (!object_view(i, &v)) {
+            continue;
+        }
+        dx = v.position[0] - l->at[0];
+        dz = v.position[2] - l->at[2];
+        if (dx * dx + dz * dz < MODEL_LIFT_REACH * MODEL_LIFT_REACH) {
+            v.position[1] += down;
+            object_place(i, v.position, v.angle);
+        }
+    }
+}
+
 void lift_init_natives(void)
 {
+    script_set_native(NATIVE_LIFT_NEW, native_lift_new);
+    script_set_native(NATIVE_LIFT_GO, native_lift_go);
     script_set_native(NATIVE_LIFT_MOVE, native_lift_move);
     script_set_native(NATIVE_LIFT_RIDE, native_lift_ride);
     script_set_native(NATIVE_LIFT_OFF, native_lift_off);
@@ -192,6 +306,11 @@ void lift_tick(void)
 {
     int i;
 
+    for (i = 0; i < MODEL_LIFTS; i++) {
+        if (s_model_lifts[i].used) {
+            model_lift_tick(&s_model_lifts[i]);
+        }
+    }
     for (i = 0; i < LIFTS_MAX; i++) {
         if (s_lifts[i].moving) {
             if (object_address(i) == 0) {
@@ -215,4 +334,5 @@ void lift_tick(void)
 void lift_leave_scene(void)
 {
     memset(s_lifts, 0, sizeof(s_lifts));
+    memset(s_model_lifts, 0, sizeof(s_model_lifts));
 }

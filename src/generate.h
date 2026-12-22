@@ -25,6 +25,10 @@ int generate_group_done(s32 group);
 /* The scene is left: the generators go with its objects. */
 void generate_leave_scene(void);
 
+/* How many a generator (engine function 164's handle) has sent so far;
+ * -1 when it is gone or all its waves are out. */
+int generate_sent(s32 handle);
+
 void generate_init_natives(void);
 void generate_free_natives(void);
 
