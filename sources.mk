@@ -15,6 +15,7 @@ ENGINE_SRC := \
 	src/datafiles.c \
 	src/text.c \
 	src/font.c \
+	src/credits.c \
 	src/menu.c \
 	src/object.c \
 	src/ai.c \

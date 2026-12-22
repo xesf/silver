@@ -17,11 +17,12 @@ enum game_state {
     GAME_STATE_LEAVE_GAME = 5,
     GAME_STATE_IN_GAME_MENU = 6,    /* Escape in the game: load, options, quit */
     GAME_STATE_START_LOADED = 7,    /* a loaded game: no fade */
-    GAME_STATE_SAVE_MENU = 8,       /* the save page (engine function 0) */
+    GAME_STATE_SAVE_MENU = 8,       /* the save page (engine function 302) */
     GAME_STATE_PLAY_SMACKER = 9,    /* a Smacker cut scene, then the game */
     GAME_STATE_INVENTORY = 10,      /* the inventory page, then the game or the map */
     GAME_STATE_MAP = 11,            /* the map of Jarrah, then the game */
     GAME_STATE_PLAY_GAME_AVI = 12,  /* an AVI, then the game */
+    GAME_STATE_CREDITS = 14,        /* the credits, then the game is left (credits.h) */
     GAME_STATE_NEW_GAME = 15,
     GAME_STATE_PLAY_DEFAULT_AVI = 16 /* the intro at the start, then the main menu */
 };

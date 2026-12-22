@@ -18,6 +18,7 @@
 #define SLV_CONTROL_H
 
 enum control_mode {
+    CONTROL_0 = 0,              /* no name in the original; the game's end (0x00540CC0) */
     CONTROL_USER = 1,           /* IC_USER: the player */
     CONTROL_2 = 2,              /* no name in the original; the scripts' cutscenes */
     CONTROL_3 = 3,              /* no name in the original */

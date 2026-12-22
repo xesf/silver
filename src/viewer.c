@@ -14,6 +14,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include "credits.h"
 #include "anim.h"
 #include "background.h"
 #include "camera.h"
@@ -268,7 +269,7 @@ int viewer_list(void)
         background_free(&bg);
     }
     printf("%d hotspots, %d with a number outside %d .. %d\n", spots, odd, SPOT_ID_FIRST, SPOT_ID_LAST);
-    return s_list.count > 0 ? 0 : 1;
+    return s_list.count > 0 && credits_check() == 0 ? 0 : 1;
 }
 
 int viewer_run(const struct viewer_options *opt)

@@ -44,6 +44,7 @@
 #include "combat.h"
 #include "scroll.h"
 #include "control.h"
+#include "credits.h"
 #include "dialog.h"
 #include "movement.h"
 #include "ground.h"
@@ -382,6 +383,8 @@ static s32 native_save_menu(s32 act, s32 b, s32 c, s32 d);
 #define NATIVE_SAVE_MENU 302    /* 0x005343F4 native_save_menu */
 #define NATIVE_PLAY_SMACKER 203 /* 0x0041DA5C */
 #define NATIVE_PLAY_AVI 204     /* 0x0041DA90 */
+#define NATIVE_GAME_END 38      /* 0x00540C30 */
+static s32 native_game_end(s32 a, s32 b, s32 c, s32 d);
 static void set_bright_palette(void);
 
 #define NATIVE_EXIT_SCENE 230   /* 0x004BAC00 */
@@ -472,6 +475,7 @@ static void play_set_natives(void)
     script_set_native(NATIVE_PLAY_SMACKER, native_play_smacker);
     script_set_native(NATIVE_PLAY_AVI, native_play_avi);
     script_set_native(NATIVE_SAVE_MENU, native_save_menu);
+    script_set_native(NATIVE_GAME_END, native_game_end);
 }
 
 /* game_options.scene */
@@ -1477,9 +1481,9 @@ static enum game_state in_game_tick(void)
         enum game_state next = play.next_state;
 
         play.next_state = (enum game_state)0;
-        if (!g.window) {
+        if (!g.window && next != GAME_STATE_CREDITS) {
             /* Ours: a --shot run (the test routes) skips cut scenes, so
-             * that a route's ticks stay the game's. */
+             * that a route's ticks stay the game's; the credits end it. */
             slv_log("state %d (%s) skipped (--shot)\n", (int)next, play.cut_scene_name);
             return GAME_STATE_IN_GAME;
         }
@@ -1639,6 +1643,41 @@ static enum game_state start_loaded_tick(void)
     }
     set_bright_palette();
     return GAME_STATE_IN_GAME;
+}
+
+/* silver.exe 0x00540C30: f38(), the game's end: the palettes black, no
+ * control, and 0x00693618 = 4, which the scene change (0x004453F8)
+ * turns into game state 14, the credits. */
+static s32 native_game_end(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a, (void)b, (void)c, (void)d;
+    control_set(CONTROL_0);
+    snprintf(play.cut_scene_name, sizeof(play.cut_scene_name), "credits");
+    play.next_state = GAME_STATE_CREDITS;
+    return 0;
+}
+
+/* Game state 14 (silver.exe 0x00540CD4): the credits, then the game is
+ * left. Any confirm, cancel or tap skips them (ours). */
+static enum game_state credits_state_tick(void)
+{
+    static int started;
+
+    if (!started) {
+        u8 black[768];
+
+        memset(black, 0, sizeof(black));
+        screen_set_palette(black);
+        credits_start();
+        started = 1;
+    }
+    if (credits_tick(input_pressed(INPUT_CONFIRM) || input_pressed(INPUT_CANCEL)
+                     || input_pressed(INPUT_POINTER_PRIMARY))) {
+        screen_draw_bars();
+        return GAME_STATE_CREDITS;
+    }
+    started = 0;
+    return GAME_STATE_LEAVE_GAME;
 }
 
 /* ---- cut scenes --------------------------------------------------------- */
@@ -1867,6 +1906,9 @@ static void game_state_step(void)
         break;
     case GAME_STATE_LEAVE_GAME:
         g.state = game_leave();
+        break;
+    case GAME_STATE_CREDITS:
+        g.state = credits_state_tick();
         break;
     case GAME_STATE_QUIT:
         g.running = 0;

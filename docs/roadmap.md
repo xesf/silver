@@ -90,15 +90,27 @@ the Bone Key to Atro, where the Dead Queen falls in ATRO8 and ATRO10's
 teleport pads lead down to the light orb. With all eight, act 9 at the
 camp: the Duke's news of Metalon, Glass' offer, the choice of two
 companions and the beam to Metalon; Metalon's guards, the maze around
-BLACK_2's canal and its far-bank archers (magic), toward BLOODFAL.
+BLACK_2's canal and its far-bank archers (magic), the Anelectus from
+KINGHD_3 and the blood falls drained, Rend in BLACJOHN, the palace's
+gate, S_ROOM_2's levers and cell, S_ROOM_3's teleport, the throne room:
+Silver's bolt at William, Silver and his orb beaten; Nether, where
+Apocalypse flies in, talks and fights (variant 19: its flight in and
+landing done, its fight on the ground as the hounds'); the outro: the
+heroes brought back (engine function 221), the run from the collapsing
+palace, the ship and OUTCOMP.AVI, engine function 38 and the credits
+(game state 14: the pictures of levels/credit at their lines, the music;
+not the text, which is only in the program), then the main menu. So
+the story plays from start to end, by hand with save points.
 
 The map of Jarrah and its travel (game state 11) are done, and the
 inventory page (state 10) that opens it by touch; a party arriving by
 a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
-Next: that stretch in the test route; Metalon's blood falls and the end;
-the orbs drawn on the ground (sprites/orbs.SPR); the rest of the player's
+Next: that stretch in the test route, one route from the start to the
+end; Apocalypse's fight (states 11 to 28: the platforms, the bolts, the
+fires) and Rend's variant 18; the orbs drawn on the ground
+(sprites/orbs.SPR); the rest of the player's
 magic (the bolts are done: an attack with an orb readied casts at the
 nearest foe; not yet the casts at oneself or a friend, life and time,
 0x005228C4, nor acid's level 3 spread); the bosses' variants and behaviours still missing (variant
