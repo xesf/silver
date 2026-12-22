@@ -38,9 +38,9 @@ What each device does:
 | Use, talk, take, a lever, a door | A | click it | Enter, Space | tap it |
 | Choose a hero | d-pad | click the hero | Tab, 1 to 3, `'` | tap the hero |
 | Item ring | Y | right click | I | hold a finger still |
-| The stance | hold R2 | hold Shift (or Ctrl, not on a Mac) | hold Shift | hold one finger, act with a second |
+| The stance | hold R2 or L2 | hold Shift (or Ctrl, not on a Mac) | hold Shift | hold one finger, act with a second |
 | Attack, in the stance | X | click | X | tap |
-| Lunge, slices, backslash | flick a stick | drag | arrows | swipe |
+| Lunge, slices, backslash | flick a stick, d-pad | drag | arrows | swipe |
 | Special move, cast at oneself | hold X | hold the button | hold X | hold the second finger still |
 | Dodge / shield | B / hold R1 | right click / hold it | Escape / Page Down | tap / hold a third finger |
 | A foe, without the stance | X | | X | tap it: a blow, or the hero runs to it |
@@ -69,8 +69,8 @@ Direct control instead of click to move:
 | Use, talk, pick up (the focused thing, marked by the original's pointer for it) | A |
 | Next / previous thing in reach | R1 / L1 (when not fighting) |
 | Inventory, equipment | Y |
-| Combat stance (the original's Ctrl) | hold R2 |
-| Swipes, lunge, backslash (in stance) | flick the right stick left / right / up / down |
+| Combat stance (the original's Ctrl) | hold R2 or L2 |
+| Swipes, lunge, backslash (in stance) | flick either stick, or press the d-pad, left / right / up / down |
 | Quick slash (in stance) | X |
 | Special move (in stance) | hold X (a scroll readied, a sword in hand) |
 | Cast at oneself (in stance) | hold X (an orb in hand): the area spell; life goes to the hero who needs it most, time quickens the caster (an attack with it slows a foe) |

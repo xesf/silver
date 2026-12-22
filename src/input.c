@@ -135,16 +135,18 @@ static void read_pads(void)
         if (b & (1u << PAD_B)) s_pad_down |= 1u << INPUT_CANCEL;
         if (b & (1u << PAD_Y)) s_pad_down |= 1u << INPUT_INVENTORY;
         if (b & (1u << PAD_X)) s_pad_down |= 1u << INPUT_ATTACK;
-        if (b & (1u << PAD_R2)) s_pad_down |= 1u << INPUT_STANCE;
+        if (b & (1u << PAD_R2 | 1u << PAD_L2)) s_pad_down |= 1u << INPUT_STANCE;
         if (b & (1u << PAD_R3)) s_pad_down |= 1u << INPUT_TOGGLE_VIEW;
         if (b & (1u << PAD_L3)) s_pad_down |= 1u << INPUT_DEBUG;
         if (b & (1u << PAD_SELECT)) s_pad_down |= 1u << INPUT_MAP;
         if (b & (1u << PAD_R1)) s_pad_down |= 1u << INPUT_PAGE_NEXT;
         if (b & (1u << PAD_L1)) s_pad_down |= 1u << INPUT_PAGE_PREV;
         if (b & (1u << PAD_START)) s_pad_down |= 1u << INPUT_MENU;
-        if (b & (1u << PAD_RIGHT)) s_pad_down |= 1u << INPUT_HERO_NEXT;
-        if (b & (1u << PAD_LEFT)) s_pad_down |= 1u << INPUT_HERO_PREV;
-        if (b & (1u << PAD_UP)) s_pad_down |= 1u << INPUT_HERO_ALL;
+        if (!(b & (1u << PAD_R2 | 1u << PAD_L2))) {     /* in the stance they are its moves */
+            if (b & (1u << PAD_RIGHT)) s_pad_down |= 1u << INPUT_HERO_NEXT;
+            if (b & (1u << PAD_LEFT)) s_pad_down |= 1u << INPUT_HERO_PREV;
+            if (b & (1u << PAD_UP)) s_pad_down |= 1u << INPUT_HERO_ALL;
+        }
         walk = stick(pad.axes[PAD_AXIS_LX], pad.axes[PAD_AXIS_LY], &mx, &my);
         analog |= walk > 0;
         if (walk >= STICK_RUN) s_pad_down |= 1u << INPUT_RUN;

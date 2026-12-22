@@ -350,7 +350,7 @@ static int swipe_kind(int index)
 }
 
 /* Ours (docs/controls.md): X attacks ahead. In the stance (R2, Ctrl)
- * the hero stands; a flick of either stick (the arrows) left or right
+ * the hero stands; a flick of either stick (the d-pad, the arrows) left or right
  * slices, up lunges, down slices turning; X attacks, B (Escape) dodges
  * back. The pointer: a click attacks toward the point, a drag is a move,
  * held still the special move. 1 when the hero is held. */
@@ -408,6 +408,10 @@ static int attack(int index)
     if (x * x + y * y < g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y) {
         x = g_input.move_x;
         y = g_input.move_y;
+    }
+    if (x == 0 && y == 0) {             /* the d-pad */
+        x = (float)((input_down(INPUT_RIGHT) != 0) - (input_down(INPUT_LEFT) != 0));
+        y = (float)((input_down(INPUT_DOWN) != 0) - (input_down(INPUT_UP) != 0));
     }
     if (g_input.swipe_x != 0 || g_input.swipe_y != 0) {
         kind = swipe_kind(index);

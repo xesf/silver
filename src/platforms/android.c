@@ -80,6 +80,7 @@ static u32 s_pad_tapped;    /* pressed since the last poll */
 static u32 s_pad_hat;       /* the d-pad, when it comes as a hat */
 static float s_axes[PAD_AXIS_COUNT];
 static int s_pad_seen;      /* a gamepad event came: pad 0 is there */
+#define TRIGGER_DOWN 0.25f  /* a trigger pulled this far is down */
 
 static int pad_button(int32_t code)
 {
@@ -294,10 +295,10 @@ int platform_pad_state(int index, struct pad_state *out)
     for (a = 0; a < PAD_AXIS_COUNT; a++) {
         out->axes[a] = to_axis(s_axes[a]);
     }
-    if (s_axes[PAD_AXIS_L2] > 0.5f) {
+    if (s_axes[PAD_AXIS_L2] > TRIGGER_DOWN) {
         out->buttons |= 1u << PAD_L2;
     }
-    if (s_axes[PAD_AXIS_R2] > 0.5f) {
+    if (s_axes[PAD_AXIS_R2] > TRIGGER_DOWN) {
         out->buttons |= 1u << PAD_R2;
     }
     out->connected = 1;
