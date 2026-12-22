@@ -14,6 +14,7 @@
 #include "control.h"
 #include "dialog.h"
 #include "generate.h"
+#include "magic.h"
 #include "movement.h"
 #include "object.h"
 #include "particle.h"
@@ -91,6 +92,9 @@
 #define FULL_TURN_DEGREES 360
 #define PART_70_HIT_LAST 0x144          /* who hit it last (0x004D8CCC) */
 #define BEHAVIOUR_SWAP 4                /* changes weapon by the distance (0x0040DCB0) */
+#define BEHAVIOUR_GUARD 5               /* challenges who comes, before it fights (0x004A85A0) */
+#define STATE_GUARD 255                 /* the challenge plays */
+#define BEHAVIOUR_AREA 6                /* casts its orb about it (0x00495A60) */
 #define BEHAVIOUR_BORED 11              /* fidgets (0x0049CC80) */
 #define BEHAVIOUR_COMBAT 7              /* fights the target behaviour 0 chose */
 #define BEHAVIOUR_WAYPOINTS 10          /* walks or flies between waypoints */
@@ -123,12 +127,14 @@ enum {
 #define ACTION_ANIM 3                   /* the name's address, the handle (set by f263) */
 #define ACTION_WAIT_WORD 4              /* until the word at the address is set */
 #define ACTION_WAIT 5                   /* ticks */
-#define ACTION_6 6                      /* its argument turned into +8 at f263 (0x004A96E0) */
+#define ACTION_GOTO 6                   /* a place in the list, turned into +8 at f263 (0x004A96E0) */
 #define ACTION_AGAIN 7                  /* the list from its start */
 #define ACTION_END 8                    /* the list's end */
+#define ACTION_CHAT 9                   /* the address of a variable holding the other */
 #define ACTION_FLY 10                   /* x y z */
 #define ACTION_WAIT_RANDOM 11           /* from, to */
 #define ACTION_MOVE 12                  /* a move (combat.h's kinds) toward ahead */
+#define ACTION_FLY_TABLE 13             /* as ACTION_WALK_TABLE, by air */
 #define ACTION_F34 14
 #define ACTION_F32 15
 #define ACTION_SET_WORD 16              /* address, value */
@@ -136,6 +142,7 @@ enum {
 #define ACTION_VANISH 19                /* charfx.c's 0x004E7D30: it goes from sight */
 #define ACTION_APPEAR 20                /* 0x004E7E7C: it comes back into sight */
 #define ACTION_VANISH_FLAG 0x40u        /* the +0x18 bit it sets (FLAGS_18_UNSEEN) */
+#define ACTION_SHOOT 23                 /* at its target */
 #define ACTION_START_MASK 24
 #define ACTION_STOP_MASK 25
 #define ACTION_SET_LEVEL 26
@@ -143,10 +150,13 @@ enum {
 #define ACTION_ANIM_28 28               /* an animation's name turned into +0xC at f263 */
 #define ACTION_WALK_TO_OBJECT 29        /* the address of a variable holding it */
 #define ACTION_F81 30
+#define ACTION_TURN_TABLE 31            /* count, table, in turn */
 #define ACTION_F75 32
 #define ACTION_F236 33
 #define ACTION_SOUND 34                 /* engine function 149 */
 #define ACTION_LEAVE 35                 /* the character is freed */
+#define ACTION_FACE_TARGET 36
+#define ACTION_DROP 38                  /* an item index */
 #define ACTION_PICK_UP 37               /* the address of a variable holding an item on the ground */
 #define LEAVING_MAX 8                   /* ours: characters freed at the tick's end */
 #define ACTION_ANIM_HANDLE 2            /* action 3's argument */
@@ -165,6 +175,7 @@ static const u8 ACTION_ARGS[ACTION_KINDS] = {
 
 /* The statistics it reads (part +0x6C). */
 #define STATS_POWER 0x30                /* not named: the weakest and strongest go by it */
+#define STATS_WIDTH_AI 0x34             /* half its box */
 #define STATS_SIGHT 0x3C                /* how far it sees, in its field of view */
 #define STATS_HEARING 0x40              /* how far it senses all round */
 #define STATS_VIEW 0x90                 /* half its field of view, in degrees */
@@ -248,6 +259,7 @@ enum {
 #define NATIVE_32 32                    /* 0x004307B0 */
 #define NATIVE_34 34                    /* 0x004308E0 */
 #define NATIVE_ARRIVED 37               /* 0x0042FFCC */
+#define NATIVE_DROP_ITEM 20             /* 0x005003B4 */
 #define NATIVE_FACE_POINT 54            /* 0x0042EDCC */
 #define NATIVE_75 75                    /* 0x0042DDE8 */
 #define NATIVE_81 81                    /* 0x0048DFC0 */
@@ -661,15 +673,14 @@ static int action_set_word(u32 object, u32 action)
 /* silver.exe 0x004AC844: walks to one of a table of points (count,
  * table of x y z, in turn when the third argument is set, else at
  * random). */
-static int action_walk_table(u32 object, u32 action)
+static u32 table_point(u32 object, u32 action)
 {
     u32 record = record_of(object, BEHAVIOUR_LIST);
     s32 count = (s32)arg(action, 1);
     s32 i;
-    u32 point;
 
     if (count <= 0) {
-        return 1;
+        return 0;
     }
     if (arg(action, 3) == 0) {
         i = clock_random_range(0, count);
@@ -677,8 +688,91 @@ static int action_walk_table(u32 object, u32 action)
         i = ((s32)rd(record + REC13_POINT) + 1) % count;
     }
     wr(record + REC13_POINT, (u32)i);
-    point = arg(action, 2) + 12 * (u32)i;
-    script_call(NATIVE_WALK_TO, (s32)object, (s32)rd(point), (s32)rd(point + 4), (s32)rd(point + 8));
+    return arg(action, 2) + 12 * (u32)i;
+}
+
+static int action_walk_table(u32 object, u32 action)
+{
+    u32 point = table_point(object, action);
+
+    if (point != 0) {
+        script_call(NATIVE_WALK_TO, (s32)object, (s32)rd(point), (s32)rd(point + 4), (s32)rd(point + 8));
+    }
+    return 1;
+}
+
+/* silver.exe 0x004ABFB8: the same, flown to (functions 197, 198). */
+static int action_fly_table(u32 object, u32 action)
+{
+    u32 point = table_point(object, action);
+
+    if (point != 0) {
+        script_call(NATIVE_FLY_START, (s32)object, 0, 0, 0);
+        script_call(NATIVE_FLY_TO, (s32)object, 0, (s32)point, 0);
+    }
+    return 1;
+}
+
+/* silver.exe 0x004AEB88: the same, turned to (function 29); done when
+ * it stands (0x004AED6C). */
+static int action_turn_table(u32 object, u32 action)
+{
+    u32 point = table_point(object, action);
+
+    if (point != 0) {
+        script_call(NATIVE_FACE_POINT, (s32)object, (s32)rd(point), (s32)rd(point + 4), (s32)rd(point + 8));
+    }
+    return 1;
+}
+
+/* silver.exe 0x004AB354: on at another place of the list. */
+static int action_goto_tick(u32 object, u32 action)
+{
+    if (arg(action, 2) == 0) {
+        return action_next(object, action);
+    }
+    wr(record_of(object, BEHAVIOUR_LIST) + REC13_ACTION, arg(action, 2));
+    return 1;
+}
+
+/* silver.exe 0x004AD7B0 (it shoots) and 0x004AF5E4 (it turns): at its
+ * target (AI +0x9E4), waiting while it has none ("ai_script: ai_fire");
+ * done when it stands again (0x004AD9A8). */
+static int action_shoot(u32 object, u32 action)
+{
+    u32 target = rd(block_of(object) + AI_TARGET);
+    int them = target != 0 ? object_index(target) : -1;
+
+    (void)action;
+    if (them < 0) {
+        return 0;
+    }
+    combat_shoot(object_index(object), them);
+    return 1;
+}
+
+static int action_face_target(u32 object, u32 action)
+{
+    struct object_view v;
+    u32 target = rd(block_of(object) + AI_TARGET);
+
+    (void)action;
+    if (target == 0 || !object_view(object_index(target), &v)) {
+        return 0;
+    }
+    movement_face(object_index(object), v.position);
+    return 1;
+}
+
+static int action_stands_tick(u32 object, u32 action)
+{
+    return rd(object + OBJECT_STATE) == OBJECT_STANDING ? action_next(object, action) : 0;
+}
+
+/* silver.exe 0x004AFB80: it drops an item it holds (function 20). */
+static int action_drop_item(u32 object, u32 action)
+{
+    script_call(NATIVE_DROP_ITEM, (s32)object, (s32)arg(action, 1), 0, 0);
     return 1;
 }
 
@@ -866,7 +960,16 @@ static const struct {
     { ACTION_F236, action_f236, action_next },
     { ACTION_SOUND, action_sound, action_next },
     { ACTION_PICK_UP, action_pick_up, action_pick_up_tick },
-    { ACTION_LEAVE, action_leave, action_wait_forever }
+    { ACTION_LEAVE, action_leave, action_wait_forever },
+    { ACTION_GOTO, action_start_none, action_goto_tick },
+    /* 0x004AB81C, ours: the original goes on so too when the other is not
+     * at its list; the chat itself (states 4 to 15) is not done. */
+    { ACTION_CHAT, action_start_none, action_next },
+    { ACTION_FLY_TABLE, action_fly_table, action_walk_tick },
+    { ACTION_TURN_TABLE, action_turn_table, action_stands_tick },
+    { ACTION_SHOOT, action_shoot, action_stands_tick },
+    { ACTION_FACE_TARGET, action_face_target, action_stands_tick },
+    { ACTION_DROP, action_drop_item, action_next }
 };
 #define ACTION_DONE_COUNT ((int)(sizeof(ACTIONS) / sizeof(ACTIONS[0])))
 
@@ -1328,9 +1431,105 @@ static s32 native_set_level(s32 object, s32 fn, s32 value, s32 d);
 
 /* ---- behaviour 7: combat ---- */
 
+/* silver.exe 0x00497C90: levels 1 and 2 (2 is every new character's):
+ * no more than parameter 7's low half (1) fight one target at once
+ * (0x0049950C); the others keep a ring about it, 7 to 13 of its widths
+ * out (12 to 20 with a blade or a wand), and step in when there is a
+ * place, or in the place of one farther off when it is within 6 of their
+ * own (0x0049941C). Ours: for the enemies only, those who shoot left out,
+ * and the way round the ring at random. Not done: the taunts on the way
+ * (general animations 25, 26, 29, 30, 129, 130), the blow at the back,
+ * the special moves of parameters 5 to 18 (state 29). */
+#define REC7_AT_ONCE (REC_PARAMS + 0x1C)
+#define AT_ONCE_MASK 0xFFFFu
+#define RING_NEAR 7
+#define RING_FAR 13
+#define RING_NEAR_BLADE 12
+#define RING_FAR_BLADE 20
+#define RING_OWN 6
+#define RING_TURN 60.0f                 /* ours: degrees, at most, round the ring */
+#define RING_LOOK 60                    /* ours: ticks between two looks at it */
+
+static float width_of(u32 object)
+{
+    return (float)(s32)rd(rd(object + OBJECT_STATS) + STATS_WIDTH_AI);
+}
+
+/* How many of its side fight `target` hand to hand, but itself; the one
+ * farthest from the target into `farthest`. */
+static int fighters_on(int self, int target, int *farthest)
+{
+    struct object_view v, t;
+    float most = -1.0f;
+    int i, count = 0;
+
+    *farthest = -1;
+    if (!object_view(target, &t)) {
+        return 0;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        float dx, dz;
+
+        if (i == self || object_address(i) == 0 || combat_target(i) != target || combat_dying(i) || combat_shoots(i)
+            || !(rd(object_address(i) + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) || !object_view(i, &v)) {
+            continue;
+        }
+        count++;
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        if (dx * dx + dz * dz > most) {
+            most = dx * dx + dz * dz;
+            *farthest = i;
+        }
+    }
+    return count;
+}
+
+/* Whether it waits its turn, on the ring; 0 when it may fight. */
+static int waits_its_turn(u32 object, u32 record, u32 target)
+{
+    int self = object_index(object), them = object_index(target), far_one, near_ring, far_ring;
+    s32 at_once = (s32)(rd(record + REC7_AT_ONCE) & AT_ONCE_MASK);
+    u32 level = rd(record + REC_LEVEL);
+    struct object_view v, t, f;
+    float dx, dz, d, w, angle, at[3];
+
+    if ((level != 1 && level != 2) || !(rd(object + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) || combat_shoots(self)
+        || fighters_on(self, them, &far_one) < (at_once > 0 ? at_once : 1)
+        || !object_view(self, &v) || !object_view(them, &t)) {
+        return 0;
+    }
+    dx = v.position[0] - t.position[0];
+    dz = v.position[2] - t.position[2];
+    d = sqrtf(dx * dx + dz * dz);
+    if (d < RING_OWN * width_of(object) && object_view(far_one, &f)
+        && (f.position[0] - t.position[0]) * (f.position[0] - t.position[0])
+            + (f.position[2] - t.position[2]) * (f.position[2] - t.position[2]) > d * d) {
+        combat_stop(far_one);
+        return 0;
+    }
+    if (combat_busy(self) || movement_walking(self) || (g_tick_count + (u32)self * 7u) % RING_LOOK != 0) {
+        return 1;
+    }
+    w = width_of(target);
+    near_ring = combat_holds_blade(self) ? RING_NEAR_BLADE : RING_NEAR;
+    far_ring = combat_holds_blade(self) ? RING_FAR_BLADE : RING_FAR;
+    if (d >= (float)near_ring * w && d <= (float)far_ring * w) {
+        movement_face(self, t.position);
+        return 1;
+    }
+    angle = atan2f(dx, dz) + (float)clock_random_range(-100, 101) / 100.0f * RING_TURN / DEGREES_A_RADIAN_AI;
+    d = ((float)near_ring + (float)clock_random_range(0, 100) / 100.0f * (float)(far_ring - near_ring) / 2) * w;
+    at[0] = t.position[0] + sinf(angle) * d;
+    at[1] = t.position[1];
+    at[2] = t.position[2] + cosf(angle) * d;
+    movement_walk_to(self, at);
+    return 1;
+}
+
 /* silver.exe 0x00495D40: behaviour 7, with level 0's tactics
- * (0x00495F70) for every level: ours, as the other levels' are not
- * read. A foe it attacks becomes its target; with a target it hears
+ * (0x00495F70), and 1 and 2's waiting (above); not read: 3's and 4's
+ * (0x00497344, 0x004963A8), which fight as 0 in ours. A foe it attacks becomes its target; with a target it hears
  * all round. With no target it leaves the fight; a new one while it
  * fights, it turns to; with one, it engages it ("%s engaged combat
  * with %s") and waits while the fight lasts. While it has a target no
@@ -1346,7 +1545,7 @@ static void behaviour_combat(u32 object)
     if (combat_dying(self)) {
         return;
     }
-    if (rd(record + REC_LEVEL) != 0 && s_level_missing++ == 0) {
+    if (rd(record + REC_LEVEL) > 2 && s_level_missing++ == 0) {
         slv_log("ai: %s: behaviour 7's level %u tactics are not done\n", name_of(object),
                 (unsigned)rd(record + REC_LEVEL));
     }
@@ -1387,7 +1586,7 @@ static void behaviour_combat(u32 object)
         wr(record + REC_STATE, COMBAT_ENGAGE);
         break;
     case COMBAT_ENGAGE:
-        if (target != 0 && object_index(target) >= 0) {
+        if (target != 0 && object_index(target) >= 0 && !waits_its_turn(object, record, target)) {
             slv_log("%s engaged combat with %s\n", name_of(object), name_of(target));
             combat_fight(self, object_index(target));
             wr(record + REC_STATE, COMBAT_FIGHTING);
@@ -2511,7 +2710,6 @@ enum {
 #define STATS_ABSORBS_AI 0x70           /* combat.c's STATS_ABSORBS, _WEAK, _RESISTS */
 #define STATS_WEAK_AI 0x74
 #define STATS_RESISTS_AI 0xA8
-#define STATS_WIDTH_AI 0x34
 #define REND_ABSORBS 0x8008u            /* 0x0040BF3D: lightning, and 0x8000 */
 
 static const s32 REND_PLACE[3] = { -4946, -436, -883 };     /* 0x0055C8F0 */
@@ -4374,6 +4572,165 @@ static void behaviour_swap(u32 object)
     }
 }
 
+/* silver.exe 0x004A85A0 (ai_guard.c): behaviour 5, a guard: a foe it
+ * senses within parameter 2 (1500) it faces and challenges, and the
+ * behaviours after this one wait (AI +0x40) until the foe comes within
+ * parameter 3 (700); then they have it. Not done: parameters 0 and 1
+ * (a word 3 and a character whose death ends it). */
+#define GUARD_WATCH 1
+#define GUARD_FACE 2
+#define GUARD_WEIGH 3
+#define GUARD_CHALLENGE 4
+#define GUARD_LETS_GO 5
+#define GUARD_FAR (REC_PARAMS + 0x08)
+#define GUARD_NEAR (REC_PARAMS + 0x0C)
+#define GUARD_FAR_FIRST 1500.0f
+#define GUARD_NEAR_FIRST 700.0f
+#define GEN_CHALLENGE 114
+static void behaviour_guard(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_GUARD), block = block_of(object), state = rd(record + REC_STATE);
+    u32 foe = rd(block + AI_NEAREST);
+    float far_off = (float)(s32)rd(record + GUARD_FAR), near_by = (float)(s32)rd(record + GUARD_NEAR), dx, dz, d;
+    int self = object_index(object), them = foe != 0 ? object_index(foe) : -1;
+    struct object_view v, t;
+
+    if (state == STATE_STOPPING) {
+        record_clear(record);
+        return;
+    }
+    if (state == 0) {
+        take_pending(record);
+        wr(record + REC_STATE, GUARD_WATCH);
+        wr(block + AI_BREAK, 1);
+        return;
+    }
+    if (them < 0 || !object_view(self, &v) || !object_view(them, &t)) {
+        wr(record + REC_STATE, GUARD_WATCH);
+        return;
+    }
+    far_off = far_off != 0 ? far_off : GUARD_FAR_FIRST;
+    near_by = near_by != 0 ? near_by : GUARD_NEAR_FIRST;
+    dx = t.position[0] - v.position[0];
+    dz = t.position[2] - v.position[2];
+    d = sqrtf(dx * dx + dz * dz);
+    wr(block + AI_BREAK, 1);
+    switch (state) {
+    case GUARD_WATCH:
+        wr(record + REC_STATE, GUARD_FACE);
+        break;
+    case GUARD_FACE:
+        if (rd(object + OBJECT_STATE) == OBJECT_STANDING) {
+            movement_face(self, t.position);
+            wr(record + REC_STATE, GUARD_WEIGH);
+        }
+        break;
+    case GUARD_WEIGH:
+    case GUARD_CHALLENGE:
+        if (rd(object + OBJECT_STATE) != OBJECT_STANDING) {
+            break;
+        }
+        if (d < near_by) {
+            wr(record + REC_STATE, GUARD_LETS_GO);
+        } else if (d >= far_off) {
+            wr(record + REC_STATE, GUARD_WATCH);
+        } else if (state == GUARD_WEIGH) {
+            combat_play_general(self, GEN_CHALLENGE, STATE_GUARD);
+            wr(record + REC_STATE, GUARD_CHALLENGE);
+        }
+        break;
+    default:
+        break;
+    }
+    if (rd(record + REC_STATE) == GUARD_LETS_GO) {
+        wr(block + AI_BREAK, 0);
+    }
+}
+
+/* silver.exe 0x00495A60: behaviour 6, one with an orb: when a foe is
+ * near it casts the orb's area spell (0x00515BE4), at most every
+ * parameter 6 ticks (300). Its reach is parameter 2, else by the level
+ * (parameter 1, 2 at first). Ours casts at the orb's own level. */
+#define AREA_READY 1
+#define AREA_WAITS 2
+#define AREA_CASTS 3
+#define AREA_LEVEL (REC_PARAMS + 0x04)
+#define AREA_REACH (REC_PARAMS + 0x08)
+#define AREA_COUNT_DOWN (REC_PARAMS + 0x0C)
+#define AREA_EVERY (REC_PARAMS + 0x18)
+#define AREA_LEVEL_FIRST 2
+#define AREA_EVERY_FIRST 300
+static int foes_within(int self, u32 object, float reach)
+{
+    struct object_view v, t;
+    int i, count = 0;
+
+    if (!object_view(self, &v)) {
+        return 0;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 other = object_address(i);
+        float dx, dz;
+
+        if (other == 0 || i == self || combat_dying(i) || !combat_foes(object, other) || !object_view(i, &t)) {
+            continue;
+        }
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        count += dx * dx + dz * dz < reach * reach;
+    }
+    return count;
+}
+
+static void behaviour_area(u32 object)
+{
+    static const u32 REACH[] = { 600, 400, 600, 800 };
+    u32 record = record_of(object, BEHAVIOUR_AREA), state = rd(record + REC_STATE), level;
+    int self = object_index(object);
+
+    if (state == STATE_STOPPING) {
+        record_clear(record);
+        return;
+    }
+    switch (state) {
+    case 0:
+        level = AREA_LEVEL_FIRST;
+        wr(record + AREA_LEVEL, level);
+        wr(record + AREA_REACH, REACH[level]);
+        wr(record + AREA_EVERY, AREA_EVERY_FIRST);
+        take_pending(record);
+        wr(record + AREA_COUNT_DOWN, rd(record + AREA_EVERY));
+        wr(record + REC_STATE, AREA_READY);
+        break;
+    case AREA_READY:
+        if (magic_orb(object) != 0) {
+            wr(record + REC_STATE, AREA_WAITS);
+        }
+        break;
+    case AREA_WAITS:
+        if ((s32)rd(record + AREA_COUNT_DOWN) > 0) {
+            wr(record + AREA_COUNT_DOWN, rd(record + AREA_COUNT_DOWN) - 1);
+        } else if (rd(object + OBJECT_STATE) == OBJECT_STANDING && !combat_busy(self)
+                   && foes_within(self, object, (float)(s32)rd(record + AREA_REACH)) > 0) {
+            wr(record + AREA_COUNT_DOWN, rd(record + AREA_EVERY));
+            if (combat_cast_self(self)) {
+                wr(record + REC_STATE, AREA_CASTS);
+            }
+        }
+        break;
+    case AREA_CASTS:
+        if (rd(object + OBJECT_STATE) == OBJECT_STANDING) {
+            wr(record + REC_STATE, AREA_WAITS);
+        }
+        break;
+    default:
+        break;
+    }
+    if (rd(record + REC_STATE) == AREA_CASTS) {
+        wr(block_of(object) + AI_BREAK, 1);
+    }
+}
+
 /* silver.exe 0x0049CC80 (ai_bored.c): behaviour 11, one that stands a
  * while plays one of three animations at times. The numbers are part
  * +0x7C's +0xE4 to +0xEC, which 0x0040E8E7 sets for a hero: ours takes
@@ -4459,6 +4816,10 @@ static void run_behaviour(u32 object, int fn)
         behaviour_shoot(object);
     } else if (fn == BEHAVIOUR_SWAP) {
         behaviour_swap(object);
+    } else if (fn == BEHAVIOUR_GUARD) {
+        behaviour_guard(object);
+    } else if (fn == BEHAVIOUR_AREA) {
+        behaviour_area(object);
     } else if (fn == BEHAVIOUR_BORED) {
         behaviour_bored(object);
     } else {
@@ -4921,9 +5282,23 @@ static s32 native_set_param(s32 object, s32 fn, s32 slot, s32 value)
     return 0;
 }
 
+/* silver.exe 0x004A96E0: the n-th action of a list, 0 past its end. */
+static u32 list_place(u32 list, u32 n)
+{
+    u32 action = list;
+
+    for (; n > 0; n--) {
+        if (rd(action) == ACTION_END || rd(action) >= ACTION_KINDS) {
+            return 0;
+        }
+        action += action_size(action);
+    }
+    return action;
+}
+
 /* silver.exe 0x004A94E0: readies a list, turning the animations' names
  * (actions 3 and 28) into handles (engine function 183); whether it
- * holds action 27. Not done: action 6's argument (0x004A96E0). */
+ * holds action 27; action 6's place in the list (0x004A96E0). */
 static int list_prepare(u32 list)
 {
     u32 action = list;
@@ -4943,6 +5318,8 @@ static int list_prepare(u32 list)
             wr(action + 4 * ACTION_ANIM_HANDLE, (u32)script_call(NATIVE_ANIM_LOAD, (s32)arg(action, 1), 0, 0, 0));
         } else if (kind == ACTION_ANIM_28) {
             wr(action + 4 * ACTION_28_HANDLE, (u32)script_call(NATIVE_ANIM_LOAD, (s32)arg(action, 1), 0, 0, 0));
+        } else if (kind == ACTION_GOTO) {
+            wr(action + 8, list_place(list, arg(action, 1)));
         } else if (kind == ACTION_27) {
             has_27 = 1;
         }

@@ -164,7 +164,9 @@ static void rock_strikes(struct orbital *o, const float at[3])
         o->hits[0]++;
         slv_log("magic: a rock strikes %s\n", v.name);
         combat_shot_hit(o->caster, i, ROCK_ROW, 1);
-        magic_practise();
+        if (object_kind(o->caster) == 'H') {
+            magic_practise();
+        }
     }
 }
 
@@ -199,7 +201,9 @@ static void ball_strikes(struct orbital *o, int n, const struct object_view *cas
         o->wait[n] = BALL_EVERY;
         o->hits[n]++;
         combat_shot_hit(o->caster, i, BALL_ROW, 1);
-        magic_practise();
+        if (object_kind(o->caster) == 'H') {
+            magic_practise();
+        }
         return;
     }
 }

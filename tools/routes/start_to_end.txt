@@ -1,4 +1,4 @@
-# A new game from the start to the credits. Up to the gnomes: the training, the
+# A new game from the start through the gnomes: the training, the
 # grunts in Davhouse, Barabott, SubArch, Dockside, Barabott again,
 # ExBarrac, Barrlink, Havenadd's gate, H_ToRain, the rebel camp (both
 # acts with Duke), the caves and the tomb, the gnomes' outer gate (the
@@ -34,7 +34,7 @@
 # The
 # heal orders stand in for the potions a player drinks.
 # Run (src/route.h):
-#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_gnomes.txt --shot=build/gnomes.ppm --ticks=1600000
+#   SLV_DEBUG=1 ./silver --new-game --route=tools/routes/start_to_end.txt --shot=build/end.ppm --ticks=9000000
 1 guard
 10000 door C
 11000 use TREASURE

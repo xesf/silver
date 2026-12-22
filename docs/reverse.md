@@ -813,7 +813,7 @@ functions 34 / 32, 16 set a word, 17 walk to one of a table of points
 at the nearest, 24 / 25 / 26 functions 80 / 71 / 260, 29 walk to an
 object (25), 30 function 81, 32 75, 33 236, 34 a sound (149), 35 a
 timed event, 37 pick up an item, 38 an item. `src/ai.c` does all but
-6, 9, 12, 13, 18 .. 23, 27, 28, 31, 35 .. 38.
+9 (the chat itself), 18, 21 and 22.
 `--scene-scripts` plays every scene two seconds and lists the
 behaviours and actions asked for that are not done.
 
@@ -869,7 +869,12 @@ hears all round (0x3FFFFFFF). Its level picks the tactics: 0
 Level 0's: with a target it engages it (`char_engage` `0x0048E9DC`,
 "%s engaged combat with %s": function 199's work) and waits in state
 7 while part +0x70's +0xE0 holds; a new target while it fights, it
-turns to. Ours plays level 0's for every level.
+turns to. Levels 1 and 2 (a new character's is 2): only parameter 7's
+low half (1; scripts give 2 and 3) fight one target at once, counted by
+`0x0049950C`; the others hold a ring 7 to 13 of its widths out (12 to 20
+with a blade or a wand, `0x005063E0`), taunt, and take the place of a
+fighter farther off once within 6 of their own (`0x0049941C`). Ours
+plays level 0's for 3 and 4.
 
 A new character's statistics start from `char_defaults` (`0x004C2E18`,
 before `ai_init` and its script): sight 2000, hearing 500, field of
@@ -1488,6 +1493,25 @@ particles are not done.
   slots start at +0x30, so this is a slot's +0x10, where one stands
   beyond the door, not its +0x40. The outro's E_THRONE waits (function
   299) until Jennifer, Beth and Bonnie have passed the door's line.
+- What hides a character: masks, items sorted among what is drawn
+  (`draw_list_masks` `0x00449AAC`, by a mask's +0x64 type). Each mesh is
+  drawn on its own at the depth of its centre (`meshes_to_screen`
+  `0x00402C8D`, the mesh's +0x20), and a character (`mask_character`
+  `0x00449EF4`) has five masks, from a unit before its nearest mesh on by
+  fifths of the way to its farthest; an item (`mask_item` `0x0044A03C`)
+  one. Ours sorts polygons, not meshes, between the same masks.
+- Behaviour 5 `ai_guard` (`0x004A85A0`, ai_guard.c): it faces who
+  comes within parameter 2 (1500), plays general animation 114, and
+  holds the later behaviours (AI +0x40) until it is within parameter 3
+  (700). Behaviour 6 `ai_area_caster` (`0x00495A60`): with an orb, the
+  area spell when a foe is within parameter 2 (400, 600, 800 by the
+  level), every parameter 6 ticks (300).
+- The list's actions 6 (`0x004AB354`: on at the n-th action,
+  `ai_list_place` `0x004A96E0`), 13 (`0x004ABFB8`: flies to a point of a
+  table), 23 (`0x004AD7B0`: shoots its target), 31 (`0x004AEB88`: turns
+  to a point of a table), 36 (`0x004AF5E4`: turns to its target) and 38
+  (`0x004AFB80`: drops an item). 9 (`0x004AB81C`), two villagers' chat,
+  goes on at once in ours.
 - Behaviour 4 `ai_swap_weapons` (`0x0040DCB0`, ai_strat.c): one with
   a weapon for afar (the pie's nodes 2 or 3, `pie_first_in_node`
   `0x004517EC`) and a sword (node 7) shoots (behaviour 9) and, with its

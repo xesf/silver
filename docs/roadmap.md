@@ -54,7 +54,7 @@ behaviours (groups, sensing, waypoints, action lists with the talk
 states, swooping, perching, companions, followers, generators,
 wanderers, shooters on their perches, those who change weapon, the bored)
 and several bosses' variants (the demon, the hounds, Angus,
-the dragade's coming, the Arena's fire boss); not yet behaviours 3 and 5, nor six of
+the dragade's coming, the Arena's fire boss); not yet behaviour 3, nor four of
 the list actions; combat (moves, damage, death, the dodge, projectiles,
 the wand, the orbs' bolts); particle and composite effects; the game over.
 
@@ -115,7 +115,7 @@ Next: a full play by a person, with a gamepad and by touch; how much a resisted 
 animation, `src/actors.c`); the rest of the player's
 magic (the bolts, the area spells, life, time and the orbs' levels are
 done; not yet acid's level 3 spread); the bosses' variants and behaviours still missing (variant
-16's fight, behaviour 7's level 2 tactics, a few others the log
+16's fight, the tactics of behaviour 7's levels 3 and 4, a few others the log
 names); the eating and drinking animations (food and the potions are used
 up at once from the ring); the model in the
 hand's second object and scale.
