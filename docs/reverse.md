@@ -117,7 +117,7 @@ input, it plays `INTRO.AVI` if there is one (state 4).
 | `0x005321BC` | `menu_line` | Type 16: a literal string in SMALFONT, 6 pixels a character, centred, shade -7. It upper-cases the text first (the call is into the encrypted runtime; SMALFONT has capitals only). |
 | `0x0053437C` | `menu_hover_sound` | Plays sound 1 when the pointer reaches a new item. |
 | `0x0053111C` | `menu_parchment_enter` | The LOAD and OPTIONS pages' open callback (`0x00530E50`): saves the palette, takes `menu.raw`'s (`g_parchment_palette` `0x006924F0`), and draws `menu.raw` (`menu_parchment_draw`, `blit_640x480`). `0x00530E80` goes back. |
-| `0x005343F4` | `native_save_menu` | Engine function 0, f0(value): keeps the value (`0x00693010`) and goes to game state 8, the save page. A save made there writes the value as the scene's act (`0x00528959`). The only script that calls it is `levels/gno/GOINGDWN`. |
+| `0x005343F4` | `native_save_menu` | Engine function 302, f302(value): keeps the value (`0x00693010`) and goes to game state 8, the save page. A save made there writes the value as the scene's act (`0x00528959`). 48 scenes call it, the save points. (Engine function 0 is `0x00514108`, a lift's +0x68 set: GoingDwn's `f0(lift, 1)`; not done.) |
 | `0x00532E70` | `menu_save_list` | Type 5: 8 rows of the 64 slots (`0x0052874C` reads their names, EMPTY for none), the top `0x00692FC8`, the chosen `0x00692FB4`; up, down, page up, page down and home move it; a double click (25 ticks) chooses: value 5 loads, 6 saves. |
 | `0x0053352C` | `menu_save_name` | Type 6 (`draw_input_box`): a box 22 characters wide at y 32 with the name, 21 characters at most, typed in (Return ends, Backspace); with +0x16 bit 0 shown only (LOAD). |
 | `0x00534CC4` | `menu_scroll_arrow` | Type 11: a FONT glyph (7 up, 8 down) that presses DirectInput up (0xC8) or down (0xD0) while under the pointer. |
@@ -2206,10 +2206,20 @@ that walked its AI list to the end goes on (`0x00511710`).
 - The teleport's list kind (kind 0 of engine function 153): data +0x08
   the count and +0x0C the points; each hero on the pad goes to the next
   point in turn (S_Room_3).
-- Engine function 302 (`0x005343F4`, `native_save_menu`) opens the save
-  screen (game state 8); the save it makes holds its argument as the
-  scene's act (`savegame_save` `0x00528948`). Not done.
 - Behaviour 2's variant 18 is Rend's (`ai_variant_rend` `0x0040B540`),
   variant 19 Apocalypse's (`ai_variant_apocalypse` `0x0053EA50`,
   ai_apoc.c): its state 8 resumes the conversation, and state 9 gives
   the player control (1) when it ends, which Nether's script waits for.
+- Engine function 221 (`history_bring_all_back` `0x0051FA00`) brings
+  back every character kept for no scene (engine function 51): the
+  outro's E_Throne gets back the heroes the throne room set aside.
+- List actions 19 and 20 (`char_vanish` `0x004E7D30`, `char_appear`
+  `0x004E7E7C`, charfx.c) set and clear +0x18 bit 0x40, with an
+  effect script each; 19 also has the others forget the character
+  (`char_forget_fallen` `0x004DA9A8`).
+- Engine function 38 (`0x00540C30`) ends the game: the palettes black,
+  the control 0, and 0x00693618 = 4, which `state_in_game`'s scene
+  change (`0x004453F8`) turns into game state 14, the credits
+  (`0x00540CD4`): the pictures in levels/credit (table `0x0056BEA0`,
+  seven words each, the name first), the text at `0x0056C018`, and
+  sound/credits.

@@ -130,6 +130,9 @@ enum {
 #define ACTION_F32 15
 #define ACTION_SET_WORD 16              /* address, value */
 #define ACTION_WALK_TABLE 17            /* count, table, in turn */
+#define ACTION_VANISH 19                /* charfx.c's 0x004E7D30: it goes from sight */
+#define ACTION_APPEAR 20                /* 0x004E7E7C: it comes back into sight */
+#define ACTION_VANISH_FLAG 0x40u        /* the +0x18 bit it sets (FLAGS_18_UNSEEN) */
 #define ACTION_START_MASK 24
 #define ACTION_STOP_MASK 25
 #define ACTION_SET_LEVEL 26
@@ -393,6 +396,33 @@ static int action_start_none(u32 object, u32 action)
 {
     (void)object;
     (void)action;
+    return 1;
+}
+
+/* silver.exe 0x004ACBE0, 0x004E7D30: the character goes from sight:
+ * +0x18 bit 0x40, which the senses and the pick pass over, and the
+ * others forget it (char_forget_fallen 0x004DA9A8). Not done: its
+ * effect script (0x00592AD8's +0x20). */
+static int action_vanish(u32 object, u32 action)
+{
+    static int s_told;
+
+    (void)action;
+    wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) | ACTION_VANISH_FLAG);
+    combat_forget_fallen(object_index(object));
+    if (!s_told++) {
+        slv_log("ai: action %d's effect is not done\n", ACTION_VANISH);
+    }
+    return 1;
+}
+
+/* silver.exe 0x004ACD80, 0x004E7E7C: the character comes back into
+ * sight: +0x18 bit 0x40 cleared. Not done: its effect script
+ * (0x00592AD8's +0x18) at its place. */
+static int action_appear(u32 object, u32 action)
+{
+    (void)action;
+    wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~ACTION_VANISH_FLAG);
     return 1;
 }
 
@@ -805,6 +835,8 @@ static const struct {
     { ACTION_F32, action_f32, action_next },
     { ACTION_SET_WORD, action_set_word, action_next },
     { ACTION_WALK_TABLE, action_walk_table, action_walk_tick },
+    { ACTION_VANISH, action_vanish, action_next },
+    { ACTION_APPEAR, action_appear, action_next },
     { ACTION_START_MASK, action_start_mask, action_next },
     { ACTION_STOP_MASK, action_stop_mask, action_next },
     { ACTION_SET_LEVEL, action_set_level, action_next },

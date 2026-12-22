@@ -104,6 +104,10 @@ void combat_init_natives(void);
 /* silver.exe 0x00530B58 char_kill: the character dies, as if hit. */
 void combat_kill(int index);
 
+/* silver.exe 0x004DA9A8 char_forget_fallen: the others stop fighting
+ * character `index` and forget it as a target. */
+void combat_forget_fallen(int index);
+
 /* Whether objects a and b (addresses) are on the sides that fight each
  * other: a hero and an enemy. */
 int combat_foes(u32 a, u32 b);

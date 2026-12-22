@@ -616,7 +616,7 @@ int combat_foes(u32 a, u32 b)
  * forgets it (0x004DA6B0): its AI, and the fight it had with it. Not
  * done: the other fields 0x004DA6B0 clears (part +0x70's +0x68 to
  * +0x144, part +0x80's +0x148). */
-static void forget_fallen(int index)
+void combat_forget_fallen(int index)
 {
     u32 gone = object_address(index);
     int i;
@@ -644,7 +644,7 @@ static void fall(int index)
     s_moves[index].waits = 0;
     s_moves[index].down = 1;
     play(index, GEN_UNC_FALL, 1, OBJECT_STATE_DOWN);
-    forget_fallen(index);
+    combat_forget_fallen(index);
     object_unselect(index);
     slv_log("combat: %s falls\n", (const char *)script_memory(address + OBJECT_NAME, 1));
     if (object_first_selected() < 0) {

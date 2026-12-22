@@ -360,9 +360,9 @@ static struct {
     int had_scene;              /* 0x005956A0 is not -1: a scene before this one */
     float brightness;           /* 0x0055CF6C: the palette's colours times this */
     int brightness_changed;     /* 0x0055CF70: the palette is made again */
-    enum game_state next_state; /* asked by engine function 0, 203 or 204: the state to go to; 0 none */
-    s32 save_act;               /* 0x00693010: engine function 0's value, the act a save keeps */
-    int save_from_script;       /* the save page came from engine function 0 */
+    enum game_state next_state; /* asked by engine function 302, 203 or 204: the state to go to; 0 none */
+    s32 save_act;               /* 0x00693010: engine function 302's value, the act a save keeps */
+    int save_from_script;       /* the save page came from engine function 302 */
     char cut_scene_name[64];    /* 0x00591228 (203) or 0x00591210 (204) */
     struct smacker cut_smk;     /* state 9's (0x0055CA54) */
     int cut_smk_open;
@@ -379,7 +379,7 @@ static s32 native_brightness(s32 value, s32 b, s32 c, s32 d);
 static s32 native_play_smacker(s32 name, s32 b, s32 c, s32 d);
 static s32 native_play_avi(s32 name, s32 b, s32 c, s32 d);
 static s32 native_save_menu(s32 act, s32 b, s32 c, s32 d);
-#define NATIVE_SAVE_MENU 0      /* 0x005343F4 */
+#define NATIVE_SAVE_MENU 302    /* 0x005343F4 native_save_menu */
 #define NATIVE_PLAY_SMACKER 203 /* 0x0041DA5C */
 #define NATIVE_PLAY_AVI 204     /* 0x0041DA90 */
 static void set_bright_palette(void);
@@ -974,7 +974,7 @@ int game_save(int slot, const char *description)
     play_leave_scene_for_save();
     entry = script_memory(level_scene_entry(play.level, play.scene), SCENE_ENTRY_SIZE);
     if (play.save_from_script && entry != NULL) {
-        /* 0x00528959: the scene's act is engine function 0's while it is saved. */
+        /* 0x00528959: the scene's act is engine function 302's while it is saved. */
         act = rd_u32(entry + SCENE_ENTRY_ACT);
         wr_u32(entry + SCENE_ENTRY_ACT, (u32)play.save_act);
     }

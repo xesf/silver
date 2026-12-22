@@ -41,7 +41,7 @@ Done: the start as the original runs it: the intro movie (game state
 16, again after 2000 idle ticks in the menu), the main menu, a new
 game; the in-game menu Escape opens (state 6: options, quit); the options'
 sliders and choices (the volumes, the brightness, the preferences);
-saves and loads (the LOAD page, the save page of engine function 0, and
+saves and loads (the LOAD page, the save page of engine function 302, and
 SAVE in the in-game menu, ours; a save's name typed in); the Steam release's languages (ours:
 LANGUAGE in PREFS, from the main menu); the cut
 scenes the scripts play (engine functions 203, 204); the script interpreter and most

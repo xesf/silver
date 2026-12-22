@@ -30,6 +30,7 @@
 #define NATIVE_KEEP_HERE 52             /* 0x0051E2D4 */
 #define NATIVE_KEEP_AWAY 51             /* 0x0051E484 */
 #define NATIVE_BRING_BACK 36            /* 0x0051E408 */
+#define NATIVE_BRING_ALL_BACK 221       /* 0x0051FA00 */
 #define ANYWHERE (-1)                   /* a record for no scene (0x0051E59D) */
 #define BRING_BACK_ID_BELOW 0xC70000    /* 0x0051E419 */
 
@@ -341,6 +342,28 @@ static s32 native_bring_back(s32 id, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x0051FA00: f221(), every record kept for no scene taken
+ * from the history and its character made again here (the outro brings
+ * back the heroes Nether set aside). Not done: kind 3's records. */
+static s32 native_bring_all_back(s32 a, s32 b, s32 c, s32 d)
+{
+    int i, j = 0;
+
+    (void)a; (void)b; (void)c; (void)d;
+    for (i = s_kept_count - 1; i >= 0; i--) {
+        if (s_kept[i].level == ANYWHERE && s_kept[i].scene == ANYWHERE) {
+            object_restore(&s_kept[i].object);
+        }
+    }
+    for (i = 0; i < s_kept_count; i++) {
+        if (s_kept[i].level != ANYWHERE || s_kept[i].scene != ANYWHERE) {
+            s_kept[j++] = s_kept[i];
+        }
+    }
+    s_kept_count = j;
+    return 0;
+}
+
 /* silver.exe 0x0051DC20: the objects kept for the scene made again, the
  * newest first, and their records taken from the history. */
 void history_enter_scene(int level, int scene)
@@ -372,6 +395,7 @@ void history_new_game(void)
     script_set_native(NATIVE_GET_MISC, native_get_misc);
     script_set_native(NATIVE_KEEP_HERE, native_keep_here);
     script_set_native(NATIVE_KEEP_AWAY, native_keep_away);
+    script_set_native(NATIVE_BRING_ALL_BACK, native_bring_all_back);
     script_set_native(NATIVE_BRING_BACK, native_bring_back);
 }
 
