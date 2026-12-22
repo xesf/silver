@@ -108,6 +108,10 @@ void combat_kill(int index);
  * other: a hero and an enemy. */
 int combat_foes(u32 a, u32 b);
 
+/* Character `index` strikes `target` from where it stands, with its
+ * wand or its orb (engine function 30); 0 when it cannot. */
+int combat_strike(int index, int target);
+
 /* Character `index` hits `target` (pool indexes): a hit counted, its
  * damage, and the target reels. */
 void combat_hit(int index, int target);

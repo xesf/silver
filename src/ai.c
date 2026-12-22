@@ -1804,6 +1804,197 @@ static void variant_dragade(u32 object)
     }
 }
 
+/* ---- variant 19: Apocalypse (ai_apoc.c) ---- */
+
+#define VARIANT_APOCALYPSE 19           /* 0x0053EA50, in Nether */
+#define NATIVE_CONVERSATION_BREAK 109   /* 0x0042D2D8 */
+#define NATIVE_CONVERSATION_RESUME 223  /* 0x0042D3AC */
+#define CONVERSATION_NONE 0             /* f109's answer when none plays */
+
+/* Its states (AI +0x1A4 +8), the original's numbers. */
+enum {
+    APOC_START = 0, APOC_INIT = 1, APOC_TAKE_OFF = 2, APOC_RISE = 3, APOC_PATH = 4, APOC_LAND = 5,
+    APOC_LANDING = 6, APOC_LANDED = 7, APOC_RESUME = 8, APOC_TALKED = 9, APOC_TO_GROUND = 10,
+    APOC_GROUND = 11, APOC_FIGHT = 12
+};
+#define APOC_ANIM_TAKE_OFF 57           /* its own general animations */
+#define APOC_ANIM_LAND 58
+#define APOC_RISE_STEP 1.0f             /* 0x0053EE5F: up a unit a tick as it takes off */
+#define APOC_OBJECT_FLYING 0x00040000u  /* object +0x22 bit 4 (0x0054013C) */
+
+/* 0x0056BA4C: the animations a flying Apocalypse plays for its own. */
+static const struct {
+    int slot;
+    const char *name;
+} APOC_FLYING[] = {
+    { 0x00, "apocfly" }, { 0x15, "apflyhit" }, { 0x26, "apflydie" }
+};
+
+/* Its flights (0x005405A4): op 1 the speed (movement +0xF4), op 2 a
+ * point to fly to, op 0 the end. */
+#define APOC_SPEED 32
+#define APOC_MOVE_FLY_SPEED 0xF4        /* movement +0xF4 (movement.c's MOVE_FLY_SPEED) */
+#define APOC_STANDS 13                  /* 0x0053ED3B: object state 13 as it lands */
+static const s32 APOC_PATH_INTRO[][3] = {       /* 0x0056BB0C */
+    { 60, 1912, 7017 }, { -672, 1141, 2400 }, { -2571, 556, -1440 }, { -3072, 472, -2697 },
+    { -3438, 376, -3930 }, { -2868, 358, -4668 }, { -1947, 300, -4392 }, { -1587, 444, -3609 }
+};
+static const s32 APOC_PATH_AWAY[][3] = {        /* 0x0056BC20 */
+    { -786, 423, -2532 }, { -303, -414, -762 }, { -36, 579, 1392 }, { 180, 1470, 3177 },
+    { 282, 2184, 5379 }, { -402, 843, 3144 }
+};
+static const s32 APOC_PATH_DOWN[][3] = {        /* 0x0056BDC8 */
+    { 126, 90, 1741 }
+};
+
+static struct {
+    const s32 (*path)[3];               /* 0x00693870 */
+    int count;
+    int then;                           /* AI +0x1B4 +4: the state after the flight */
+    int after;                          /* +0x1B4: the state after the landing */
+} s_apoc;
+
+static void apoc_fly(u32 object, const s32 (*path)[3], int count, int then, int after)
+{
+    s_apoc.path = path;
+    s_apoc.count = count;
+    s_apoc.then = then;
+    s_apoc.after = after;
+    wr(record_of(object, BEHAVIOUR_FIGHT) + REC_STATE, APOC_TAKE_OFF);
+}
+
+/* silver.exe 0x0054013C: it takes off: flag +0x22 bit 4, its flying
+ * animations for its own. Not done: what it clears of the movement. */
+static void apoc_take_off(u32 object)
+{
+    int self = object_index(object);
+    size_t i;
+
+    wr(object + OBJECT_FLAGS, rd(object + OBJECT_FLAGS) | APOC_OBJECT_FLYING);
+    for (i = 0; i < sizeof(APOC_FLYING) / sizeof(APOC_FLYING[0]); i++) {
+        object_set_own_anim(self, APOC_FLYING[i].slot, APOC_FLYING[i].name);
+    }
+}
+
+/* silver.exe 0x00540224: it lands, its own animations back. */
+static void apoc_land(u32 object)
+{
+    int self = object_index(object);
+    size_t i;
+
+    wr(object + OBJECT_FLAGS, rd(object + OBJECT_FLAGS) & ~APOC_OBJECT_FLYING);
+    for (i = 0; i < sizeof(APOC_FLYING) / sizeof(APOC_FLYING[0]); i++) {
+        object_set_own_anim(self, APOC_FLYING[i].slot, NULL);
+    }
+}
+
+/* silver.exe 0x00540354 and 0x005405A4: the flight's speed and every
+ * point given at once. */
+static void apoc_path(u32 object)
+{
+    u32 move = rd(object + OBJECT_PART_7C);
+    int self = object_index(object), i;
+
+    if (move != 0) {
+        wr(move + APOC_MOVE_FLY_SPEED, APOC_SPEED);
+    }
+    for (i = 0; i < s_apoc.count; i++) {
+        float p[3];
+
+        p[0] = (float)s_apoc.path[i][0];
+        p[1] = (float)s_apoc.path[i][1];
+        p[2] = (float)s_apoc.path[i][2];
+        movement_fly_to(self, p);
+    }
+}
+
+/* silver.exe 0x0053EA50 ai_variant_apocalypse: variant 19, Apocalypse in Nether. It
+ * flies in by its path, lands, has the conversation go on (state 8) and
+ * gives the player control when it ends (state 9), which Nether's
+ * script waits for; then it flies off and down to the ground (state
+ * 10) to fight. Not done: state 0's five fires (effect 20 at
+ * 0x0056BE28), the music, the death routine 0x005409FC, the sounds and
+ * effect scripts of the landing, its turn to the hero (0x005406B4) and
+ * states 11 to 28, its fight: the flights to the platforms, the bolts
+ * (kind 48), the fires, its being open to hits only in state 12. Ours
+ * fights as the hounds do once it is down. */
+static void variant_apocalypse(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT);
+    int self = object_index(object);
+    struct object_view v;
+
+    if (combat_dying(self)) {
+        return;
+    }
+    switch (rd(record + REC_STATE)) {
+    case APOC_START:
+        wr(record + REC_STATE, APOC_INIT);
+        break;
+    case APOC_INIT:
+        apoc_fly(object, APOC_PATH_INTRO, (int)(sizeof(APOC_PATH_INTRO) / sizeof(APOC_PATH_INTRO[0])),
+                 APOC_LAND, APOC_RESUME);
+        break;
+    case APOC_TAKE_OFF:
+        if (!(rd(object + OBJECT_FLAGS) & APOC_OBJECT_FLYING)) {
+            apoc_take_off(object);
+            combat_play_general(self, APOC_ANIM_TAKE_OFF, rd(object + OBJECT_STATE));
+            wr(record + REC_STATE, APOC_RISE);
+        } else {
+            apoc_path(object);
+            wr(record + REC_STATE, APOC_PATH);
+        }
+        break;
+    case APOC_RISE:
+        if (object_view(self, &v)) {
+            v.position[1] += APOC_RISE_STEP;
+            object_place(self, v.position, v.angle);
+        }
+        if (!combat_busy(self)) {
+            apoc_path(object);
+            wr(record + REC_STATE, APOC_PATH);
+        }
+        break;
+    case APOC_PATH:
+        if (!movement_flying(self)) {
+            wr(record + REC_STATE, (u32)s_apoc.then);
+        }
+        break;
+    case APOC_LAND:
+        apoc_land(object);
+        combat_play_general(self, APOC_ANIM_LAND, APOC_STANDS);
+        wr(record + REC_STATE, APOC_LANDING);
+        break;
+    case APOC_LANDING:
+    case APOC_LANDED:
+        if (!combat_busy(self)) {
+            wr(record + REC_STATE, (u32)s_apoc.after);
+        }
+        break;
+    case APOC_RESUME:
+        script_call(NATIVE_CONVERSATION_RESUME, 0, 0, 0, 0);
+        wr(record + REC_STATE, APOC_TALKED);
+        break;
+    case APOC_TALKED:
+        if (script_call(NATIVE_CONVERSATION_BREAK, 0, 0, 0, 0) == CONVERSATION_NONE) {
+            control_set(CONTROL_USER);
+            apoc_fly(object, APOC_PATH_AWAY, (int)(sizeof(APOC_PATH_AWAY) / sizeof(APOC_PATH_AWAY[0])),
+                     APOC_TO_GROUND, APOC_START);
+        }
+        break;
+    case APOC_TO_GROUND:
+        apoc_fly(object, APOC_PATH_DOWN, (int)(sizeof(APOC_PATH_DOWN) / sizeof(APOC_PATH_DOWN[0])),
+                 APOC_LAND, APOC_GROUND);
+        break;
+    case APOC_GROUND:
+        wr(record + REC_STATE, APOC_FIGHT);
+        break;
+    default:
+        variant_hound(object);
+        break;
+    }
+}
+
 /* ---- variant 11: the blue draco (ai_drag.c) ---- */
 
 #define VARIANT_DRACO 11                /* 0x004A1D8C, Glass' draco in PALACE33 */
@@ -2778,6 +2969,8 @@ static void behaviour_fight(u32 object)
         variant_fire(object);
     } else if (variant == VARIANT_DRACO) {
         variant_draco(object);
+    } else if (variant == VARIANT_APOCALYPSE) {
+        variant_apocalypse(object);
     } else if (variant < VARIANTS && !s_variant_missing[variant]) {
         s_variant_missing[variant] = 1;
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);

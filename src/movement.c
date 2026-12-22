@@ -1036,16 +1036,16 @@ static s32 native_turn_to_character(s32 object, s32 other, s32 c, s32 d)
 
 /* silver.exe 0x00491338: f30(character, other), it attacks the other
  * with what it holds: part +0x70 +0x6C mode 2, +0x68 the other, the
- * ranged strike routine 0x004CE528. Ours: it turns to the other; the
- * shot is not done. */
+ * ranged strike routine 0x004CE528 (combat_strike). Ours: it turns to
+ * the other, then strikes at once. */
 static s32 native_aim_at(s32 object, s32 other, s32 c, s32 d)
 {
-    static int s_missing;
-
-    if (s_missing++ == 0) {
-        slv_log("f%d: the shot is not done\n", NATIVE_AIM_AT);
+    native_turn_to_character(object, other, c, d);
+    if (object != 0 && other != 0 && !combat_strike(object_index((u32)object), object_index((u32)other))) {
+        slv_log("f%d: %s has nothing to strike with\n", NATIVE_AIM_AT,
+                (const char *)script_memory((u32)object + OBJECT_NAME, 1));
     }
-    return native_turn_to_character(object, other, c, d);
+    return 0;
 }
 
 /* silver.exe 0x004E1770: f41(character), 200 ticks on (0x00448658) it

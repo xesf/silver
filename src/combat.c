@@ -482,17 +482,20 @@ static int magic_target(int index)
  * casts' routines (0x004CF5A0, 0x004CFC90: ours plays their animation
  * and fires as the others), the turning casts' own animations (an
  * entry's +0x0C), the bolt from the hand bone (model part 0x17). */
-static int magic_strike(int index, u32 orb, const float point[3])
+static int magic_strike(int index, u32 orb, const float point[3], int target)
 {
     struct mover *m = &s_moves[index];
     struct object_view v, t;
     u32 address = object_address(index), table = script_variable(SCRIPT_VAR_GEN_ANIMS);
-    int level = magic_level(orb), shot = magic_bolt_kind(magic_code(orb), level), target = magic_target(index);
+    int level = magic_level(orb), shot = magic_bolt_kind(magic_code(orb), level);
     int flagged = (magic_level_flags(orb) & LEVEL_FLAG_OTHER) != 0, anim;
     float at[3], turn, rise, across;
 
     if (shot < 0 || !object_view(index, &v)) {
         return 0;
+    }
+    if (target < 0) {
+        target = magic_target(index);
     }
     if (target >= 0 && object_view(target, &t)) {
         memcpy(at, t.position, sizeof(at));
@@ -551,7 +554,7 @@ int combat_move(int index, int kind, const float point[3])
         int code = magic_code(orb);
 
         if (code != MAGIC_LIFE && code != MAGIC_TIME && magic_can_cast(address, orb, MAGIC_COST_CAST)) {
-            return magic_strike(index, orb, point);
+            return magic_strike(index, orb, point, -1);
         }
         kind = COMBAT_NORMAL_ATTACK;
     }
@@ -912,6 +915,26 @@ static void cast_fire(int index)
     }
     m->casting = 0;
     m->orb = 0;
+}
+
+/* silver.exe 0x00491338 (engine function 30) and 0x004CE528: the
+ * character strikes `target` from where it stands, with the wand in
+ * its hand, else its orb ready (any side: a script's strike). */
+int combat_strike(int index, int target)
+{
+    u32 orb = magic_orb(object_address(index));
+    int shot = wand_shot(index);
+
+    if (s_moves[index].playing || s_moves[index].casting) {
+        return 0;
+    }
+    if (shot >= 0) {
+        return cast(index, target, shot);
+    }
+    if (orb != 0) {
+        return magic_strike(index, orb, NULL, target);
+    }
+    return 0;
 }
 
 /* Ours: a fighter (function 199) walks to its target and attacks; one

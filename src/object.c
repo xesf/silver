@@ -1066,25 +1066,17 @@ static void template_setup(u32 object, u32 template)
  * the game saves: the entry itself lies in the calling scene's data,
  * which the next scene reuses. The file is found when the slot is
  * played. */
-static s32 native_set_anim(s32 object, s32 entry, s32 c, s32 d)
+static int set_anim(struct object *o, const char *name, u32 slot)
 {
-    struct object *o = character_checked(object, NATIVE_SET_ANIM);
-    const char *name;
     u32 copy;
-    size_t length;
+    size_t length = strlen(name) + 1;
 
-    (void)c;
-    (void)d;
-    if (o == NULL || entry == 0 || (name = script_string(word_at((u32)entry + OWN_ANIM_NAME))) == NULL) {
-        return 0;
-    }
-    length = strlen(name) + 1;
     copy = script_heap_new((u32)(SET_ANIM_COPY + length));
     if (copy == 0) {
         return 0;
     }
     wr_u32(script_memory(copy + OWN_ANIM_NAME, 4), copy + SET_ANIM_COPY);
-    wr_u32(script_memory(copy + OWN_ANIM_SLOT, 4), word_at((u32)entry + OWN_ANIM_SLOT));
+    wr_u32(script_memory(copy + OWN_ANIM_SLOT, 4), slot);
     memcpy(script_memory(copy + SET_ANIM_COPY, (u32)length), name, length);
     if (o->set_anim_count == SET_ANIMS_MAX) {
         script_heap_free(o->set_anims[0]);
@@ -1092,7 +1084,39 @@ static s32 native_set_anim(s32 object, s32 entry, s32 c, s32 d)
         o->set_anim_count--;
     }
     o->set_anims[o->set_anim_count++] = copy;
+    return 1;
+}
+
+static s32 native_set_anim(s32 object, s32 entry, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_SET_ANIM);
+    const char *name;
+
+    (void)c;
+    (void)d;
+    if (o == NULL || entry == 0 || (name = script_string(word_at((u32)entry + OWN_ANIM_NAME))) == NULL) {
+        return 0;
+    }
+    set_anim(o, name, word_at((u32)entry + OWN_ANIM_SLOT));
     return 0;
+}
+
+int object_set_own_anim(int index, int slot, const char *name)
+{
+    struct object *o = index >= 0 && index < OBJECTS_MAX && s_objects[index].address != 0 ? &s_objects[index] : NULL;
+    int i;
+
+    if (o == NULL) {
+        return 0;
+    }
+    for (i = o->set_anim_count - 1; i >= 0; i--) {
+        if ((s32)word_at(o->set_anims[i] + OWN_ANIM_SLOT) == slot) {
+            script_heap_free(o->set_anims[i]);
+            memmove(o->set_anims + i, o->set_anims + i + 1, sizeof(o->set_anims[0]) * (size_t)(o->set_anim_count - i - 1));
+            o->set_anim_count--;
+        }
+    }
+    return name == NULL || set_anim(o, name, (u32)slot);
 }
 
 /* silver.exe 0x0048DFC0: f81(character, template), the template's AI

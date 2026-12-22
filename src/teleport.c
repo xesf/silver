@@ -16,6 +16,9 @@
 #define PAIR_A 0x00                     /* kind 1's data: the first point's address */
 #define PAIR_RADIUS 0x04
 #define PAIR_B 0x08
+#define LIST_COUNT 0x08                 /* kind 0's data: how many points */
+#define LIST_POINTS 0x0C                /* and their address (x y z each) */
+#define POINT_SIZE 12
 
 /* 0x004E40F8: busy, by +0x18's flags and the state. */
 #define BUSY_FLAGS 0x08200100u
@@ -23,6 +26,7 @@
 struct teleport {
     int used, kind;
     u32 data;                           /* +0x68 */
+    u32 next;                           /* +0x6C: kind 0's next point */
 };
 
 /* A hero sent, waiting to leave its arrival point (part +0x80 +0x124
@@ -154,8 +158,15 @@ static s32 native_hero_teleport(s32 kind, s32 data, s32 c, s32 d)
             s_teleports[i].used = 1;
             s_teleports[i].kind = (int)kind;
             s_teleports[i].data = (u32)data;
-            if (kind != KIND_PAIR) {
+            s_teleports[i].next = 0;
+            if (kind != KIND_PAIR && kind != KIND_LIST) {
                 slv_log("teleport: kind %d not done yet\n", (int)kind);
+            } else if (kind == KIND_LIST) {
+                float a[3] = { 0, 0, 0 };
+
+                read_point(get((u32)data + PAIR_A), a);
+                slv_log("teleport: %.0f %.0f %.0f to %d points, radius %d\n", a[0], a[1], a[2],
+                        (int)get((u32)data + LIST_COUNT), (int)(s32)get((u32)data + PAIR_RADIUS));
             } else {
                 float a[3] = { 0, 0, 0 }, b[3] = { 0, 0, 0 };
 
@@ -197,10 +208,23 @@ void teleport_tick(void)
             u32 a, b;
             s32 radius;
 
-            if (!tp->used || tp->kind != KIND_PAIR) {
+            if (!tp->used) {
                 continue;
             }
             a = get(tp->data + PAIR_A);
+            if (tp->kind == KIND_LIST) {
+                u32 count = get(tp->data + LIST_COUNT);
+
+                if (count != 0 && near_point(hero, a, (s32)get(tp->data + PAIR_RADIUS))) {
+                    send(hero, -1, a, get(tp->data + LIST_POINTS) + POINT_SIZE * s_teleports[t].next);
+                    s_teleports[t].next = (s_teleports[t].next + 1) % count;
+                    break;
+                }
+                continue;
+            }
+            if (tp->kind != KIND_PAIR) {
+                continue;
+            }
             b = get(tp->data + PAIR_B);
             radius = (s32)get(tp->data + PAIR_RADIUS);
             if (near_point(hero, a, radius)) {

@@ -104,6 +104,10 @@ int object_get_place(int index, float position[3], float *angle);
  * <name>.ANM. NULL when it has none there. */
 const char *object_own_anim(int index, int slot, const char **character);
 
+/* Object `index` plays its own `name` for general animation `slot` (the
+ * file chars\<character>\<name>.ANM), or, with NULL, its own again. */
+int object_set_own_anim(int index, int slot, const char *name);
+
 /* silver.exe 0x004C45B0: the character stops what it does and stands
  * (engine function 95). */
 /* Whether an object flies (+0x20 bit 0x40000, the fliers: 0x004C4D78). */

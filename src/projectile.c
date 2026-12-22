@@ -25,6 +25,11 @@
 #define PROJECTILES_MAX 0x80            /* PROJECT_L's size (0x00445B86) */
 #define LIFE_FOREVER 0x7FFFFFFF         /* the table's: until it hits */
 #define LIFE_MOST 350                   /* ours: a shot that hits nothing goes after 5 seconds */
+#define LIGHTNING_A 17                  /* the kinds drawn as lightning (0x00565EB0's */
+#define LIGHTNING_B 18                  /* draw kind 2, 0x0050AB00): a beam, no speed */
+#define STRUCK_MAX 8                    /* ours: the most one beam strikes */
+#define SIDE_HERO 4                     /* +0xA4 of a hero's or an NPC's */
+#define SIDE_ENEMY 8                    /* of an enemy's */
 #define RADIUS_SHARE 0.5f               /* 0x00584804: half its radius widens a character's box */
 
 /* A character's statistics (object +0x6C) the hit reads (0x004ED8F4). */
@@ -65,10 +70,15 @@ static struct projectile {
     int kind;
     int caster;                         /* its pool index */
     u32 caster_address;                 /* to see that it is still the same */
+    u32 side;                           /* +0xA4: SIDE_HERO, SIDE_ENEMY or 0 */
     u32 number;                         /* +0x1B0 */
     float at[3], was[3];                /* +0xC8 and +0xBC: now and a tick before */
     float step[3];                      /* its way a tick */
     s32 life;
+    int beam;                           /* a lightning: from `at` to `end` */
+    float end[3];
+    u32 struck[STRUCK_MAX];             /* whom it struck (0x004EE258: once a cast) */
+    int struck_count;
 } s_shots[PROJECTILES_MAX];
 
 static u32 s_numbers;
@@ -109,6 +119,33 @@ static int middle_of(int index, float out[3])
     return 1;
 }
 
+/* silver.exe 0x004E9EC8: the side of a projectile is its caster's, a
+ * hero's or an NPC's 4, an enemy's 8 (it wins). */
+static u32 caster_side(u32 flags)
+{
+    if (flags & OBJECT_FLAG_ENEMY) {
+        return SIDE_ENEMY;
+    }
+    return flags & (OBJECT_FLAG_HERO | OBJECT_FLAG_NPC) ? SIDE_HERO : 0;
+}
+
+/* silver.exe 0x004ED278: whom it strikes by its side: an enemy's the
+ * heroes and the enemies, a hero's the enemies, and every one the NPCs.
+ * Not read: 0x004ED400, which walks each list (ours skips the caster). */
+static int struck(u32 side, int kind)
+{
+    switch (kind) {
+    case 'H':
+        return side == SIDE_ENEMY;
+    case 'F':
+        return side == SIDE_ENEMY || side == SIDE_HERO;
+    case 'N':
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 int projectile_fire(int kind, int caster, const float from[3], int target, const float to[3])
 {
     struct projectile *p;
@@ -139,6 +176,7 @@ int projectile_fire(int kind, int caster, const float from[3], int target, const
     p->kind = kind;
     p->caster = caster;
     p->caster_address = object_address(caster);
+    p->side = caster_side(get(p->caster_address + OBJECT_FLAGS));
     p->number = ++s_numbers;
     memcpy(p->at, from, sizeof(p->at));
     memcpy(p->was, from, sizeof(p->was));
@@ -149,6 +187,8 @@ int projectile_fire(int kind, int caster, const float from[3], int target, const
     for (i = 0; i < 3; i++) {
         p->step[i] = len > 0 ? d[i] / len * KIND[kind].speed : 0.0f;
     }
+    p->beam = kind == LIGHTNING_A || kind == LIGHTNING_B;
+    memcpy(p->end, aim, sizeof(p->end));
     p->life = KIND[kind].life == LIFE_FOREVER ? LIFE_MOST : KIND[kind].life;
     slv_log("projectile: %s fires kind %d\n", (const char *)script_memory(p->caster_address + OBJECT_NAME, 1), kind);
     return 1;
@@ -223,6 +263,67 @@ static int hits(const struct projectile *p, int index)
     return dx * dx + dz * dz < reach * reach;
 }
 
+/* silver.exe 0x004ED378: whom a lightning strikes by its side: an
+ * enemy's the heroes, and every one the enemies and the NPCs. */
+static int beam_struck(u32 side, int kind)
+{
+    return kind == 'F' || kind == 'N' || (kind == 'H' && side == SIDE_ENEMY);
+}
+
+/* silver.exe 0x004EE258 (0x0050B1CC, 0x004C1630): whether the beam's
+ * line crosses the character's box, widened by half the kind's radius.
+ * Ours: its nearest point to the box's middle line, across and up. */
+static int beam_hits(const struct projectile *p, int index)
+{
+    struct object_view v;
+    u32 stats = get(object_address(index) + OBJECT_STATS);
+    float d[3], t, len, near[3], w, h, grow, dx, dz;
+    int k;
+
+    if (stats == 0 || !object_view(index, &v)) {
+        return 0;
+    }
+    w = stat(stats, STATS_WIDTH);
+    h = stat(stats, STATS_HEIGHT);
+    grow = (float)KIND[p->kind].radius * RADIUS_SHARE;
+    for (k = 0; k < 3; k++) {
+        d[k] = p->end[k] - p->at[k];
+    }
+    len = d[0] * d[0] + d[2] * d[2];
+    t = len > 0 ? ((v.position[0] - p->at[0]) * d[0] + (v.position[2] - p->at[2]) * d[2]) / len : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    for (k = 0; k < 3; k++) {
+        near[k] = p->at[k] + d[k] * t;
+    }
+    dx = v.position[0] - near[0];
+    dz = v.position[2] - near[2];
+    return dx * dx + dz * dz < (w + grow) * (w + grow) && near[1] >= v.position[1] - grow
+        && near[1] <= v.position[1] + h + grow;
+}
+
+static void beam_tick(struct projectile *p)
+{
+    int j, k;
+
+    for (j = 0; j < OBJECT_VIEW_MAX && p->struck_count < STRUCK_MAX; j++) {
+        u32 other = object_address(j);
+
+        if (j == p->caster || other == 0 || combat_dying(j) || !beam_struck(p->side, object_kind(j))) {
+            continue;
+        }
+        for (k = 0; k < p->struck_count && p->struck[k] != other; k++) {
+        }
+        if (k < p->struck_count || !beam_hits(p, j)) {
+            continue;
+        }
+        p->struck[p->struck_count++] = other;
+        slv_log("projectile: lightning %d strikes %s\n", p->kind, (const char *)script_memory(other + OBJECT_NAME, 1));
+        if (object_address(p->caster) == p->caster_address) {
+            combat_hit(p->caster, j);
+        }
+    }
+}
+
 void projectile_tick(void)
 {
     int i, j, k;
@@ -235,6 +336,10 @@ void projectile_tick(void)
         }
         if (--p->life < 0) {
             p->used = 0;
+            continue;
+        }
+        if (p->beam) {
+            beam_tick(p);
             continue;
         }
         memcpy(p->was, p->at, sizeof(p->was));
@@ -256,7 +361,7 @@ void projectile_tick(void)
             int kind = object_kind(j);
 
             if (j == p->caster || other == 0 || (kind != 'H' && kind != 'N' && kind != 'F') || combat_dying(j)
-                || !combat_foes(p->caster_address, other) || !hits(p, j)) {
+                || !struck(p->side, kind) || !hits(p, j)) {
                 continue;
             }
             if ((part = get(other + OBJECT_PART_70)) != 0) {

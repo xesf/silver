@@ -11,7 +11,8 @@
  *   one at B to A (whole numbers x y z). Once there it waits until it
  *   has left that point's radius (0x00537E40) before it can go again.
  *   kind 0, data +0x08 a count and +0x0C a list of points: each hero
- *   sent goes to the next point of the list in turn (not done).
+ *   sent goes to the next point of the list in turn, and is free again at
+ *   once.
  *
  * The hero (0x00537544) plays general animation 0, takes state 21 and
  * the effect scripts of 0x00592AD8 +0x44 (+0x4C with +0x18 bit 6) out

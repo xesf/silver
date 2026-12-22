@@ -2187,3 +2187,29 @@ that walked its AI list to the end goes on (`0x00511710`).
   ours keeps a copy of the entry's name and slot in the script heap: the
   entry lies in the calling scene's data (H_CampTp's for the heroes),
   which the next scenes reuse.
+- Engine function 30 (`0x00491338`) is a scripted strike: the
+  character turns to the other and strikes with its wand, else its orb
+  (`0x004CE528`, ours `combat_strike`). Silver's bolt at William in
+  S_Throne is one; the script then waits for William to be gone
+  (f22 of his id).
+- Projectiles take a side when made (`projectile_new` `0x004E9EC8`,
+  +0xA4): 4 for a hero's or an NPC's, 8 for an enemy's.
+  `projectile_hit_lists` (`0x004ED278`) strikes by it: an enemy's the
+  heroes and the enemies, a hero's the enemies, and any the NPCs.
+- Kinds 17 and 18 are lightning: draw kind 2 at `0x00565EB0`,
+  speed 0, life 50. `lightning_new` (`0x0050AB00`) makes a beam from
+  the hand to the target's point, cut by the scene
+  (`projectile_scene_hit` `0x0050AED4`, not done in ours);
+  `lightning_hit_lists` (`0x004ED378`) strikes an enemy's beam's
+  heroes, then any enemy and NPC on the line (`lightning_hit_char`
+  `0x004EE258`), each once a cast.
+- The teleport's list kind (kind 0 of engine function 153): data +0x08
+  the count and +0x0C the points; each hero on the pad goes to the next
+  point in turn (S_Room_3).
+- Engine function 302 (`0x005343F4`, `native_save_menu`) opens the save
+  screen (game state 8); the save it makes holds its argument as the
+  scene's act (`savegame_save` `0x00528948`). Not done.
+- Behaviour 2's variant 18 is Rend's (`ai_variant_rend` `0x0040B540`),
+  variant 19 Apocalypse's (`ai_variant_apocalypse` `0x0053EA50`,
+  ai_apoc.c): its state 8 resumes the conversation, and state 9 gives
+  the player control (1) when it ends, which Nether's script waits for.
