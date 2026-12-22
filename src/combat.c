@@ -901,7 +901,7 @@ void combat_kill(int index)
  * go below 0. Ours, as the hit routine (0x00543800) is not read: one
  * with none left plays its death and leaves the game (not a hero: the
  * heroes' death is not done); an enemy a hero hits fights back. */
-static void hurt(int attacker, int target)
+static void hurt_by(int attacker, int target, int damage)
 {
     u32 a = object_address(attacker), t = object_address(target), st = get(t + OBJECT_STATS);
     s32 hp;
@@ -909,7 +909,7 @@ static void hurt(int attacker, int target)
     if (st == 0 || s_moves[target].dying || s_moves[target].down) {
         return;
     }
-    hp = (s32)get(st + STATS_HIT_POINTS) - weapon_damage(a, t);
+    hp = (s32)get(st + STATS_HIT_POINTS) - damage;
     put(st + STATS_HIT_POINTS, (u32)(hp < 0 ? 0 : hp));
     slv_log("combat: %s has %d hit points\n", (const char *)script_memory(t + OBJECT_NAME, 1), hp < 0 ? 0 : (int)hp);
     if (hp <= 0) {
@@ -920,6 +920,50 @@ static void hurt(int attacker, int target)
         && s_moves[target].target == 0 && !ai_fights_alone(t)) {
         s_moves[target].target = attacker + 1;
         s_moves[target].next = g_tick_count + FIGHT_PAUSE_MIN;
+    }
+}
+
+static void hurt(int attacker, int target)
+{
+    if (!s_moves[target].dying && !s_moves[target].down) {
+        hurt_by(attacker, target, weapon_damage(object_address(attacker), object_address(target)));
+    }
+}
+
+/* silver.exe 0x0048B148: "Area Damage %d   RDamage %d". */
+void combat_area_hit(int attacker, int target, s32 damage, s32 row_level, s32 level, s32 measure, u32 kinds)
+{
+    u32 t = object_address(target), part = get(t + OBJECT_PART_70), st = get(t + OBJECT_STATS), state = get(t + OBJECT_STATE);
+    int at = level < 1 ? 1 : level > LEVEL_TOP ? LEVEL_TOP : (int)level, i, n;
+    float d = (float)damage, most;
+
+    if (part == 0 || st == 0 || s_moves[target].dying || s_moves[target].down) {
+        return;
+    }
+    for (i = 1; i < at; i++) {
+        d = (float)(d * 0.2 + d);
+    }
+    d = (float)measure / LEVEL_MEASURE[at] * d;
+    if (row_level > at) {
+        d = (float)at / (float)row_level * d;
+        d = d < 1 ? 1 : d;
+    }
+    most = (float)(d * 0.4);
+    n = (int)(d * 0.8 + roll((int)(most < 1 ? 1 : most)) + 0.5);
+    slv_log("Area Damage %d   RDamage %d: %s\n", (int)(d + 0.5f), n, (const char *)script_memory(t + OBJECT_NAME, 1));
+    if (get(st + STATS_ABSORBS) & kinds) {
+        n += (int)get(st + STATS_HIT_POINTS);
+        put(st + STATS_HIT_POINTS, (u32)SLV_MIN(n, (int)get(st + STATS_HIT_POINTS_MOST)));
+        return;
+    }
+    put(part + PART_70_CRITICAL, NOT_CRITICAL);
+    put(part + PART_70_HITS, get(part + PART_70_HITS) + 1);
+    if (attacker >= 0) {
+        put(part + PART_70_HIT_LAST, object_address(attacker));
+    }
+    hurt_by(attacker, target, n);
+    if (!s_moves[target].dying && !s_moves[target].down && !s_moves[target].playing && !ai_fights_alone(t)) {
+        play(target, GEN_HIT_FACE, 1, state);
     }
 }
 

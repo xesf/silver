@@ -18,6 +18,7 @@
 #define PROJECTILE_LIGHTNING 9          /* the lightning staff's, 0x34 */
 #define PROJECTILE_DEMON_HANDS 10       /* the demon's (0x004A1199, 0x004A1243) */
 
+#define PROJECTILE_ERUPTION 47          /* a flaring fire's (effect 18 of FXSCRIPT_TABLE_7) */
 #define PROJECTILE_APOCALYPSE 48        /* Apocalypse's bolts (0x0053F98F, 0x0053FA45) */
 
 /* Character `caster` (a pool index) fires a projectile of `kind` from

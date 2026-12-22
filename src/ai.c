@@ -8,6 +8,7 @@
 
 #include "ai.h"
 #include "charanim.h"
+#include "fxscript.h"
 #include "clock.h"
 #include "combat.h"
 #include "control.h"
@@ -1859,6 +1860,8 @@ enum {
 enum { BREATH_START, BREATH_TURN, BREATH_BLOWS, BREATH_ENDS, BREATH_DONE, BREATH_HIT };
 enum { FIRES_START, FIRES_TURN, FIRES_FLARE, FIRES_WAIT, FIRES_DONE, FIRES_HIT };
 enum { BOLTS_START, BOLTS_THROW, BOLTS_FIRST, BOLTS_SECOND, BOLTS_END, BOLTS_WAIT, BOLTS_DONE, BOLTS_HIT };
+#define APOC_EFFECT_LIGHTNING 17        /* of FXSCRIPT_TABLE_7 (0x0053F691, 0x0053FE6E) */
+#define APOC_EFFECT_FLARE 19
 #define APOC_ANIM_BREATH 13             /* general animations: 0x0053F63F, 0x0053FD0A */
 #define APOC_ANIM_FLY_HIT 0x15          /* "apflyhit" as it flies */
 #define APOC_ANIM_DIE 0x26
@@ -2054,6 +2057,29 @@ static void apoc_bolt(u32 object, int self, int hero)
     }
 }
 
+/* silver.exe 0x005408A8: the fire nearest the hero. */
+static const float *apoc_nearest_fire(int hero)
+{
+    static const float FIRES[][3] = {   /* 0x0056BE28 */
+        { 1530, 0, 1485 }, { -417, 0, 1512 }, { 800, 0, 2583 }, { -1134, 0, 2355 }, { 2028, 0, -360 }
+    };
+    const float *best = FIRES[0];
+    float least = -1;
+    struct object_view v;
+    size_t i;
+
+    for (i = 0; object_view(hero, &v) && i < sizeof(FIRES) / sizeof(FIRES[0]); i++) {
+        float dx = FIRES[i][0] - v.position[0], dy = FIRES[i][1] - v.position[1], dz = FIRES[i][2] - v.position[2];
+        float d = dx * dx + dy * dy + dz * dz;
+
+        if (least < 0 || d < least) {
+            least = d;
+            best = FIRES[i];
+        }
+    }
+    return best;
+}
+
 static int apoc_ready(u32 object, int self)
 {
     return rd(object + OBJECT_STATE) == OBJECT_STANDING && !combat_busy(self);
@@ -2067,9 +2093,8 @@ static int apoc_frame_past(int self, float n)
     return !combat_busy(self) || (charanim_playing(self, &a, &frame) && frame >= n);
 }
 
-/* State 15: it turns to the hero and breathes, by a row of waits. Not
- * done: each breath's effect script (0x00592AE8's 17), so it does no
- * harm yet. */
+/* State 15: it turns to the hero and by a row of waits calls lightning
+ * down on where they stand then (effect 17: it strikes 60 ticks on). */
 static void apoc_breath(u32 object, u32 record, int self, int hero, int hit)
 {
     int faces = apoc_turn(self, hero, APOC_TURN_SLOW);
@@ -2091,6 +2116,11 @@ static void apoc_breath(u32 object, u32 record, int self, int hero, int hit)
         break;
     case BREATH_BLOWS:
         if (apoc_past(APOC_BREATH_WAIT[s_apoc.breath][s_apoc.blown])) {
+            struct object_view h;
+
+            if (hero >= 0 && object_view(hero, &h)) {
+                fxscript_start(FXSCRIPT_TABLE_7, APOC_EFFECT_LIGHTNING, h.position, self);
+            }
             apoc_mark();
             if (APOC_BREATH_WAIT[s_apoc.breath][++s_apoc.blown] == 0) {
                 s_apoc.blown = 0;
@@ -2112,9 +2142,8 @@ static void apoc_breath(u32 object, u32 record, int self, int hero, int hit)
 }
 
 /* State 18: three times it has the fire nearest the hero (of the five
- * at 0x0056BE28, 0x005408A8) flare up, then lands. Not done: the fires
- * (effect 20) and the flare's effect script (0x00592AE8's 19), so it
- * does no harm yet. */
+ * at 0x0056BE28, 0x005408A8) flare up (effect 19), then lands. Not
+ * done: the fires drawn (particle effect 20). */
 static void apoc_fires(u32 object, u32 record, int self, int hero, int hit)
 {
     int faces = apoc_turn(self, hero, APOC_TURN_FAST);
@@ -2135,6 +2164,9 @@ static void apoc_fires(u32 object, u32 record, int self, int hero, int hit)
         break;
     case FIRES_FLARE:
         if (apoc_past(APOC_FLARE_TIME)) {
+            if (hero >= 0) {
+                fxscript_start(FXSCRIPT_TABLE_7, APOC_EFFECT_FLARE, apoc_nearest_fire(hero), self);
+            }
             apoc_mark();
             wr(record + APOC_PARAM_STEP, FIRES_WAIT);
         }

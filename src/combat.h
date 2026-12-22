@@ -34,6 +34,11 @@
 #include "silver.h"
 
 #define PART_70_HITS 0x3C               /* the hits it took (0x004E0A16) */
+/* An effect's area hits a character (0x0048B148): `damage` at its row's
+ * `row_level`, by the maker's level and measure; `attacker` its pool
+ * index or -1. A kind the target absorbs heals it. */
+void combat_area_hit(int attacker, int target, s32 damage, s32 row_level, s32 level, s32 measure, u32 kinds);
+
 #define COMBAT_MOVE_SETS 0x16C          /* in part +0x70 */
 #define COMBAT_MOVE_SETS_SIZE 0x230     /* five sets of 28 slots */
 

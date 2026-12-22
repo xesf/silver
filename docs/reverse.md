@@ -1405,7 +1405,34 @@ particles are not done.
 - Engine function 246 (`fxscript_start` `0x00437B60`): f246(table,
   index, &point, character) makes an effect object (`fxscript_new`
   `0x00437CE8`) running the table's entry, at the point or on the
-  character. Ours checks the arguments only.
+  character. The eight tables are chars/fxscrdef.SCT's (variables 56 to
+  61, 64 and 71). An entry is a word, then {op, argument, tick} to a -1;
+  `fxscript_tick` (`0x004390A4`) runs each tick's (`fxscript_op`
+  `0x00438538`): 0 and 1 shock waves (`shockwave_new` `0x004239BC`,
+  table `0x0055D930`, only drawn), 2 a particle effect (`0x0055FDC4`),
+  3 a projectile, 4 an area of damage, 5 a sound (number, race << 16),
+  8 another script (table << 16), 9 and 19 a lightning (no harm), 10 the
+  place raised, 14 a random wait, 18 a loop, 20 a hit on the target, 23
+  the maker hit too, 25 the sound faded; 7, 11 to 13, 15, 16, 21 and 22
+  drawn. One starting with op 6 is a pattern
+  (`fxscript_pattern_start` `0x00438374`, `fxscript_pattern_tick`
+  `0x004392C4`, the places `0x00439560`, 0 to 8). An area
+  (`fxscript_area_start` `0x0043A49C`) goes from the row's first radius
+  to its last in its ticks and hits each character once (part +0x70
+  +0x158), from its feet (`area_hit_list` `0x0043A65C`): an enemy's the
+  heroes and the enemies, the others' the enemies.
+- The damage table (`0x006919EC`, variable 72, chars/damage.SCT), 12
+  words a row: the level, a projectile's damage, an area's, whether the
+  measure is the strength (+0x08, else +0x14), the most, the first and
+  last radius, the ticks, two more, the kinds, flags. `area_damage`
+  (`0x0048B148`): the area's grown by 0.2 a level, times the measure over
+  the level's, scaled down under the row's level, then 0.8 of it plus 1
+  .. 0.4. `projectile_damage` (`0x0048ADF0`) is the same for a
+  projectile's (its kind's +0x24 the row), not done in ours: a shot does
+  its maker's weapon damage. `global_damage` is `0x0048B394`.
+- A projectile kind's +0x38 (a byte) is its flight: 0 straight, 1 lobbed,
+  2 turning to its target (+0x3C the rate, table `0x00565E80`), 4 and 5
+  others. Ours all fly straight.
 - Engine function 264 (`dialog_tag_all` `0x0042A190`): engine function
   268 (`0x0042A218`) with the same tag for every hero (`0x005D3CFC`) and
   then every NPC (`0x005D3C84`, the NPC list; the enemies are
@@ -2228,8 +2255,9 @@ that walked its AI list to the end goes on (`0x00511710`).
   The fight: 11 and 12 on the ground, open to its other behaviours, for
   200 of the timer (`apoc_timer_mark` `0x00540834`, `apoc_timer_past`
   `0x00540864`; 13 after a special move); 14 takes off; 15 turns to the
-  hero (`apoc_turn` `0x005406B4`) and breathes by a row of waits
-  (`0x0056BDEC`), each the effect script 17 of `0x00592AE8`; 19 flies to
+  hero (`apoc_turn` `0x005406B4`) and by a row of waits (`0x0056BDEC`)
+  calls lightning down where they stand, the effect script 17 of
+  `0x00592AE8`; 19 flies to
   one of three points (`apoc_next_platform` `0x005402BC`); 20 throws two
   bolts (projectile 48, frames 33 and 53 of its animation 59, from bones
   21 and 16), then after an odd landing lands (`apoc_next_landing`

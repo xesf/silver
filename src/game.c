@@ -1091,6 +1091,7 @@ static void play_tick(void)
     use_tick();
     combat_tick();
     projectile_tick();
+    fxscript_tick();
     {
         int max_x, max_y;
 
@@ -1133,6 +1134,7 @@ static void leave_scene(int run_leave_entry)
     history_leave_scene(script_variable(SCRIPT_VAR_LEVEL), script_variable(SCRIPT_VAR_SCENE)); /* 0x004BB607 */
     combat_leave_scene();
     projectile_leave_scene();
+    fxscript_leave_scene();
     generate_leave_scene();
     particle_leave_scene();
     treasure_leave_scene();

@@ -1,9 +1,28 @@
 /*
- * fxscript.h - the scripted visual effects (silver.exe fxscript.c): an
- * effect from a script's table, at a point or on a character.
+ * fxscript.h - the scripted effects (silver.exe fxscript.c): lists of
+ * timed operations that hurt, fire, sound and draw, from the tables of
+ * chars/fxscrdef.SCT, at a point or on a character.
  */
 #ifndef SLV_FXSCRIPT_H
 #define SLV_FXSCRIPT_H
+
+#include "silver.h"
+
+/* The tables, by the script variable that holds each (fxscrdef.SCT).
+ * No names in the original; 7 is the bosses'. */
+#define FXSCRIPT_TABLE_2 58             /* 0x00592AE4 */
+#define FXSCRIPT_TABLE_7 71             /* 0x00592AE8 */
+
+/* silver.exe 0x00437CE8 fxscript_new: starts effect `index` of the
+ * table in variable `table` at a point, by a character (its pool index)
+ * or by none (-1). `at` NULL: at the character. 0 when it cannot. */
+int fxscript_start(int table, int index, const float at[3], int caster);
+
+/* Once a logic tick: they go on. */
+void fxscript_tick(void);
+
+/* The scene ends: they go. */
+void fxscript_leave_scene(void);
 
 /* Engine function 246 registered, and taken away. */
 void fxscript_init_natives(void);

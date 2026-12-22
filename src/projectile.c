@@ -17,11 +17,13 @@
 #include <string.h>
 
 #include "combat.h"
+#include "fxscript.h"
 #include "object.h"
 #include "projectile.h"
 #include "scenemap.h"
 #include "script.h"
 
+#define EFFECT_ERUPTION 8               /* in FXSCRIPT_TABLE_2: area damage 54 */
 #define PROJECTILES_MAX 0x80            /* PROJECT_L's size (0x00445B86) */
 #define LIFE_FOREVER 0x7FFFFFFF         /* the table's: until it hits */
 #define LIFE_MOST 350                   /* ours: a shot that hits nothing goes after 5 seconds */
@@ -374,7 +376,14 @@ void projectile_tick(void)
             }
             slv_log("projectile: kind %d hits %s\n", p->kind, (const char *)script_memory(other + OBJECT_NAME, 1));
             if (object_address(p->caster) == p->caster_address) {
-                combat_hit(p->caster, j);
+                if (p->kind == PROJECTILE_ERUPTION) {
+                    /* Its own damage is 0 (its row 54), its harm the
+                     * area's (0x0043A65C takes a projectile too): ours
+                     * by the only effect with that row. */
+                    fxscript_start(FXSCRIPT_TABLE_2, EFFECT_ERUPTION, p->at, p->caster);
+                } else {
+                    combat_hit(p->caster, j);
+                }
             }
             p->used = 0;
             break;
