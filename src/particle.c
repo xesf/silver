@@ -8,8 +8,8 @@
  * particles, their move and their drawing. Engine function 303
  * (0x0045E154 particle_stop) stops a parent emitting; the particles out
  * die off. Ours makes the parent and keeps its name, place and target so
- * that the scripts holding the handle see what they expect. Not done:
- * the emitters, the particles and their drawing.
+ * that the scripts holding the handle see what they expect; psys.c has
+ * the particles.
  */
 
 #include <stdio.h>
@@ -17,6 +17,7 @@
 
 #include "object.h"
 #include "particle.h"
+#include "psys.h"
 #include "script.h"
 
 #define NATIVE_NEW_EFFECT 244           /* 0x00415010 */
@@ -88,9 +89,14 @@ static const struct {
 };
 #define EFFECT_COUNT ((int)(sizeof(EFFECTS) / sizeof(EFFECTS[0])))
 
+#define ROUTINE_RAIN 0x004170D4u
+#define ROUTINE_MRAIN 0x004175ACu
+#define ROUTINE_SNOW 0x00417368u
+
 #define EFFECTS_MAX 64                  /* ours: the most a scene starts is 8 */
 
 static u32 s_parent[EFFECTS_MAX];
+static u32 s_drawn[EFFECTS_MAX];        /* its particle system (psys.h) */
 static int s_count;
 static u32 s_composite[COMPOSITES_MAX];
 
@@ -128,6 +134,7 @@ static u32 new_parent(const char *name)
     snprintf((char *)parent + OBJECT_NAME, PARENT_NAME_SIZE, "%s", name);
     parent[PARENT_EMITTING] = 1;
     wr_u32(parent + PARENT_LEFT, FOR_EVER);
+    s_drawn[s_count] = 0;
     s_parent[s_count++] = address;
     return address;
 }
@@ -150,6 +157,20 @@ u32 particle_effect(const char *name, u32 place, s32 arg)
 void particle_stop(u32 parent)
 {
     script_call(NATIVE_STOP, (s32)parent, 0, 0, 0);
+}
+
+/* The particles of the parent just made. The boxes of rain and snow are
+ * given with x and z turned (0x00417148). */
+static void draw_effect(const u8 *parent, u32 routine)
+{
+    float at[3], other[3];
+    int i, box = routine == ROUTINE_RAIN || routine == ROUTINE_MRAIN || routine == ROUTINE_SNOW;
+
+    for (i = 0; i < 3; i++) {
+        at[i] = rd_f32(parent + PARENT_PLACE + 4 * i) * (box && i != 1 ? -1.0f : 1.0f);
+        other[i] = rd_f32(parent + PARENT_TARGET + 4 * i) * (box && i != 1 ? -1.0f : 1.0f);
+    }
+    s_drawn[s_count - 1] = psys_start(routine, at, box ? other : NULL, 0, box ? (int)rd_u32(parent + PARENT_ARGUMENT) : 0);
 }
 
 static u32 new_effect(const char *name, u32 b, u32 c, s32 d)
@@ -176,6 +197,7 @@ static u32 new_effect(const char *name, u32 b, u32 c, s32 d)
     put_point(parent, PARENT_PLACE, (u32)b);
     put_point(parent, PARENT_TARGET, (u32)c);
     wr_u32(parent + PARENT_ARGUMENT, (u32)d);
+    draw_effect(parent, EFFECTS[i].routine);
     slv_log("particle: %s (0x%08X) at %.0f %.0f %.0f, %d\n", EFFECTS[i].name, (unsigned)EFFECTS[i].routine,
             (double)rd_f32(parent + PARENT_PLACE), (double)rd_f32(parent + PARENT_PLACE + 4),
             (double)rd_f32(parent + PARENT_PLACE + 8), (int)d);
@@ -289,6 +311,7 @@ static s32 native_door_effect(s32 letter, s32 count, s32 kind, s32 life)
 static s32 native_stop(s32 a, s32 b, s32 c, s32 d)
 {
     u8 *parent = a != 0 ? script_memory((u32)a, OBJECT_SIZE) : NULL;
+    int i;
 
     (void)b; (void)c; (void)d;
     if (parent == NULL || rd_u32(parent) != OBJECT_MAGIC || !(rd_u32(parent + PARENT_KIND) & P_PARENT)) {
@@ -297,6 +320,11 @@ static s32 native_stop(s32 a, s32 b, s32 c, s32 d)
     }
     parent[PARENT_EMITTING] = 0;
     wr_u32(parent + PARENT_LEFT, 0);
+    for (i = 0; i < s_count; i++) {
+        if (s_parent[i] == (u32)a) {
+            psys_stop(s_drawn[i]);
+        }
+    }
     return 0;
 }
 

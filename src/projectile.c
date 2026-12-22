@@ -20,9 +20,11 @@
 #include "fxscript.h"
 #include "object.h"
 #include "projectile.h"
+#include "psys.h"
 #include "scenemap.h"
 #include "script.h"
 
+#define FLOOR_GAP 5.0f                  /* ours */
 #define EFFECT_ERUPTION 8               /* in FXSCRIPT_TABLE_2: area damage 54 */
 #define PROJECTILES_MAX 0x80            /* PROJECT_L's size (0x00445B86) */
 #define LIFE_FOREVER 0x7FFFFFFF         /* the table's: until it hits */
@@ -43,32 +45,85 @@
 #define PART_70_SHOT_KIND 0x134         /* its kind; the demon reads it (0x004A0975) */
 #define PART_70_SHOT_TICK 0x13C         /* the tick of the hit */
 
-/* 0x00566680, 0x48 bytes a kind: +0x00 its life in ticks, +0x04 its
- * radius, +0x08 its speed a tick. The rest (+0x0C .. +0x44) is not
- * read yet. */
+/* 0x00566680, 0x48 bytes a kind, and 0x00565EB0, 0x28 bytes: its life
+ * in ticks (+0x00), radius (+0x04), speed a tick (+0x08), damage row
+ * (+0x24), flight (+0x38) and how it turns (+0x3C), flags (+0x44); then
+ * its body's and its trail's particles (+0x04, +0x18: psys.h), and what
+ * its end makes (+0x08, +0x0C): an effect of a table (fxscript.h) or
+ * particles. The meteors' (13 to 15, 36, 47) body is by the kind:
+ * psys.c numbers them 0x0052A510 on. */
 static const struct {
     s32 life;
     s32 radius;
     float speed;
+    int row;
+    int flight, turn;
+    u32 flags;
+    u32 body, trail;
+    int end_table, end_effect;
+    u32 end_particles;
 } KIND[PROJECTILE_KINDS] = {
-    { LIFE_FOREVER, 50, 40.0f }, { LIFE_FOREVER, 40, 45.0f }, { LIFE_FOREVER, 40, 35.0f },
-    { LIFE_FOREVER, 80, 45.0f }, { LIFE_FOREVER, 80, 60.0f }, { LIFE_FOREVER, 80, 60.0f },
-    { 1000, 25, 25.0f }, { LIFE_FOREVER, 40, 35.0f }, { LIFE_FOREVER, 40, 25.0f },
-    { 200, 40, 30.0f }, { LIFE_FOREVER, 40, 25.0f }, { LIFE_FOREVER, 40, 30.0f },
-    { 1000, 40, 25.0f }, { LIFE_FOREVER, 60, 25.0f }, { LIFE_FOREVER, 80, 30.0f },
-    { LIFE_FOREVER, 100, 25.0f }, { 200, 40, 30.0f }, { 50, 40, 0.0f },
-    { 50, 40, 0.0f }, { LIFE_FOREVER, 40, 35.0f }, { LIFE_FOREVER, 40, 35.0f },
-    { LIFE_FOREVER, 40, 25.0f }, { LIFE_FOREVER, 40, 35.0f }, { LIFE_FOREVER, 40, 25.0f },
-    { LIFE_FOREVER, 40, 35.0f }, { LIFE_FOREVER, 50, 35.0f }, { LIFE_FOREVER, 40, 10.0f },
-    { LIFE_FOREVER, 40, 45.0f }, { LIFE_FOREVER, 40, 45.0f }, { 180, 40, 20.0f },
-    { LIFE_FOREVER, 80, 45.0f }, { LIFE_FOREVER, 40, 45.0f }, { LIFE_FOREVER, 40, 35.0f },
-    { LIFE_FOREVER, 40, 35.0f }, { LIFE_FOREVER, 40, 35.0f }, { LIFE_FOREVER, 40, 60.0f },
-    { LIFE_FOREVER, 80, 35.0f }, { LIFE_FOREVER, 30, 35.0f }, { LIFE_FOREVER, 60, 140.0f },
-    { 250, 60, 0.0f }, { LIFE_FOREVER, 80, 40.0f }, { LIFE_FOREVER, 40, 60.0f },
-    { 20, 40, 0.0f }, { 50, 40, 0.0f }, { LIFE_FOREVER, 40, 30.0f },
-    { LIFE_FOREVER, 50, 35.0f }, { LIFE_FOREVER, 40, 30.0f }, { LIFE_FOREVER, 80, 70.0f },
-    { LIFE_FOREVER, 40, 35.0f }, { 30, 40, 0.0f },
+    { LIFE_FOREVER, 50, 40.0f, 45, 1, 0, 0x80000000u, 0x52BAF8u, 0x0u, 0, 0, 0x51D750u },
+    { LIFE_FOREVER, 40, 45.0f, 31, 1, 0, 0x0u, 0x0u, 0x0u, 0, 0, 0x465168u },
+    { LIFE_FOREVER, 40, 35.0f, 32, 0, 0, 0x228u, 0x0u, 0x0u, 0, 0, 0x52F3FCu },
+    { LIFE_FOREVER, 80, 45.0f, 33, 1, 0, 0x220u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 80, 60.0f, 34, 1, 0, 0x220u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 80, 60.0f, 35, 1, 0, 0x1000u, 0x0u, 0x51CE34u, 71, 9, 0x0u },
+    { 1000, 25, 25.0f, 46, 2, 4, 0xA0000000u, 0x463120u, 0x0u, 0, 0, 0x529C00u },
+    { LIFE_FOREVER, 40, 35.0f, 39, 0, 0, 0x80000080u, 0x0u, 0x462F70u, 0, 0, 0x52D64Cu },
+    { LIFE_FOREVER, 40, 25.0f, 65, 2, 1, 0x80000000u, 0x463528u, 0x0u, 0, 0, 0x529C00u },
+    { 200, 40, 30.0f, 66, 2, 1, 0x80000000u, 0x529D3Cu, 0x0u, 0, 0, 0x52A0ECu },
+    { LIFE_FOREVER, 40, 25.0f, 0, 2, 1, 0x80000400u, 0x463528u, 0x0u, 0, 0, 0x529C00u },
+    { LIFE_FOREVER, 40, 30.0f, 1, 2, 2, 0x90001400u, 0x4638D0u, 0x0u, 56, 4, 0x0u },
+    { 1000, 40, 25.0f, 2, 2, 3, 0x90001400u, 0x463D6Cu, 0x0u, 71, 10, 0x0u },
+    { LIFE_FOREVER, 60, 25.0f, 9, 2, 1, 0x80000400u, 0x52A511u, 0x0u, 0, 0, 0x51C14Cu },
+    { LIFE_FOREVER, 80, 30.0f, 10, 2, 2, 0x80000400u, 0x52A512u, 0x0u, 0, 0, 0x51C14Cu },
+    { LIFE_FOREVER, 100, 25.0f, 11, 2, 3, 0x80000400u, 0x52A513u, 0x0u, 0, 0, 0x51C14Cu },
+    { 200, 40, 30.0f, 6, 2, 1, 0x80000400u, 0x529D3Cu, 0x0u, 0, 0, 0x52A0ECu },
+    { 50, 40, 0.0f, 7, 0, 0, 0x80000400u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { 50, 40, 0.0f, 8, 0, 0, 0x80000400u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 40, 35.0f, 3, 2, 1, 0x80004480u, 0x0u, 0x0u, 0, 0, 0x52D64Cu },
+    { LIFE_FOREVER, 40, 35.0f, 4, 0, 0, 0x80000480u, 0x0u, 0x52C9E0u, 0, 0, 0x52CF6Cu },
+    { LIFE_FOREVER, 40, 25.0f, 5, 2, 3, 0x80000480u, 0x0u, 0x52C9E0u, 0, 0, 0x52D64Cu },
+    { LIFE_FOREVER, 40, 35.0f, 4, 2, 4, 0x80000480u, 0x0u, 0x52C9E0u, 0, 0, 0x52CF6Cu },
+    { LIFE_FOREVER, 40, 25.0f, 12, 2, 1, 0x80000400u, 0x52BAF8u, 0x0u, 0, 0, 0x51D750u },
+    { LIFE_FOREVER, 40, 35.0f, 13, 0, 0, 0x80000480u, 0x519300u, 0x0u, 0, 0, 0x52CF6Cu },
+    { LIFE_FOREVER, 50, 35.0f, 14, 2, 5, 0x80000400u, 0x52BAF8u, 0x0u, 0, 0, 0x51D750u },
+    { LIFE_FOREVER, 40, 10.0f, 15, 2, 3, 0x80020480u, 0x0u, 0x0u, 0, 0, 0x52DF34u },
+    { LIFE_FOREVER, 40, 45.0f, 51, 5, 0, 0x0u, 0x518C2Cu, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 40, 45.0f, 36, 0, 0, 0x228u, 0x0u, 0x0u, 0, 0, 0x52F3FCu },
+    { 180, 40, 20.0f, 40, 1, 0, 0x801080u, 0x0u, 0x51B4DCu, 71, 0, 0x0u },
+    { LIFE_FOREVER, 80, 45.0f, 37, 1, 0, 0x220u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 40, 45.0f, 38, 4, 0, 0x80u, 0x0u, 0x52C9E0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 40, 35.0f, 41, 1, 0, 0x481080u, 0x0u, 0x51CE34u, 71, 1, 0x0u },
+    { LIFE_FOREVER, 40, 35.0f, 42, 1, 0, 0x481080u, 0x0u, 0x51D0ACu, 59, 8, 0x0u },
+    { LIFE_FOREVER, 40, 35.0f, 43, 1, 0, 0x0u, 0x0u, 0x0u, 0, 0, 0x5270A8u },
+    { LIFE_FOREVER, 40, 60.0f, 68, 0, 0, 0x82001000u, 0x464218u, 0x0u, 56, 3, 0x0u },
+    { LIFE_FOREVER, 80, 35.0f, 68, 0, 0, 0x82001000u, 0x52A510u, 0x0u, 58, 1, 0x0u },
+    { LIFE_FOREVER, 30, 35.0f, 68, 0, 0, 0x82001000u, 0x519300u, 0x0u, 59, 3, 0x0u },
+    { LIFE_FOREVER, 60, 140.0f, 24, 0, 0, 0x86001001u, 0x517A70u, 0x0u, 58, 1, 0x0u },
+    { 250, 60, 0.0f, 68, 0, 0, 0x8200A001u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 80, 40.0f, 26, 0, 0, 0x82001000u, 0x517F48u, 0x0u, 58, 4, 0x0u },
+    { LIFE_FOREVER, 40, 60.0f, 68, 0, 0, 0x8208B080u, 0x0u, 0x51D50Cu, 60, 1, 0x0u },
+    { 20, 40, 0.0f, 22, 0, 0, 0x82000000u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { 50, 40, 0.0f, 7, 0, 0, 0x80000400u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 40, 30.0f, 44, 0, 0, 0x82000080u, 0x0u, 0x0u, 0, 0, 0x529C00u },
+    { LIFE_FOREVER, 50, 35.0f, 52, 2, 4, 0xA0000000u, 0x52BAF8u, 0x0u, 0, 0, 0x51D750u },
+    { LIFE_FOREVER, 40, 30.0f, 68, 1, 0, 0x80000080u, 0x0u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 80, 70.0f, 54, 0, 0, 0x82000000u, 0x52A510u, 0x0u, 0, 0, 0x51C14Cu },
+    { LIFE_FOREVER, 40, 35.0f, 1, 2, 2, 0x80000000u, 0x4638D0u, 0x0u, 0, 0, 0x529C34u },
+    { 30, 40, 0.0f, 57, 0, 0, 0x80000000u, 0x0u, 0x0u, 0, 0, 0x0u },
 };
+#define FLIGHT_LOBBED 1
+#define FLIGHT_TURNS 2
+#define KIND_TURNS_FOR_ALL 0x20000000u  /* else only a hero's turns (0x004EB5D0) */
+#define KIND_MAGIC 0x80000000u          /* its damage by the maker's level (0x0048ADFF) */
+#define KIND_NO_END 0x100u
+#define LOB_GRAVITY 0.5f                /* 0x00584774 */
+#define TURNS 6
+static const int TURN_AFTER[TURNS] = { 9, 9, 6, 4, 9, 15 };                             /* 0x00565E80 */
+static const float TURN_SHARE[TURNS] = { 0.05f, 0.07f, 0.13f, 0.18f, 0.05f, 0.18f };    /* 0x00565E98 */
+#define END_AWAY 20.0f                  /* 0x00584784: an end's effect is this far up */
 
 static struct projectile {
     int used;
@@ -82,6 +137,10 @@ static struct projectile {
     s32 life;
     int beam;                           /* a lightning: from `at` to `end` */
     float end[3];
+    int target;                         /* whom it turns to, or -1 */
+    u32 target_address;
+    int turn_in;                        /* +0x1A0: ticks before it does */
+    u32 body, trail;                    /* its particles (psys.h) */
     u32 struck[STRUCK_MAX];             /* whom it struck (0x004EE258: once a cast) */
     int struck_count;
 } s_shots[PROJECTILES_MAX];
@@ -151,6 +210,97 @@ static int struck(u32 side, int kind)
     }
 }
 
+/* silver.exe 0x004F0AE4: thrown so that it falls on its aim, the lower
+ * of the two ways; at 45 degrees when it is too far. */
+static void lob(struct projectile *p, const float d[3], float speed)
+{
+    float flat = sqrtf(d[0] * d[0] + d[2] * d[2]), v2 = speed * speed;
+    float under = v2 * v2 - LOB_GRAVITY * (LOB_GRAVITY * flat * flat + 2.0f * d[1] * v2);
+    float slope = under >= 0 && flat > 0 ? (v2 - sqrtf(under)) / (LOB_GRAVITY * flat) : 1.0f;
+    float along = speed / sqrtf(1.0f + slope * slope);
+
+    if (flat <= 0) {
+        return;
+    }
+    p->step[0] = d[0] / flat * along;
+    p->step[1] = slope * along + LOB_GRAVITY / 2;
+    p->step[2] = d[2] / flat * along;
+}
+
+/* silver.exe 0x004F0404: it leans to its target a tick, until it has
+ * passed it or the target is gone. */
+static void turn(struct projectile *p)
+{
+    float to[3], d[3], len = 0, dot = 0, speed = KIND[p->kind].speed, n = 0;
+    float part = TURN_SHARE[KIND[p->kind].turn];
+    int k;
+
+    if (p->turn_in > 0) {
+        p->turn_in--;
+        return;
+    }
+    if (p->target < 0 || object_address(p->target) != p->target_address || combat_dying(p->target)
+        || !middle_of(p->target, to) || speed <= 0) {
+        p->target = -1;
+        return;
+    }
+    for (k = 0; k < 3; k++) {
+        d[k] = to[k] - p->at[k];
+        len += d[k] * d[k];
+        dot += d[k] * p->step[k];
+    }
+    len = sqrtf(len);
+    if (dot <= 0 || len <= 0) {
+        p->target = -1;
+        return;
+    }
+    for (k = 0; k < 3; k++) {
+        float was = p->step[k] / speed;
+
+        d[k] = (d[k] / len - was) * part + was;
+        n += d[k] * d[k];
+    }
+    n = sqrtf(n);
+    for (k = 0; k < 3 && n > 0; k++) {
+        p->step[k] = d[k] / n * speed;
+    }
+}
+
+/* silver.exe 0x004EB756 on: a shot ends, at a hit or its life's, and
+ * makes its effect there. */
+static void finish(struct projectile *p)
+{
+    int caster = object_address(p->caster) == p->caster_address ? p->caster : -1;
+    float at[3];
+
+    memcpy(at, p->at, sizeof(at));
+    if (!p->beam && !(KIND[p->kind].flags & KIND_NO_END)) {
+        if (KIND[p->kind].end_table != 0) {
+            at[1] += END_AWAY;
+            fxscript_start_shot(KIND[p->kind].end_table, KIND[p->kind].end_effect, at, caster, p->kind);
+        } else if (p->kind == PROJECTILE_ERUPTION) {
+            /* Its harm is its row's area (0x0043A65C takes a projectile
+             * too): ours by the only effect with that row. */
+            fxscript_start_shot(FXSCRIPT_TABLE_2, EFFECT_ERUPTION, at, caster, p->kind);
+        }
+        if (KIND[p->kind].end_particles != 0) {
+            psys_start(KIND[p->kind].end_particles, at, NULL, (float)KIND[p->kind].radius, 0);
+        }
+    }
+    psys_stop(p->body);
+    psys_stop(p->trail);
+    p->used = 0;
+}
+
+/* Ours, for 0x0050AED4's look at the scene's polygons: whether its way
+ * this tick went through the floor under it. */
+static int through_floor(const struct projectile *p)
+{
+    int zone = s_map != NULL ? scenemap_zone_below(s_map, p->was[0], p->was[1], p->was[2], FLOOR_GAP) : -1;
+
+    return zone >= 0 && p->at[1] < scenemap_floor(s_map, zone, p->was[0], p->was[2]);
+}
+
 int projectile_fire(int kind, int caster, const float from[3], int target, const float to[3])
 {
     struct projectile *p;
@@ -192,9 +342,17 @@ int projectile_fire(int kind, int caster, const float from[3], int target, const
     for (i = 0; i < 3; i++) {
         p->step[i] = len > 0 ? d[i] / len * KIND[kind].speed : 0.0f;
     }
+    if (KIND[kind].flight == FLIGHT_LOBBED) {
+        lob(p, d, KIND[kind].speed);
+    }
+    p->target = target;
+    p->target_address = target >= 0 ? object_address(target) : 0;
+    p->turn_in = KIND[kind].flight == FLIGHT_TURNS && KIND[kind].turn < TURNS ? TURN_AFTER[KIND[kind].turn] : 0;
     p->beam = kind == LIGHTNING_A || kind == LIGHTNING_B;
     memcpy(p->end, aim, sizeof(p->end));
     p->life = KIND[kind].life == LIFE_FOREVER ? LIFE_MOST : KIND[kind].life;
+    p->body = psys_start(KIND[kind].body, p->at, NULL, (float)KIND[kind].radius, 0);
+    p->trail = psys_start(KIND[kind].trail, p->at, NULL, (float)KIND[kind].radius, 0);
     slv_log("projectile: %s fires kind %d\n", (const char *)script_memory(p->caster_address + OBJECT_NAME, 1), kind);
     return 1;
 }
@@ -324,7 +482,7 @@ static void beam_tick(struct projectile *p)
         p->struck[p->struck_count++] = other;
         slv_log("projectile: lightning %d strikes %s\n", p->kind, (const char *)script_memory(other + OBJECT_NAME, 1));
         if (object_address(p->caster) == p->caster_address) {
-            combat_hit(p->caster, j);
+            combat_shot_hit(p->caster, j, KIND[p->kind].row, 1);
         }
     }
 }
@@ -340,7 +498,7 @@ void projectile_tick(void)
             continue;
         }
         if (--p->life < 0) {
-            p->used = 0;
+            finish(p);
             continue;
         }
         if (p->beam) {
@@ -348,9 +506,17 @@ void projectile_tick(void)
             continue;
         }
         memcpy(p->was, p->at, sizeof(p->was));
+        if (KIND[p->kind].flight == FLIGHT_LOBBED) {
+            p->step[1] -= LOB_GRAVITY;
+        } else if (KIND[p->kind].flight == FLIGHT_TURNS && p->target >= 0
+                   && (p->side == SIDE_HERO || (KIND[p->kind].flags & KIND_TURNS_FOR_ALL))) {
+            turn(p);
+        }
         for (k = 0; k < 3; k++) {
             p->at[k] += p->step[k];
         }
+        psys_move(p->body, p->at);
+        psys_move(p->trail, p->at);
         /* silver.exe 0x0050AED4: its way this tick strikes a hotspot of
          * the scene (0x004C082C); 0x004C12D8 notes the number. Not done:
          * the original's test is of every polygon, and stops it at the
@@ -358,7 +524,7 @@ void projectile_tick(void)
         if ((k = scenemap_spot_crossed(s_map, p->was, p->at)) >= 0) {
             slv_log("projectile: kind %d strikes hotspot %d\n", p->kind, s_map->spot[k].id);
             script_set_variable(SCRIPT_VAR_SPOT_STRUCK, s_map->spot[k].id);
-            p->used = 0;
+            finish(p);
             continue;
         }
         for (j = 0; j < OBJECT_VIEW_MAX; j++) {
@@ -376,17 +542,13 @@ void projectile_tick(void)
             }
             slv_log("projectile: kind %d hits %s\n", p->kind, (const char *)script_memory(other + OBJECT_NAME, 1));
             if (object_address(p->caster) == p->caster_address) {
-                if (p->kind == PROJECTILE_ERUPTION) {
-                    /* Its own damage is 0 (its row 54), its harm the
-                     * area's (0x0043A65C takes a projectile too): ours
-                     * by the only effect with that row. */
-                    fxscript_start(FXSCRIPT_TABLE_2, EFFECT_ERUPTION, p->at, p->caster);
-                } else {
-                    combat_hit(p->caster, j);
-                }
+                combat_shot_hit(p->caster, j, KIND[p->kind].row, (KIND[p->kind].flags & KIND_MAGIC) != 0);
             }
-            p->used = 0;
+            finish(p);
             break;
+        }
+        if (p->used && through_floor(p)) {
+            finish(p);
         }
     }
 }

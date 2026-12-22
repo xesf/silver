@@ -108,9 +108,8 @@ a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
 Next: that stretch in the test route, one route from the start to the
-end; the projectiles' own damage and flights (`0x0048ADF0`; the bolts that
-turn), the effect scripts' particles, the magic that starts them, and
-Rend's variant 18; the orbs' effects on the ground (they are drawn: a sprite item's
+end; the magic that starts the effect scripts, the arrows' and stones'
+models in flight, and Rend's variant 18; the orbs' effects on the ground (they are drawn: a sprite item's
 animation, `src/actors.c`); the rest of the player's
 magic (the bolts are done: an attack with an orb readied casts at the
 nearest foe; not yet the casts at oneself or a friend, life and time,

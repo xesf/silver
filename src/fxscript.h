@@ -18,6 +18,10 @@
  * or by none (-1). `at` NULL: at the character. 0 when it cannot. */
 int fxscript_start(int table, int index, const float at[3], int caster);
 
+/* The same, made by the end of a shot of `kind`: its areas spare whom
+ * the shot itself just hit (0x006919E4, 0x0043A74F). */
+int fxscript_start_shot(int table, int index, const float at[3], int caster, int kind);
+
 /* Once a logic tick: they go on. */
 void fxscript_tick(void);
 

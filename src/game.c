@@ -24,6 +24,7 @@
 #include "party.h"
 #include "fxscript.h"
 #include "fxwave.h"
+#include "psys.h"
 #include "input.h"
 #include "level.h"
 #include "invpage.h"
@@ -641,6 +642,7 @@ static int play_enter_scene(void)
     generate_set_scene(&play.map, native_arrival_door(0, 0, 0, 0));
     ground_set_scene_map(&play.map);
     projectile_set_scene_map(&play.map);
+    psys_set_scene_map(&play.map);
     play.camera_ok = camera_read(&play.camera, play.background.chunk[BACKGROUND_CHUNK_5],
                                  play.background.chunk_size[BACKGROUND_CHUNK_5], play.background.width,
                                  play.background.height);
@@ -1094,6 +1096,7 @@ static void play_tick(void)
     projectile_tick();
     fxscript_tick();
     fxwave_tick();
+    psys_tick();
     {
         int max_x, max_y;
 
@@ -1138,6 +1141,8 @@ static void leave_scene(int run_leave_entry)
     projectile_leave_scene();
     fxscript_leave_scene();
     fxwave_leave_scene();
+    psys_leave_scene();
+    psys_set_scene_map(NULL);
     generate_leave_scene();
     particle_leave_scene();
     treasure_leave_scene();
@@ -1477,6 +1482,7 @@ static enum game_state in_game_tick(void)
         t.clip_y0 = 0;
         t.clip_y1 = g_screen.height;
         fxwave_draw(scene.camera, &t, play.background.palette);
+        psys_draw_begin(&scene, &t, play.background.palette);
         actors_draw(&scene, &t);
         fxwave_draw_lightnings(scene.camera, &t, play.background.palette);
     }

@@ -930,27 +930,27 @@ static void hurt(int attacker, int target)
     }
 }
 
-/* silver.exe 0x0048B148: "Area Damage %d   RDamage %d". */
-void combat_area_hit(int attacker, int target, s32 damage, s32 row_level, s32 level, s32 measure, u32 kinds)
+#define VAR_DAMAGE 72                   /* 0x006919EC: chars/damage.SCT, 12 words a row */
+#define DAMAGE_LEVEL 0x00
+#define DAMAGE_SHOT 0x04
+#define DAMAGE_BY_STRENGTH 0x0C
+#define DAMAGE_MOST 0x10
+#define DAMAGE_KINDS 0x28
+#define STATS_MISSILE 0x10              /* not named: a missile's measure (+0xB0 of the shot) */
+#define STATS_MAGIC 0x14                /* a spell's (+0xAC) */
+
+/* What a shot or an area does once its damage is known: rolled (0.8 of
+ * it and 1 .. 0.4), a kind the target absorbs heals it. */
+static void hit_for(int attacker, int target, float d, s32 most_done, u32 kinds, const char *what)
 {
     u32 t = object_address(target), part = get(t + OBJECT_PART_70), st = get(t + OBJECT_STATS), state = get(t + OBJECT_STATE);
-    int at = level < 1 ? 1 : level > LEVEL_TOP ? LEVEL_TOP : (int)level, i, n;
-    float d = (float)damage, most;
+    float most = (float)(d * 0.4);
+    int n = (int)(d * 0.8 + roll((int)(most < 1 ? 1 : most)) + 0.5);
 
-    if (part == 0 || st == 0 || s_moves[target].dying || s_moves[target].down) {
-        return;
+    if (most_done != 0 && n > most_done) {
+        n = (int)most_done;
     }
-    for (i = 1; i < at; i++) {
-        d = (float)(d * 0.2 + d);
-    }
-    d = (float)measure / LEVEL_MEASURE[at] * d;
-    if (row_level > at) {
-        d = (float)at / (float)row_level * d;
-        d = d < 1 ? 1 : d;
-    }
-    most = (float)(d * 0.4);
-    n = (int)(d * 0.8 + roll((int)(most < 1 ? 1 : most)) + 0.5);
-    slv_log("Area Damage %d   RDamage %d: %s\n", (int)(d + 0.5f), n, (const char *)script_memory(t + OBJECT_NAME, 1));
+    slv_log("%s Damage %d   RDamage %d: %s\n", what, (int)(d + 0.5f), n, (const char *)script_memory(t + OBJECT_NAME, 1));
     if (get(st + STATS_ABSORBS) & kinds) {
         n += (int)get(st + STATS_HIT_POINTS);
         put(st + STATS_HIT_POINTS, (u32)SLV_MIN(n, (int)get(st + STATS_HIT_POINTS_MOST)));
@@ -962,9 +962,69 @@ void combat_area_hit(int attacker, int target, s32 damage, s32 row_level, s32 le
         put(part + PART_70_HIT_LAST, object_address(attacker));
     }
     hurt_by(attacker, target, n);
-    if (!s_moves[target].dying && !s_moves[target].down && !s_moves[target].playing && !ai_fights_alone(t)) {
+    if (!s_moves[target].dying && !s_moves[target].down && (!s_moves[target].playing || !s_moves[target].strikes)
+        && !ai_fights_alone(t)) {
         play(target, GEN_HIT_FACE, 1, state);
     }
+}
+
+static int can_be_hit(int target)
+{
+    u32 t = object_address(target);
+
+    return t != 0 && get(t + OBJECT_PART_70) != 0 && get(t + OBJECT_STATS) != 0 && !s_moves[target].dying
+        && !s_moves[target].down;
+}
+
+/* silver.exe 0x0048ADF0 projectile_damage. Not done: a bow's own level
+ * (the shot's +0x1A4) under the archer's. */
+void combat_shot_hit(int attacker, int target, int row, int magic)
+{
+    u32 rows = (u32)script_variable(VAR_DAMAGE), r = rows != 0 && row >= 0 ? get(rows + 4u * (u32)row) : 0;
+    u32 a = object_address(attacker), st = get(a + OBJECT_STATS);
+    int level = level_of(st), i;
+    float d = (float)(s32)get(r + DAMAGE_SHOT), measure;
+
+    if (!can_be_hit(target) || r == 0) {
+        return;
+    }
+    if (d <= 0) {
+        return;                         /* its end's effect does the harm */
+    }
+    if (magic) {
+        measure = stat(st, get(r + DAMAGE_BY_STRENGTH) != 0 ? STATS_STRENGTH : STATS_MAGIC);
+    } else {
+        measure = stat(st, STATS_MISSILE);
+    }
+    for (i = 1; i < level; i++) {
+        d = (float)(magic ? d * 0.15 + d : d * 0.2 + d + i);     /* 0x0057EB5C, 0x0057EB6C */
+    }
+    d = measure / LEVEL_MEASURE[level] * d;
+    if ((get(a + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) && (s32)get(r + DAMAGE_LEVEL) > level) {
+        d = (float)level / (float)(s32)get(r + DAMAGE_LEVEL) * d;
+        d = d < 1 ? 1 : d;
+    }
+    hit_for(attacker, target, d, (s32)get(r + DAMAGE_MOST), get(r + DAMAGE_KINDS), "Shot");
+}
+
+/* silver.exe 0x0048B148: "Area Damage %d   RDamage %d". */
+void combat_area_hit(int attacker, int target, s32 damage, s32 row_level, s32 level, s32 measure, u32 kinds)
+{
+    int at = level < 1 ? 1 : level > LEVEL_TOP ? LEVEL_TOP : (int)level, i;
+    float d = (float)damage;
+
+    if (!can_be_hit(target)) {
+        return;
+    }
+    for (i = 1; i < at; i++) {
+        d = (float)(d * 0.2 + d);
+    }
+    d = (float)measure / LEVEL_MEASURE[at] * d;
+    if (row_level > at) {
+        d = (float)at / (float)row_level * d;
+        d = d < 1 ? 1 : d;
+    }
+    hit_for(attacker, target, d, 0, kinds, "Area");
 }
 
 #define SIDES (OBJECT_FLAG_HERO | OBJECT_FLAG_NPC | OBJECT_FLAG_ENEMY)

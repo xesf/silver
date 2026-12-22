@@ -12,7 +12,8 @@
 #define BLEND_VALUES 128
 #define BLEND_LIGHTS 8                  /* 0 the brightest .. 7 */
 #define BLEND_ALPHA BLEND_LIGHTS        /* the table of sprites/alphamap.SCT's ramps */
-#define BLEND_COUNT (BLEND_LIGHTS + 1)
+#define BLEND_MIXES (BLEND_ALPHA + 1)   /* then eight that mix the colours, more of the texture's first */
+#define BLEND_COUNT (BLEND_MIXES + BLEND_LIGHTS)
 
 /* The palette in use (768 bytes): the tables are made again, as they
  * are asked for, when it is not the last. */

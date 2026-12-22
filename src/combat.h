@@ -34,6 +34,10 @@
 #include "silver.h"
 
 #define PART_70_HITS 0x3C               /* the hits it took (0x004E0A16) */
+/* A shot hits a character (0x0048ADF0): the damage of row `row` of
+ * chars/damage.SCT by its maker's level, `magic` or a missile. */
+void combat_shot_hit(int attacker, int target, int row, int magic);
+
 /* An effect's area hits a character (0x0048B148): `damage` at its row's
  * `row_level`, by the maker's level and measure; `attacker` its pool
  * index or -1. A kind the target absorbs heals it. */

@@ -16,6 +16,7 @@
 #include "object.h"
 #include "items.h"
 #include "pie.h"
+#include "psys.h"
 #include "script.h"
 #include "sprite.h"
 #include "util.h"
@@ -285,6 +286,7 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         const struct anim *a;
         float frame;
 
+        psys_draw_past(order[i].depth);
         if (order[i].index >= GROUND_FIRST && draw_sprite_item(order[i].index - GROUND_FIRST, cam, target)) {
             if (target->drawn_x0 < target->drawn_x1) {
                 s_drawn[order[i].index].x0 = target->drawn_x0;
@@ -340,6 +342,7 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
                              target->drawn_y1);
         }
     }
+    psys_draw_past(0);
 }
 
 void actors_free(void)

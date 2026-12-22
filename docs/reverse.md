@@ -1438,6 +1438,23 @@ particles are not done.
   segments (`0x0050B0DC`), its points moved at random each tick
   (`lightning_shake` `0x0050B494`), a band across the screen each
   (`lightning_draw` `0x0050BDA4`).
+- The particle systems (`particle.c`, `src/psys.c`): each has a routine
+  that takes `particle_new_parent` (`0x00456694`) and fills it: the
+  speed +0x74 and spread +0x80, a speed out all round +0x8C, the gravity
+  +0x94, the radius +0x9C, the life +0xAC, the ticks it launches +0xB4,
+  how many +0xBC every +0xC4, at most +0xD4, the size +0xF0 to +0xF8,
+  the launch +0x118, the drawing +0x11C and +0x128 (1 a dot, 2 a sprite,
+  3 a line), the blend table +0x124, the animations +0x204 and +0x20C.
+  `particle_tick` (`0x00456DCC`) launches: `particle_launch_point`
+  `0x0045B6A4`, `_ball` `0x0045ABAC`, `_disc` `0x0045BDAC`, `_ring`
+  `0x0045BC50`, `_box` `0x0045AED4`; `particle_begin` (`0x0045CA64`) sets
+  a new one, `particle_move` (`0x00457DD4`) moves them, `particle_age`
+  (`0x00457978`) ends them.
+- A shot's drawing (`0x00565EB0`, 0x28 bytes a kind): its body +0x04 and
+  trail +0x18, and at its end the effect script +0x08, +0x0C, or a
+  routine. Its turning (`projectile_turn` `0x004F0404`) is only for a
+  hero's shots and kinds of flag 0x20000000: Apocalypse's fly straight.
+  A lobbed one's angle is `projectile_lob` (`0x004F0AE4`).
 - The damage table (`0x006919EC`, variable 72, chars/damage.SCT), 12
   words a row: the level, a projectile's damage, an area's, whether the
   measure is the strength (+0x08, else +0x14), the most, the first and
@@ -1445,11 +1462,11 @@ particles are not done.
   (`0x0048B148`): the area's grown by 0.2 a level, times the measure over
   the level's, scaled down under the row's level, then 0.8 of it plus 1
   .. 0.4. `projectile_damage` (`0x0048ADF0`) is the same for a
-  projectile's (its kind's +0x24 the row), not done in ours: a shot does
-  its maker's weapon damage. `global_damage` is `0x0048B394`.
+  projectile's (its kind's +0x24 the row), by 0.15 a level, or for a
+  missile 0.2 and the level, its measure +0x10. `global_damage` is `0x0048B394`.
 - A projectile kind's +0x38 (a byte) is its flight: 0 straight, 1 lobbed,
-  2 turning to its target (+0x3C the rate, table `0x00565E80`), 4 and 5
-  others. Ours all fly straight.
+  2 turning to its target (+0x3C the rate, tables `0x00565E80` and
+  `0x00565E98`), 4 and 5 others (straight in ours).
 - Engine function 264 (`dialog_tag_all` `0x0042A190`): engine function
   268 (`0x0042A218`) with the same tag for every hero (`0x005D3CFC`) and
   then every NPC (`0x005D3C84`, the NPC list; the enemies are

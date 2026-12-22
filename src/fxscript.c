@@ -11,7 +11,7 @@
  *
  * Done: what hurts (3, 4, 23), the shock waves (1) and lightnings (9,
  * 19) of fxwave.c, the sounds (5), the nested scripts (8), the place (10)
- * and the waits (14). Not done: 0 (0x00426E18), 2 particles, 7, 11 to
+ * the particles psys.c knows (2) and the waits (14). Not done: 0 (0x00426E18), 7, 11 to
  * 13, 15, 16, 21 and 22, only drawn; 20 (a hit on operation 3's target; no script the game
  * starts has it), 25 (a sound's fade) and the loop 18, whose scripts do
  * not start: only their maker can end them, and ours gives no handle.
@@ -25,6 +25,7 @@
 #include "fxscript.h"
 #include "object.h"
 #include "projectile.h"
+#include "psys.h"
 #include "script.h"
 #include "fxwave.h"
 
@@ -40,7 +41,7 @@
 #define OPS_MAX 256                     /* ours: a script without its end stops here */
 #define SCRIPT_END (-1)
 enum {
-    OP_WAVE = 1, OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6, OP_SCRIPT = 8, OP_LIGHTNING_THIN = 9, OP_UP = 10,
+    OP_WAVE = 1, OP_PARTICLES = 2, OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6, OP_SCRIPT = 8, OP_LIGHTNING_THIN = 9, OP_UP = 10,
     OP_WAIT = 14, OP_LIGHTNING_THICK = 19,
     OP_LOOP = 18, OP_HITS_CASTER = 23
 };
@@ -82,10 +83,22 @@ enum {
 #define STATS_STRENGTH 0x08
 #define STATS_14 0x14                   /* not named: the measure of the magic's harm */
 #define MEASURE_NONE 40                 /* of an effect no character made (0x00437F97) */
+#define PART_70_SHOT_KIND 0x134         /* as projectile.c's */
+#define PART_70_SHOT_TICK 0x13C
 #define PART_70_AREA_HIT 0x158          /* the tick of the last effect whose area hit it */
 
 /* The tables of operation 8, by its argument's high half (0x00438935). */
 static const int NESTED_TABLE[] = { 56, 57, 58, 59, 60, 61, 64, 71 };
+
+/* 0x0055FDC4: the particle systems of operation 2. */
+static const u32 PARTICLES[] = {
+    0x00464D34u, 0x00518418u, 0x005185FCu, 0x00518810u, 0x00518A18u, 0x005190ECu,
+    0x005197D8u, 0x00519F84u, 0x0051A538u, 0x0051A2F4u, 0x0051A740u, 0x0051A934u,
+    0x005199C4u, 0x0051AD7Cu, 0x0046EEA4u, 0x0046F34Cu, 0x0051B2F0u, 0x00460510u,
+    0x00460BC8u, 0x0051B8E4u, 0x0051CC58u, 0x00460C3Cu, 0x0051B968u, 0x00464D34u,
+    0x0046EED4u, 0x0046F380u, 0x0051B910u, 0x0046EC70u, 0x0047092Cu, 0x00470B34u,
+    0x0051B93Cu
+};
 
 struct effect {
     int used;
@@ -102,6 +115,8 @@ struct effect {
     s32 level, measure, strength;       /* +0xE4, +0x100, +0x104 */
     u32 started;                        /* +0xEC: its tick, the mark of its hits */
     int hits_caster;                    /* +0xF8 bit 0x10 */
+    int shot_kind;                      /* +0x10C, or NO_SHOT */
+    u32 shot_tick;                      /* +0x110 */
     int nested;                         /* ours: how deep */
     s32 pattern, radius, count, left, every, height, next;  /* +0xAC .. +0xBC, +0xCC */
     u32 area;                           /* +0xD4: the damage row, 0 none */
@@ -109,6 +124,8 @@ struct effect {
     float area_radius, area_grows;      /* +0xDC, +0xE0 */
 };
 
+#define NO_SHOT (-1)
+static int s_shot_kind = NO_SHOT;       /* while a shot's end starts its effect */
 static struct effect s_effects[EFFECTS_MAX];
 static u32 s_place;                     /* 3 floats in the script heap: a sound's place */
 
@@ -140,6 +157,10 @@ static void area_hit_side(const struct effect *e, u32 side)
         dz = v.position[2] - e->at[2];
         if (dx * dx + dy * dy + dz * dz > e->area_radius * e->area_radius
             || (mark = script_memory(part + PART_70_AREA_HIT, 4)) == NULL || rd_u32(mark) == e->started) {
+            continue;
+        }
+        if (e->shot_kind != NO_SHOT && word(part + PART_70_SHOT_KIND) == (u32)e->shot_kind
+            && word(part + PART_70_SHOT_TICK) == e->shot_tick) {
             continue;
         }
         wr_u32(mark, e->started);
@@ -218,6 +239,11 @@ static void run_op(struct effect *e, s32 op, s32 argument)
         break;
     case OP_WAVE:
         fxwave_start(argument, e->at);
+        break;
+    case OP_PARTICLES:
+        if (argument >= 0 && argument < (s32)(sizeof(PARTICLES) / sizeof(PARTICLES[0]))) {
+            psys_start(PARTICLES[argument], e->at, NULL, 0, 0);
+        }
         break;
     case OP_LIGHTNING_THIN:
     case OP_LIGHTNING_THICK:
@@ -440,6 +466,8 @@ static int start(u32 script, const float at[3], int caster, int nested)
     e->started = g_tick_count;
     e->target = -1;
     e->nested = nested;
+    e->shot_kind = s_shot_kind;
+    e->shot_tick = (u32)script_variable(SCRIPT_VAR_TICKS);
     e->caster = caster;
     if (caster >= 0) {
         e->caster_address = object_address(caster);
@@ -476,6 +504,16 @@ int fxscript_start(int table, int index, const float at[3], int caster)
     u32 scripts = (u32)script_variable(table);
 
     return scripts != 0 && index >= 0 && start(word(scripts + 4u * (u32)index), at, caster, 0);
+}
+
+int fxscript_start_shot(int table, int index, const float at[3], int caster, int kind)
+{
+    int started;
+
+    s_shot_kind = kind;
+    started = fxscript_start(table, index, at, caster);
+    s_shot_kind = NO_SHOT;
+    return started;
 }
 
 void fxscript_tick(void)

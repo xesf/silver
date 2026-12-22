@@ -22,6 +22,9 @@ static const float LIGHT[BLEND_LIGHTS] = {
     1.5f * 1.0f, 1.3f * 0.875f, 1.1f * 0.75f, 0.9f * 0.625f, 0.7f * 0.5f, 0.5f * 0.375f, 0.3f * 0.25f, 0.3f * 0.125f
 };
 
+/* 0x00467DA8: how much of the colour under a value each mix keeps. */
+static const float MIX[BLEND_LIGHTS] = { 0.2f, 0.4f, 0.6f, 0.7f, 0.8f, 0.85f, 0.9f, 0.95f };
+
 static u8 s_palette[PALETTE_SIZE];
 static int s_have_palette;
 static u16 s_nearest[CUBE_STEPS * CUBE_STEPS * CUBE_STEPS]; /* 0x005D7DE0 */
@@ -89,6 +92,26 @@ static void make_light(u8 *table, float light)
     }
 }
 
+/* silver.exe 0x0046809C: the value's colour and the one under it mixed,
+ * the last tinted by the first. */
+static void make_mix(u8 *table, float t)
+{
+    int v, k, c;
+
+    for (v = 0; v < BLEND_VALUES; v++) {
+        for (k = 0; k < COLOURS; k++) {
+            double out[3];
+
+            for (c = 0; c < 3; c++) {
+                double a = s_palette[3 * v + c] / 255.0, b = s_palette[3 * k + c] / 255.0;
+
+                out[c] = ((a + t - t * a) * (b * t) + (1.0 - t) * a) * 255.0;
+            }
+            table[v * COLOURS + k] = nearest(out[0], out[1], out[2]);
+        }
+    }
+}
+
 /* silver.exe 0x004682BC: sixteen values a ramp. A row is its strength,
  * three words and its way: 0 towards a colour, 1 darker, 2 a colour of
  * the palette, 3 a colour added. Not done: 4 (0x00468718), left as the
@@ -146,6 +169,8 @@ const u8 *blend_table(int table)
     if (!s_made[table]) {
         if (table == BLEND_ALPHA) {
             make_alpha(s_tables[table]);
+        } else if (table >= BLEND_MIXES) {
+            make_mix(s_tables[table], MIX[table - BLEND_MIXES]);
         } else {
             make_light(s_tables[table], LIGHT[table]);
         }
