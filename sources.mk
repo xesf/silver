@@ -16,6 +16,8 @@ ENGINE_SRC := \
 	src/text.c \
 	src/font.c \
 	src/credits.c \
+	src/blend.c \
+	src/fxwave.c \
 	src/menu.c \
 	src/object.c \
 	src/ai.c \

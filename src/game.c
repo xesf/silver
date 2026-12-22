@@ -23,6 +23,7 @@
 #include "particle.h"
 #include "party.h"
 #include "fxscript.h"
+#include "fxwave.h"
 #include "input.h"
 #include "level.h"
 #include "invpage.h"
@@ -1092,6 +1093,7 @@ static void play_tick(void)
     combat_tick();
     projectile_tick();
     fxscript_tick();
+    fxwave_tick();
     {
         int max_x, max_y;
 
@@ -1135,6 +1137,7 @@ static void leave_scene(int run_leave_entry)
     combat_leave_scene();
     projectile_leave_scene();
     fxscript_leave_scene();
+    fxwave_leave_scene();
     generate_leave_scene();
     particle_leave_scene();
     treasure_leave_scene();
@@ -1473,7 +1476,9 @@ static enum game_state in_game_tick(void)
         t.clip_x1 = g_screen.origin_x + g_screen.view_width;
         t.clip_y0 = 0;
         t.clip_y1 = g_screen.height;
+        fxwave_draw(scene.camera, &t, play.background.palette);
         actors_draw(&scene, &t);
+        fxwave_draw_lightnings(scene.camera, &t, play.background.palette);
     }
     {
         int origin_x, origin_y;

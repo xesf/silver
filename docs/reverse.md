@@ -1363,7 +1363,7 @@ done.
 - The rest of the states: what 5, 6, 8, 9, 11, 13, 14 are.
 - The menu's choices, sliders, save slots and sounds.
 - The Steam release's `.smg` videos.
-- The type 1 sprite blitter (blending through `alphamap.SCT`?).
+- The type 1 sprite blitter (it draws through a blend table, below).
 - `.SCT` files: `sprites.SCT` starts with a table of bank names.
 
 ## Particle effects
@@ -1421,6 +1421,23 @@ particles are not done.
   to its last in its ticks and hits each character once (part +0x70
   +0x158), from its feet (`area_hit_list` `0x0043A65C`): an enemy's the
   heroes and the enemies, the others' the enemies.
+- The blend tables (`0x00467B90`, `src/blend.h`): 128 values by 256
+  colours, `[value][the colour under it]`, made from the palette with
+  its 64 x 64 x 64 cube of nearest colours (`0x005D7DE0`). Eight add the
+  value's colour, fainter each (`blend_make_light` `0x00467F10`,
+  `0x005D7D90` ..), eight mix it (`blend_make_mix` `0x0046809C`,
+  `0x005D7DB0` ..), and one is of the ramps of sprites/alphamap.SCT
+  (`blend_make_alpha` `0x004682BC`, `0x005D7DDC`; variable 21): sixteen
+  rows a ramp, {strength, three words, way}. A draw command's +0x84 is
+  its table.
+- A shock wave (`shockwave_new` `0x004239BC`, `shockwave_tick`
+  `0x00424358`, `shockwave_shape` `0x004253B8`, `shockwave_fade`
+  `0x00425124`, `shockwave_map` `0x00424D10`; rows of 0x4C bytes at
+  `0x0055D930`) is a ring of quads of SOLIDTEX or SHADOW (rectangles
+  `0x0055D170`). A lightning (`lightning_new` `0x0050AB00`): 8 to 25
+  segments (`0x0050B0DC`), its points moved at random each tick
+  (`lightning_shake` `0x0050B494`), a band across the screen each
+  (`lightning_draw` `0x0050BDA4`).
 - The damage table (`0x006919EC`, variable 72, chars/damage.SCT), 12
   words a row: the level, a projectile's damage, an area's, whether the
   measure is the strength (+0x08, else +0x14), the most, the first and

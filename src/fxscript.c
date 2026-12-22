@@ -9,10 +9,10 @@
  * `count` times, each at the pattern's next place (0x00438374,
  * 0x004392C4, 0x00439560).
  *
- * Done: what hurts (3, 4, 23), the sounds (5), the nested scripts (8),
- * the place (10) and the waits (14). Not done: what is only drawn (0
- * and 1 shock waves, 2 particles, 9 and 19 lightnings, 7, 11 to 13, 15,
- * 16, 21, 22), 20 (a hit on operation 3's target; no script the game
+ * Done: what hurts (3, 4, 23), the shock waves (1) and lightnings (9,
+ * 19) of fxwave.c, the sounds (5), the nested scripts (8), the place (10)
+ * and the waits (14). Not done: 0 (0x00426E18), 2 particles, 7, 11 to
+ * 13, 15, 16, 21 and 22, only drawn; 20 (a hit on operation 3's target; no script the game
  * starts has it), 25 (a sound's fade) and the loop 18, whose scripts do
  * not start: only their maker can end them, and ours gives no handle.
  */
@@ -26,6 +26,7 @@
 #include "object.h"
 #include "projectile.h"
 #include "script.h"
+#include "fxwave.h"
 
 #define NATIVE_START 246                /* 0x00437B60 */
 #define NATIVE_CHARACTER_EFFECT 250     /* 0x004E74F0 */
@@ -39,7 +40,8 @@
 #define OPS_MAX 256                     /* ours: a script without its end stops here */
 #define SCRIPT_END (-1)
 enum {
-    OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6, OP_SCRIPT = 8, OP_UP = 10, OP_WAIT = 14,
+    OP_WAVE = 1, OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6, OP_SCRIPT = 8, OP_LIGHTNING_THIN = 9, OP_UP = 10,
+    OP_WAIT = 14, OP_LIGHTNING_THICK = 19,
     OP_LOOP = 18, OP_HITS_CASTER = 23
 };
 /* The patterns (0x00439560). */
@@ -213,6 +215,13 @@ static void run_op(struct effect *e, s32 op, s32 argument)
         if (e->caster >= 0) {
             projectile_fire(argument, e->caster, e->at, e->target, e->to);
         }
+        break;
+    case OP_WAVE:
+        fxwave_start(argument, e->at);
+        break;
+    case OP_LIGHTNING_THIN:
+    case OP_LIGHTNING_THICK:
+        fxwave_lightning(e->at, e->to, low, high, op == OP_LIGHTNING_THIN);
         break;
     case OP_AREA:
         area_start(e, argument);
