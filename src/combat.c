@@ -16,6 +16,9 @@
 #include "movement.h"
 #include "object.h"
 #include "pie.h"
+#include "potion.h"
+#include "psys.h"
+#include "fxscript.h"
 #include "projectile.h"
 #include "script.h"
 #include "sfx.h"
@@ -90,6 +93,7 @@
 #define GEN_PARRY_LEFT 18               /* "LParryL" (0x004D6C3B) */
 #define GEN_DIE 38                      /* "DieTwist": ours, the original's choice of death not read */
 #define GEN_HIT_FACE 21
+#define GEN_STAND 0x54                  /* any other item */
 #define GEN_UNC_FALL 72                 /* "unc_fall" (0x004DADCA) */
 #define GEN_UNC_PANT 73                 /* "unc_pant" */
 #define GEN_FCAST 0x60                  /* "fcast", a cast ahead (0x004D1848) */
@@ -130,6 +134,9 @@ static struct mover {
     int target;                         /* function 199's, its pool index + 1, or 0 */
     u32 next;                           /* ours: the tick a fighter attacks again */
     int casting;                        /* a wand's cast plays: its projectile kind + 1 */
+    u32 reels;                          /* ours: the tick from which a shot makes it reel again */
+    int missile;                        /* a bow or a throw: its counter goes down as it leaves */
+    int self;                           /* a cast about itself: its area spell + 1, or SELF_LIFE */
     int shield;                         /* the shield is up (state 24) */
     int cast_at;                        /* its target, pool index + 1; 0: at cast_point */
     float cast_point[3];
@@ -548,8 +555,12 @@ static int magic_strike(int index, u32 orb, const float point[3], int target)
     return 1;
 }
 
+static int missile_held(int index);
+static int missile_strike(int index, int held, int target, const float point[3]);
+
 int combat_move(int index, int kind, const float point[3])
 {
+    int held;
     u32 address = object_address(index), part, orb;
 
     if (index < 0 || index >= OBJECT_VIEW_MAX || address == 0 || (part = get(address + OBJECT_PART_70)) == 0) {
@@ -564,6 +575,9 @@ int combat_move(int index, int kind, const float point[3])
             return magic_strike(index, orb, point, -1);
         }
         kind = COMBAT_NORMAL_ATTACK;
+    }
+    if ((held = missile_held(index)) >= 0) {
+        return missile_strike(index, held, -1, point);
     }
     if (point != NULL) {
         movement_face(index, point);
@@ -781,9 +795,188 @@ int combat_special(int index, const float point[3])
     return 0;
 }
 
+/* The area spells (0x00515DD8), by the orb and level: the animation
+ * (0x00569B80), the effects started at its fire frame (0x00569BD4) and
+ * the sound (0x00569C28). An effect is table << 8 | index of
+ * fxscript.h's; 0 none. Not done: level 1 of lightning (0x0051738C) and
+ * earth (0x00516424), made of parts of their own, and that some need a
+ * high ceiling (0x00569CD0). */
+#define EFFECT(table, index) ((table) << 8 | (index))
+#define AREA_EFFECTS 3
+static const struct { int code, level, anim, sound, effects[AREA_EFFECTS]; } AREA_SPELLS[] = {
+    { MAGIC_FIRE, 1, 0x83, 0x7C, { EFFECT(FXSCRIPT_TABLE_0, 0), 0, 0 } },
+    { MAGIC_FIRE, 2, 0x83, 0x7D, { EFFECT(FXSCRIPT_TABLE_0, 1), 0, 0 } },
+    { MAGIC_FIRE, 3, 0x8B, 0, { EFFECT(FXSCRIPT_TABLE_0, 2), 0, 0 } },
+    { MAGIC_LIGHTNING, 2, 0x83, 0x8E, { EFFECT(FXSCRIPT_TABLE_1, 3), 0, 0 } },
+    { MAGIC_LIGHTNING, 3, 0x8B, 0, { EFFECT(FXSCRIPT_TABLE_1, 0), 0, 0 } },
+    { MAGIC_EARTH, 2, 0x8B, 0x9C, { EFFECT(FXSCRIPT_TABLE_2, 0), 0, 0 } },
+    { MAGIC_EARTH, 3, 0x83, 0, { EFFECT(FXSCRIPT_TABLE_2, 2), EFFECT(FXSCRIPT_TABLE_2, 3), EFFECT(FXSCRIPT_TABLE_2, 5) } },
+    { MAGIC_ACID, 1, 0x8B, 0, { EFFECT(FXSCRIPT_TABLE_3, 2), 0, 0 } },
+    { MAGIC_ACID, 2, 0x83, 0xA8, { EFFECT(FXSCRIPT_TABLE_3, 0), 0, 0 } },
+    { MAGIC_ACID, 3, 0x83, 0, { EFFECT(FXSCRIPT_TABLE_3, 4), 0, 0 } },
+    { MAGIC_ICE, 1, 0x83, 0x85, { EFFECT(FXSCRIPT_TABLE_4, 6), 0, 0 } },
+    { MAGIC_ICE, 2, 0x83, 0x86, { EFFECT(FXSCRIPT_TABLE_4, 7), 0, 0 } },
+    { MAGIC_ICE, 3, 0x8B, 0, { EFFECT(FXSCRIPT_TABLE_4, 0), 0, 0 } },
+    { MAGIC_LIGHT, 1, 0x83, 0xAE, { EFFECT(FXSCRIPT_TABLE_5, 2), 0, 0 } },
+    { MAGIC_LIGHT, 2, 0x83, 0xAE, { EFFECT(FXSCRIPT_TABLE_5, 2), 0, 0 } },
+    { MAGIC_LIGHT, 3, 0x83, 0xAE, { EFFECT(FXSCRIPT_TABLE_5, 2), 0, 0 } },
+};
+#define AREA_COUNT ((int)(sizeof(AREA_SPELLS) / sizeof(AREA_SPELLS[0])))
+#define SOUND_CANNOT 0x66               /* pie's refusal (piemenu.c); ours for 0x00500D94 */
+#define STATE_AREA 31                   /* 0x00515F9A */
+#define SELF_LIFE (AREA_COUNT + 1)      /* ours, of mover.self */
+#define LIGHT_ON_ENEMY 1                /* 0x005167CB: on each enemy */
+#define LIGHT_HITS_ENEMY 3
+#define PARTICLES_HEAL 0x0046FD14u
+#define PARTICLES_RAISE 0x0046FEF0u
+#define SOUND_HEAL 0xB2
+#define SOUND_RAISE 0xB3
+
+/* Whom life goes to. Ours, as a pad points at nobody: a fallen hero, or
+ * the one with the least of its hit points; -1 when none needs it. */
+static int life_for(void)
+{
+    float least = 1.0f;
+    int i, whom = -1;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 address = object_address(i), st = get(address + OBJECT_STATS);
+        struct object_view v;
+        float share;
+
+        if (address == 0 || !(get(address + OBJECT_FLAGS) & OBJECT_FLAG_HERO) || !object_view(i, &v)) {
+            continue;
+        }
+        if (s_moves[i].down) {
+            return i;
+        }
+        share = stat(st, STATS_HIT_POINTS) / SLV_MAX(stat(st, STATS_HIT_POINTS_MOST), 1.0f);
+        if (share < least) {
+            least = share;
+            whom = i;
+        }
+    }
+    return whom;
+}
+
+int combat_cast_self(int index)
+{
+    u32 address = object_address(index), orb = magic_orb(address), table = script_variable(SCRIPT_VAR_GEN_ANIMS);
+    int code = magic_code(orb), level = magic_level(orb), i, anim = GEN_CAST_UP, self = 0;
+
+    if (orb == 0 || s_moves[index].playing) {
+        return 0;
+    }
+    if (code == MAGIC_LIFE) {
+        self = life_for() >= 0 ? SELF_LIFE : 0;
+    } else {
+        for (i = 0; i < AREA_COUNT; i++) {
+            if (AREA_SPELLS[i].code == code && AREA_SPELLS[i].level == level) {
+                self = i + 1;
+                anim = AREA_SPELLS[i].anim;
+            }
+        }
+        if (self == 0) {
+            slv_log("magic: the area spell of code 0x%x, level %d is not done\n", (unsigned)code, level);
+        }
+    }
+    if (self == 0 || !magic_can_cast(address, orb, code == MAGIC_LIFE ? MAGIC_COST_CAST : MAGIC_COST_SECOND)) {
+        sfx_play(SOUND_CANNOT);
+        return 0;
+    }
+    if (!play(index, anim, 1, code == MAGIC_LIFE ? STATE_CAST : STATE_AREA)) {
+        return 0;
+    }
+    s_moves[index].self = self;
+    s_moves[index].orb = orb;
+    s_moves[index].fire_frame = (float)(s32)get(table + (u32)anim * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
+    slv_log("magic: %s casts code 0x%x, level %d, about it\n", (const char *)script_memory(address + OBJECT_NAME, 1),
+            (unsigned)code, level);
+    return 1;
+}
+
+/* silver.exe 0x00523BDC, for a hero. */
+static void life_fire(int index, u32 orb)
+{
+    int whom = life_for(), raises;
+    struct object_view v;
+    u32 st;
+    s32 hp;
+
+    if (whom < 0 || !object_view(whom, &v)) {
+        return;
+    }
+    st = get(object_address(whom) + OBJECT_STATS);
+    raises = s_moves[whom].down;
+    hp = magic_life_heals(magic_level(orb), raises) + (raises ? 0 : (s32)get(st + STATS_HIT_POINTS));
+    put(st + STATS_HIT_POINTS, (u32)SLV_MIN(hp, (s32)get(st + STATS_HIT_POINTS_MOST)));
+    if (raises) {
+        s_moves[whom].down = 0;
+        s_moves[whom].playing = 0;
+        put(object_address(whom) + OBJECT_STATE, STATE_STANDING);
+        charanim_play(whom, general_handle(whom, GEN_STAND), 1);
+    }
+    slv_log("magic: life %s %s, %d hit points\n", raises ? "raises" : "heals",
+            (const char *)script_memory(object_address(whom) + OBJECT_NAME, 1), (int)get(st + STATS_HIT_POINTS));
+    psys_start(raises ? PARTICLES_RAISE : PARTICLES_HEAL, v.position, NULL, 0, 0);
+    sfx_play(raises ? SOUND_RAISE : SOUND_HEAL);
+    magic_practise();
+    magic_spend(object_address(index), orb, MAGIC_COST_CAST);
+}
+
+/* silver.exe 0x0051610C: the spell at its animation's fire frame. */
+static void self_fire(int index)
+{
+    struct mover *m = &s_moves[index];
+    int self = m->self, i;
+    u32 orb = m->orb;
+    struct object_view v;
+
+    m->self = 0;
+    m->orb = 0;
+    if (self == SELF_LIFE) {
+        life_fire(index, orb);
+        return;
+    }
+    if (self <= 0 || self > AREA_COUNT || !object_view(index, &v)) {
+        return;
+    }
+    for (i = 0; i < AREA_EFFECTS; i++) {
+        int e = AREA_SPELLS[self - 1].effects[i];
+
+        if (e != 0) {
+            fxscript_start(e >> 8, e & 0xFF, v.position, index);
+        }
+    }
+    if (AREA_SPELLS[self - 1].code == MAGIC_LIGHT) {
+        for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+            u32 other = object_address(i);
+
+            if (other != 0 && (get(other + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) && !s_moves[i].dying) {
+                fxscript_start(FXSCRIPT_TABLE_5, LIGHT_ON_ENEMY, v.position, i);
+                fxscript_start_on(FXSCRIPT_TABLE_5, LIGHT_HITS_ENEMY, v.position, index, i);
+            }
+        }
+    }
+    if (AREA_SPELLS[self - 1].sound != 0) {
+        sfx_play(AREA_SPELLS[self - 1].sound);
+    }
+    magic_spend(object_address(index), orb, MAGIC_COST_SECOND);
+    magic_practise();
+}
+
 int combat_play_general(int index, int slot, u32 state)
 {
     return index >= 0 && index < OBJECT_VIEW_MAX && play(index, slot, 1, state);
+}
+
+void combat_end_move(int index)
+{
+    if (index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].playing && !s_moves[index].dying && !s_moves[index].down) {
+        s_moves[index].playing = 0;
+        s_moves[index].strikes = 0;
+        object_stand(index);
+    }
 }
 
 int combat_busy(int index)
@@ -909,6 +1102,14 @@ static void hurt_by(int attacker, int target, int damage)
     if (st == 0 || s_moves[target].dying || s_moves[target].down) {
         return;
     }
+    /* Ours, as the hit routine (0x00543800) is not read: "Absolute
+     * Protection" takes all of it, "Enchanted Armour" half. */
+    if (potion_on(t) == POTION_PROTECTION) {
+        return;
+    }
+    if (potion_on(t) == POTION_ARMOUR) {
+        damage = SLV_MAX(damage / 2, 1);
+    }
     hp = (s32)get(st + STATS_HIT_POINTS) - damage;
     put(st + STATS_HIT_POINTS, (u32)(hp < 0 ? 0 : hp));
     slv_log("combat: %s has %d hit points\n", (const char *)script_memory(t + OBJECT_NAME, 1), hp < 0 ? 0 : (int)hp);
@@ -930,6 +1131,7 @@ static void hurt(int attacker, int target)
     }
 }
 
+#define REEL_REST 140                   /* ours: two seconds */
 #define VAR_DAMAGE 72                   /* 0x006919EC: chars/damage.SCT, 12 words a row */
 #define DAMAGE_LEVEL 0x00
 #define DAMAGE_SHOT 0x04
@@ -962,8 +1164,11 @@ static void hit_for(int attacker, int target, float d, s32 most_done, u32 kinds,
         put(part + PART_70_HIT_LAST, object_address(attacker));
     }
     hurt_by(attacker, target, n);
+    /* Ours: whoever reeled lately stands the next, or shots from afar
+     * would hold a character where it is. */
     if (!s_moves[target].dying && !s_moves[target].down && (!s_moves[target].playing || !s_moves[target].strikes)
-        && !ai_fights_alone(t)) {
+        && !ai_fights_alone(t) && (s32)(g_tick_count - s_moves[target].reels) >= 0) {
+        s_moves[target].reels = g_tick_count + REEL_REST;
         play(target, GEN_HIT_FACE, 1, state);
     }
 }
@@ -1166,7 +1371,7 @@ int combat_engage(int index)
     if (address == 0 || !object_view(index, &v)) {
         return 0;
     }
-    shoots = wand_shot(index) >= 0 || magic_castable(index);
+    shoots = wand_shot(index) >= 0 || magic_castable(index) || missile_held(index) >= 0;
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         u32 other = object_address(i);
         float dx, dz, d;
@@ -1195,6 +1400,82 @@ int combat_engage(int index)
     }
     s_moves[index].target = found + 1;
     s_moves[index].next = g_tick_count;
+    return 1;
+}
+
+/* silver.exe 0x004D0EC0 (the bows, by the item's +0x34) and 0x004D217C
+ * (what is thrown): the shots of the weapons that leave the hand. */
+#define GEN_BOW_SHOOT 0x2F              /* "bowshoot" (0x3C to 0x3F when it turns first: not done) */
+#define GEN_THROW 0x7F                  /* "throw" (0x7B to 0x7E the same) */
+static const struct { u32 code; int kind, anim; } MISSILES[] = {
+    { 0x20, 1, GEN_BOW_SHOOT }, { 0x24, 3, GEN_BOW_SHOOT }, { 0x26, 4, GEN_BOW_SHOOT }, { 0x2C, 5, GEN_BOW_SHOOT },
+    { 0x22, 2, GEN_THROW }, { 0x28, 28, GEN_THROW }, { 0x2A, 29, GEN_THROW }, { 0x2E, 31, GEN_THROW },
+    { 0xB8, 32, GEN_THROW }, { 0xBA, 33, GEN_THROW }, { 0xBC, 34, GEN_THROW }, { 0x10000, 44, GEN_THROW },
+    { 0x30000, 46, GEN_THROW }
+};
+#define MISSILE_COUNT ((int)(sizeof(MISSILES) / sizeof(MISSILES[0])))
+
+/* The missile weapon in a character's hand, its place in MISSILES, or
+ * -1; for a hero only while its counter has some left. Not done: a
+ * bow's power (its cost), which is of its own (+0x168). */
+static int missile_held(int index)
+{
+    u32 address = object_address(index), weapon = get(get(address + OBJECT_PART_70) + PART_70_WEAPON);
+    u32 entry = weapon != 0 ? get(weapon + ITEM_OBJECT_ENTRY) : 0, counter;
+    int i;
+
+    if (entry == 0) {
+        return -1;
+    }
+    for (i = 0; i < MISSILE_COUNT && MISSILES[i].code != get(entry + ITEM_CODE); i++) {
+    }
+    if (i == MISSILE_COUNT) {
+        return -1;
+    }
+    /* Behaviour 9 (ai_melee 0x004AFD50) comes to blows. */
+    if (ai_running_mask(address) & (1u << AI_BEHAVIOUR_MELEE)) {
+        return -1;
+    }
+    counter = get(entry + ITEM_COUNTER);
+    if (counter != 0 && (get(address + OBJECT_FLAGS) & OBJECT_FLAG_HERO) && (s32)get(counter + COUNTER_NOW) <= 0) {
+        return -1;
+    }
+    return i;
+}
+
+/* It looses one at a foe, or a point. Its place's kind is kept in
+ * mover.missile, to take one off the counter as it leaves. */
+static int missile_strike(int index, int held, int target, const float point[3])
+{
+    struct mover *m = &s_moves[index];
+    struct object_view v, t;
+    u32 table = script_variable(SCRIPT_VAR_GEN_ANIMS);
+    float at[3];
+
+    if (!object_view(index, &v)) {
+        return 0;
+    }
+    if (target < 0) {
+        target = magic_target(index);
+    }
+    if (target >= 0 && object_view(target, &t)) {
+        memcpy(at, t.position, sizeof(at));
+    } else if (point != NULL) {
+        memcpy(at, point, sizeof(at));
+    } else {
+        at[0] = v.position[0] + sinf(v.angle / DEGREES_A_RADIAN) * MAGIC_REACH;
+        at[1] = v.position[1];
+        at[2] = v.position[2] + cosf(v.angle / DEGREES_A_RADIAN) * MAGIC_REACH;
+    }
+    movement_face(index, at);
+    if (!play(index, MISSILES[held].anim, 1, STATE_CAST)) {
+        return 0;
+    }
+    m->casting = MISSILES[held].kind + 1;
+    m->missile = 1;
+    m->cast_at = target + 1;
+    memcpy(m->cast_point, at, sizeof(at));
+    m->fire_frame = (float)(s32)get(table + (u32)MISSILES[held].anim * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
     return 1;
 }
 
@@ -1259,7 +1540,16 @@ static void cast_fire(int index)
         if (m->orb != 0) {
             magic_spend(object_address(index), m->orb, MAGIC_COST_CAST);    /* 0x004CF40D */
         }
+        if (m->missile && (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
+            u32 weapon = get(get(object_address(index) + OBJECT_PART_70) + PART_70_WEAPON);
+            u32 counter = get(get(weapon + ITEM_OBJECT_ENTRY) + ITEM_COUNTER);
+
+            if (counter != 0 && (s32)get(counter + COUNTER_NOW) > 0) {
+                put(counter + COUNTER_NOW, get(counter + COUNTER_NOW) - 1);
+            }
+        }
     }
+    m->missile = 0;
     m->casting = 0;
     m->orb = 0;
 }
@@ -1291,7 +1581,7 @@ static void fight(int index)
     struct mover *m = &s_moves[index];
     struct object_view v, t;
     float dx, dz;
-    int shot;
+    int shot, held = -1;
 
     if (object_address(m->target - 1) == 0 || s_moves[m->target - 1].down || s_moves[m->target - 1].dying
         || !object_view(index, &v) || !object_view(m->target - 1, &t)) {
@@ -1301,13 +1591,15 @@ static void fight(int index)
     if (m->playing || m->waits) {
         return;
     }
-    if ((shot = wand_shot(index)) >= 0 || magic_castable(index)) {
+    if ((shot = wand_shot(index)) >= 0 || magic_castable(index) || (held = missile_held(index)) >= 0) {
         if (movement_walking(index)) {
             object_stand(index);
         }
         if ((s32)(g_tick_count - m->next) >= 0) {
             if (shot >= 0) {
                 cast(index, m->target - 1, shot);
+            } else if (held >= 0) {
+                missile_strike(index, held, m->target - 1, NULL);
             } else {
                 combat_move(index, COMBAT_NORMAL_ATTACK, t.position);
             }
@@ -1341,7 +1633,6 @@ static void fight(int index)
 #define GEN_USTAND 0x00                 /* none readied */
 #define GEN_BOW_BOB 0x2C                /* a bow (KIND_2) */
 #define GEN_MAGIC_BOB 0x4C              /* magic (KIND_6): "magkbob" */
-#define GEN_STAND 0x54                  /* any other item */
 
 /* silver.exe 0x004C759C char_stand_anim: the stand for what it has
  * readied (part +0x70's +0xF0). */
@@ -1396,6 +1687,9 @@ void combat_tick(void)
             m->strikes = 0;
             strike(i);
         }
+        if (m->playing && m->self && charanim_playing(i, &a, &frame) && frame >= m->fire_frame) {
+            self_fire(i);
+        }
         if (m->playing && m->casting && charanim_playing(i, &a, &frame) && frame >= m->fire_frame) {
             cast_fire(i);
         }
@@ -1405,6 +1699,7 @@ void combat_tick(void)
         if (m->playing && !charanim_playing(i, &a, &frame)) {
             m->playing = 0;
             m->casting = 0;
+            m->self = 0;
             if (m->dying) {
                 combat_forget(i);
                 object_remove(i);

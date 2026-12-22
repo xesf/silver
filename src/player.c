@@ -378,9 +378,11 @@ static int attack(int index)
     }
     /* input_dispatch (0x004B24D0): the left button in the stance (here
      * also X) attacks when let go; held still SPECIAL_HOLD_TICKS, the
-     * special move (char_special_move 0x004B4194). */
+     * special move (char_special_move 0x004B4194), or with an orb in
+     * hand the cast at oneself (the original's click on the hero). */
     if (input_down(INPUT_ATTACK)) {
-        if (++attack_held == SPECIAL_HOLD_TICKS && combat_special(index, aim(index, at))) {
+        if (++attack_held == SPECIAL_HOLD_TICKS
+            && (combat_special(index, aim(index, at)) || combat_cast_self(index))) {
             attack_held = -1;
         }
     } else if (attack_held != 0) {

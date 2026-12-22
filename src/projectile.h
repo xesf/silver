@@ -29,6 +29,17 @@ int projectile_fire(int kind, int caster, const float from[3], int target, const
 /* Whether a projectile of `kind` flies within `reach` of `point`. */
 int projectile_near(int kind, const float point[3], float reach);
 
+/* A shot that is a model or an arrow as it flies, by its place in the
+ * list: where, the way it goes, and the model's name in chars/ITEMS, or
+ * NULL for an arrow. 0 when there is none there. */
+#define PROJECTILE_VIEWS 128
+struct projectile_view {
+    float position[3], was[3];
+    float angle;
+    const char *model;
+};
+int projectile_view(int slot, struct projectile_view *out);
+
 /* How many projectiles fly. */
 int projectile_count(void);
 

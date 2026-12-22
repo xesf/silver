@@ -502,6 +502,18 @@ void movement_steer_run(int object, float dx, float dz, int run)
     }
 }
 
+int movement_push(int object, float dx, float dz)
+{
+    struct object_view v;
+    float to[3];
+
+    if (s_map == NULL || !object_view(object, &v) || !step_to(v.position, dx, dz, to)) {
+        return 0;
+    }
+    object_place(object, to, v.angle);
+    return 1;
+}
+
 void movement_forget(int object)
 {
     if (object >= 0 && object < OBJECT_VIEW_MAX) {

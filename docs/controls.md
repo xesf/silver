@@ -37,6 +37,7 @@ Direct control instead of click to move:
 | Swipes, lunge, backslash (in stance) | flick the right stick left / right / up / down |
 | Quick slash (in stance) | X |
 | Special move (in stance) | hold X (a scroll readied, a sword in hand) |
+| Cast at oneself (in stance) | hold X (an orb in hand): the area spell; life goes to the hero who needs it most |
 | Dodge / shield (in stance) | B / hold R1 |
 | Ranged weapon, spell (in stance) | aims at the nearest enemy; L1 changes the target |
 | Next / previous hero; all heroes | d-pad right / left; d-pad up (in play; elsewhere the d-pad steps) |

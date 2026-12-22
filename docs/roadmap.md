@@ -108,16 +108,15 @@ a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
 Next: that stretch in the test route, one route from the start to the
-end; the magic that starts the effect scripts, the arrows' and stones'
-models in flight, and Rend's variant 18; the orbs' effects on the ground (they are drawn: a sprite item's
+end; how much a resisted blow hurts (statistics
++0xA8), a bow's power; the orbs' effects on the ground (they are drawn: a sprite item's
 animation, `src/actors.c`); the rest of the player's
-magic (the bolts are done: an attack with an orb readied casts at the
-nearest foe; not yet the casts at oneself or a friend, life and time,
-0x005228C4, nor acid's level 3 spread); the bosses' variants and behaviours still missing (variant
+magic (the bolts, the area spells, life and the orbs' levels are done; not
+yet time, the area spells of lightning and earth at level 1, and acid's
+level 3 spread); the bosses' variants and behaviours still missing (variant
 16's fight, behaviour 7's level 2 tactics, a few others the log
-names); the potions that last a while (red, purple, black, the
-ethereal one), and the eating and drinking animations (food, the health
-and magic potions are used up at once from the ring); the model in the
+names); the eating and drinking animations (food and the potions are used
+up at once from the ring); the model in the
 hand's second object and scale.
 Result: Silver playable from start to end, as the original.
 

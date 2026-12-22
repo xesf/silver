@@ -2455,6 +2455,284 @@ static void variant_apocalypse(u32 object)
     wr(block_of(object) + AI_BREAK, 1);
 }
 
+/* ---- variant 18: Rend (0x0040B540) ---- */
+
+#define STATS_MOST_HIT_POINTS 0x24
+#define FLAGS_18_UNSEEN 0x40u           /* 0x0049DF9E */
+#define VARIANT_REND 18                 /* in BLACJOHN */
+/* Its states, the original's numbers. */
+enum {
+    REND_START = 0, REND_WAITS = 1, REND_CHOOSES = 5, REND_WINDS = 6, REND_WIND_UP = 7, REND_SETS_OFF = 8,
+    REND_CHARGES = 9, REND_STUNNED = 10, REND_DUELS = 11, REND_CASTS = 12, REND_CASTING = 13, REND_NEARS = 14,
+    REND_CRASHED = 15, REND_COMES = 20, REND_ENTERS = 21
+};
+#define REND_ANIM_CRASH 64              /* its general animations */
+#define REND_ANIM_STUNNED 19
+#define REND_ANIM_SET_OFF 101
+#define REND_ANIM_CHARGE 102
+#define REND_ANIM_WIND 103
+#define REND_ANIM_CAST 104
+#define REND_ANIM_TAUNT 129
+#define REND_ENTER_TICKS 240            /* 0x0040BF8F */
+#define REND_COME_MOST 1200             /* ours: then it fights from where it is */
+#define REND_TAUNT_TICKS 360
+#define REND_SHOTS 3
+#define REND_REST_TICKS 300             /* before it has its shots again */
+#define REND_DUEL_REACH 1000.0f         /* 0x447A0000 */
+#define REND_CHARGE_REACH 2200.0f       /* 0x45098000 */
+#define REND_CAST_FRAME 29.0f
+#define REND_WIND_FRAME 90.0f           /* enough once it has lost half its hit points */
+#define REND_TURN 1.0f                  /* degrees a tick as it winds up: 0x100 */
+#define REND_STUN_TICKS 210             /* ours: what sets +0x1B4 +8 is not read */
+#define REND_CHARGE_STEP 16.0f          /* ours, for its animation's own steps, which quicken */
+#define REND_CHARGE_FASTER 0.25f
+#define REND_CHARGE_FASTEST 36.0f
+#define REND_CHARGE_WIDE 2.0f           /* 0x0040D3C0: twice its width and theirs */
+#define PROJECTILE_REND 16
+#define STATS_ABSORBS_AI 0x70           /* combat.c's STATS_ABSORBS, _WEAK, _RESISTS */
+#define STATS_WEAK_AI 0x74
+#define STATS_RESISTS_AI 0xA8
+#define STATS_WIDTH_AI 0x34
+#define REND_ABSORBS 0x8008u            /* 0x0040BF3D: lightning, and 0x8000 */
+
+static const s32 REND_PLACE[3] = { -4946, -436, -883 };     /* 0x0055C8F0 */
+
+static struct {
+    int shots, rest, wait;
+    float speed;
+    u32 struck;                         /* ours: the heroes this charge struck, by pool index */
+} s_rend;
+
+/* 0x0040C0A0 and 0x0040C6D5: it resists all but what it absorbs, until
+ * its charge ends in a wall: then it is weak to all of it. Not done in
+ * combat.c: how much what is resisted (+0xA8, as a golem's blades) still
+ * hurts, as the hit routine (0x00543800) is not read. */
+static void rend_guard(u32 object, int up)
+{
+    u32 stats = rd(object + OBJECT_STATS);
+
+    wr(stats + STATS_ABSORBS_AI, REND_ABSORBS);
+    wr(stats + STATS_WEAK_AI, up ? 0 : ~REND_ABSORBS);
+    wr(stats + STATS_RESISTS_AI, up ? ~REND_ABSORBS : 0);
+}
+
+static int rend_sees(u32 hero)
+{
+    return rd(hero + OBJECT_STATE) != OBJECT_STATE_DOWN && !(rd(hero + OBJECT_FLAGS_18) & FLAGS_18_UNSEEN);
+}
+
+/* The hero it goes for: the nearest standing; -1 none. */
+static int rend_target(int self, float *away)
+{
+    struct object_view v, h;
+    int i, best = -1;
+
+    *away = 0;
+    if (!object_view(self, &v)) {
+        return -1;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        float d;
+
+        if (object_kind(i) != 'H' || !object_view(i, &h) || !rend_sees(object_address(i))) {
+            continue;
+        }
+        d = sqrtf((h.position[0] - v.position[0]) * (h.position[0] - v.position[0])
+                  + (h.position[2] - v.position[2]) * (h.position[2] - v.position[2]));
+        if (best < 0 || d < *away) {
+            best = i;
+            *away = d;
+        }
+    }
+    return best;
+}
+
+/* Straight on; 0 when something stops it. */
+static int rend_rushes(u32 object, int self)
+{
+    struct object_view v, now, h;
+    float reach = (float)(s32)rd(rd(object + OBJECT_STATS) + STATS_WIDTH_AI) * REND_CHARGE_WIDE, went;
+    int i;
+
+    if (!object_view(self, &v)) {
+        return 0;
+    }
+    s_rend.speed = SLV_MIN(s_rend.speed + REND_CHARGE_FASTER, REND_CHARGE_FASTEST);
+    went = movement_push(self, sinf(v.angle * DEGREES_RADIAN) * s_rend.speed, cosf(v.angle * DEGREES_RADIAN) * s_rend.speed);
+    if (!object_view(self, &now)) {
+        return 0;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 hero = object_address(i);
+        float dx, dz, near;
+
+        if (object_kind(i) != 'H' || !object_view(i, &h) || !rend_sees(hero) || (s_rend.struck >> (i & 31) & 1)) {
+            continue;
+        }
+        dx = h.position[0] - now.position[0];
+        dz = h.position[2] - now.position[2];
+        near = reach + (float)(s32)rd(rd(hero + OBJECT_STATS) + STATS_WIDTH_AI);
+        if (dx * dx + dz * dz < near * near) {
+            s_rend.struck |= 1u << (i & 31);
+            combat_hit(self, i);
+        }
+    }
+    return went;
+}
+
+/* silver.exe 0x0040B540 ai_variant_rend. It comes, then: near, it duels
+ * as its other behaviours do (ours as the hounds); farther it winds up,
+ * turning to the hero, and charges until something stops it, and is
+ * stunned; or it casts, three shots before a rest. Not done: its band
+ * (0x0040CDF8, 0x0040CEE4), its places when it sees nobody
+ * (0x0040CFA8), the way's test before a charge (0x0040D138), its sounds
+ * and particles. */
+static void variant_rend(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT), stats = rd(object + OBJECT_STATS), state = rd(record + REC_STATE);
+    int self = object_index(object), target, busy = combat_busy(self);
+    const struct anim *a;
+    struct object_view h;
+    float away, frame = 0;
+
+    if (combat_dying(self)) {
+        return;
+    }
+    if (state != REND_START && s_rend.shots <= 0 && --s_rend.rest <= 0) {
+        s_rend.shots = REND_SHOTS;
+        s_rend.rest = REND_REST_TICKS;
+    }
+    target = rend_target(self, &away);
+    wr(block_of(object) + AI_BREAK, 1);
+    if (busy && !charanim_playing(self, &a, &frame)) {
+        frame = 0;
+    }
+    switch (state) {
+    case REND_START:
+        memset(&s_rend, 0, sizeof(s_rend));
+        s_rend.shots = REND_SHOTS;
+        s_rend.rest = REND_REST_TICKS;
+        s_rend.wait = REND_ENTER_TICKS;
+        rend_guard(object, 1);
+        control_set(CONTROL_2);
+        wr(record + REC_STATE, REND_ENTERS);
+        break;
+    case REND_ENTERS:
+        if (--s_rend.wait < 0) {
+            script_call(NATIVE_WALK_TO, (s32)object, REND_PLACE[0], REND_PLACE[1], REND_PLACE[2]);
+            s_rend.wait = REND_COME_MOST;
+            wr(record + REC_STATE, REND_COMES);
+        }
+        break;
+    case REND_COMES:
+        if (script_call(NATIVE_ARRIVED, (s32)object, 0, 0, 0) || --s_rend.wait < 0) {
+            control_set(CONTROL_USER);
+            combat_play_general(self, REND_ANIM_TAUNT, OBJECT_STANDING);
+            s_rend.wait = REND_TAUNT_TICKS;
+            wr(record + REC_STATE, REND_WAITS);
+        }
+        break;
+    case REND_WAITS:
+        if (--s_rend.wait < 0 && target >= 0) {
+            wr(record + REC_STATE, REND_CHOOSES);
+        }
+        break;
+    case REND_CHOOSES:
+        rend_guard(object, 1);
+        if (target < 0 || busy) {
+            break;
+        }
+        combat_stop(self);
+        if (away <= REND_DUEL_REACH) {
+            wr(record + REC_STATE, REND_DUELS);
+        } else if (away <= REND_CHARGE_REACH) {
+            wr(record + REC_STATE, s_rend.shots > 0 && clock_random_range(0, 3) == 1 ? REND_CASTS : REND_WIND_UP);
+        } else {
+            wr(record + REC_STATE, s_rend.shots > 0 ? REND_CASTS : REND_NEARS);
+        }
+        break;
+    case REND_DUELS:
+    case REND_NEARS:
+        if (target < 0 || (state == REND_DUELS ? away > REND_DUEL_REACH : away < REND_CHARGE_REACH)) {
+            combat_stop(self);
+            movement_forget(self);
+            wr(record + REC_STATE, REND_CHOOSES);
+            break;
+        }
+        wr(block_of(object) + AI_TARGET, object_address(target));
+        variant_hound(object);
+        break;
+    case REND_CASTS:
+        if (target < 0 || s_rend.shots <= 0) {
+            wr(record + REC_STATE, REND_CHOOSES);
+        } else if (!busy && apoc_turn(self, target, APOC_TURN_FAST)) {
+            combat_play_general(self, REND_ANIM_CAST, OBJECT_STANDING);
+            s_rend.shots--;
+            s_rend.struck = 0;
+            wr(record + REC_STATE, REND_CASTING);
+        }
+        break;
+    case REND_CASTING:
+        if (s_rend.struck == 0 && (!busy || frame >= REND_CAST_FRAME)) {
+            s_rend.struck = 1;
+            if (target >= 0 && object_view(self, &h)) {
+                h.position[1] += (float)(s32)rd(stats + STATS_HEIGHT) * APOC_BOLT_FROM;
+                projectile_fire(PROJECTILE_REND, self, h.position, target, NULL);
+            }
+        }
+        if (!busy) {
+            wr(record + REC_STATE, s_rend.shots > 0 && away > REND_DUEL_REACH ? REND_CASTS : REND_CHOOSES);
+        }
+        break;
+    case REND_WIND_UP:
+        combat_play_general(self, REND_ANIM_WIND, OBJECT_STANDING);
+        wr(record + REC_STATE, REND_WINDS);
+        break;
+    case REND_WINDS:
+        apoc_turn(self, target, REND_TURN);
+        if (!busy || (frame >= REND_WIND_FRAME && rd(stats + STATS_NOW_HIT_POINTS) < rd(stats + STATS_MOST_HIT_POINTS) / 2)) {
+            combat_play_general(self, REND_ANIM_SET_OFF, OBJECT_STANDING);
+            wr(record + REC_STATE, REND_SETS_OFF);
+        }
+        break;
+    case REND_SETS_OFF:
+        if (!busy) {
+            s_rend.speed = REND_CHARGE_STEP;
+            s_rend.struck = 0;
+            wr(record + REC_STATE, REND_CHARGES);
+        }
+        break;
+    case REND_CHARGES:
+        if (!busy) {
+            combat_play_general(self, REND_ANIM_CHARGE, OBJECT_STANDING);
+        }
+        if (!rend_rushes(object, self)) {
+            slv_log("ai: Rend crashes, and is stunned\n");
+            rend_guard(object, 0);
+            combat_play_general(self, REND_ANIM_CRASH, OBJECT_STANDING);
+            wr(record + REC_STATE, REND_CRASHED);
+        }
+        break;
+    case REND_CRASHED:
+        if (!busy) {
+            s_rend.wait = REND_STUN_TICKS;
+            wr(record + REC_STATE, REND_STUNNED);
+        }
+        break;
+    case REND_STUNNED:
+        if (--s_rend.wait < 0) {
+            rend_guard(object, 1);
+            combat_end_move(self);
+            wr(record + REC_STATE, REND_CHOOSES);
+        } else if (!busy) {
+            combat_play_general(self, REND_ANIM_STUNNED, OBJECT_STANDING);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 /* ---- variant 11: the blue draco (ai_drag.c) ---- */
 
 #define VARIANT_DRACO 11                /* 0x004A1D8C, Glass' draco in PALACE33 */
@@ -2930,12 +3208,10 @@ static void variant_demon(u32 object)
 #define FIRE_SPRITE_ITEM 0x53           /* 0x0049E894: given to a woken sprite, item 83 */
 #define FIRE_RACE 0x17                  /* its sounds' list (sfxdefs) */
 #define OBJECT_KIND_BITS 0x10           /* an object's +0x10 */
-#define STATS_MOST_HIT_POINTS 0x24
 #define STATS_34 0x34                   /* not named: four times it, the far throw's least distance */
 #define OBJECT_STATE_STANDS 13
 #define OBJECT_STATE_BUSY 0xFF          /* 0x0049D446: set while its animation plays */
 #define FLAGS_18_UNDER 0x8800040u       /* 0x0049D77F: in a hole, not sensed */
-#define FLAGS_18_UNSEEN 0x40u           /* 0x0049DF9E */
 
 /* Its general animations. */
 #define FIRE_ANIM_RISE 0x39             /* 0x0049DD67 */
@@ -3384,7 +3660,8 @@ int ai_fights_alone(u32 object)
     return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
         && (rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON || rd(block_of(object) + AI_VARIANT) == VARIANT_FIRE
             || (rd(block_of(object) + AI_VARIANT) == VARIANT_APOCALYPSE
-                && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_STATE) != APOC_FIGHT));
+                && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_STATE) != APOC_FIGHT)
+            || rd(block_of(object) + AI_VARIANT) == VARIANT_REND);
 }
 
 int ai_death(u32 object)
@@ -3437,6 +3714,8 @@ static void behaviour_fight(u32 object)
         variant_draco(object);
     } else if (variant == VARIANT_APOCALYPSE) {
         variant_apocalypse(object);
+    } else if (variant == VARIANT_REND) {
+        variant_rend(object);
     } else if (variant < VARIANTS && !s_variant_missing[variant]) {
         s_variant_missing[variant] = 1;
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);

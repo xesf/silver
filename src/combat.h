@@ -76,6 +76,15 @@ int combat_dodge(int index);
  * let go. 0 when the character has no shield in its off hand. */
 int combat_shield(int index, int up);
 
+/* A move or an animation that goes on (one that loops) is over: the
+ * character stands. */
+void combat_end_move(int index);
+
+/* silver.exe 0x005228C4 char_init_cast_magic: the character casts the
+ * orb it holds at itself: an area spell about it, or life. 0 when it
+ * holds none or cannot. */
+int combat_cast_self(int index);
+
 /* The special move of the scroll readied, toward a point (the facing
  * when NULL). 0 when the character has none or cannot make it. */
 int combat_special(int index, const float point[3]);

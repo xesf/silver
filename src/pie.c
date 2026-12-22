@@ -11,6 +11,7 @@
 #include "items.h"
 #include "object.h"
 #include "pie.h"
+#include "potion.h"
 #include "util.h"
 #include "save.h"
 #include "script.h"
@@ -2031,9 +2032,8 @@ static void stat_add(u32 stats, u32 now, u32 most, s32 n)
  * 0x00524B54): refused when it would do nothing, else used up. Ours, as
  * the original does in a fight: at once. Not done: out of a fight the
  * eating (animation 0x78) and drinking (the bottle in the hand) that
- * give it at their end, the floating amount (0x00524E58), and the
- * potions that last a while (red, purple, black, the ethereal one:
- * 0x00525A2C, 0x00525F24, 0x00526360). 1 when it was used. */
+ * give it at their end, and the floating amount (0x00524E58). The
+ * potions that last a while are potion.c's. 1 when it was used. */
 static int use_up(u32 character, u32 item)
 {
     u32 entry = entry_of(item), stats = get(character + OBJECT_STATS), effect = get(entry + ITEM_EFFECT);
@@ -2060,6 +2060,8 @@ static int use_up(u32 character, u32 item)
             return 0;
         }
         stat_add(stats, STATS_MAGIC_POINTS, STATS_MAGIC_POINTS_MOST, (s32)get(stats + STATS_MAGIC_POINTS_MOST));
+        sound = SOUND_DRINK;
+    } else if (potion_drink(character, entry)) {
         sound = SOUND_DRINK;
     } else {
         slv_log("pie: the potion %s is not done\n", items_name(items_index(entry)));

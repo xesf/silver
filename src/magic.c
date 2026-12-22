@@ -5,6 +5,8 @@
 #include "magic.h"
 
 #include "object.h"
+#include "pie.h"
+#include "sfx.h"
 #include "script.h"
 
 #define PART_70_WEAPON 0xF0             /* the item held ready */
@@ -137,6 +139,54 @@ int magic_bolt_kind(int code, int level)
         slv_log("char_fire_magic_bolt: Illegal magic type\n");
     }
     return -1;
+}
+
+#define ORBS 8                          /* items 0 to 7 */
+#define VAR_PRACTICE 90                 /* 0x006923D0: a count an orb */
+#define ITEM_OBJECT_LEVEL_MOST 0x158    /* the level it has reached; +0x154 the one cast */
+#define SOUND_ORB_LEVEL 0xB8            /* 0x005217D8 */
+
+/* Not done: that an orb with an inventory show of its own shows it
+ * (show_start). */
+void magic_practise(void)
+{
+    static const int NEEDED[ORBS] = { 140, 140, 130, 120, 110, 90, 70, 0x7FFFFFFF };    /* 0x00569D24 */
+    u32 counts = (u32)script_variable(VAR_PRACTICE);
+    s32 most = 0;
+    int i;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 address = object_address(i);
+
+        if (address != 0 && (get(address + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
+            most = SLV_MAX(most, (s32)get(get(address + OBJECT_STATS) + CHAR_STATS_MAGIC_MOST));    /* 0x005212E8 */
+        }
+    }
+    for (i = 0; i < ORBS && counts != 0; i++) {
+        u32 orb = pie_item_in_global(i), level = orb != 0 ? get(orb + ITEM_OBJECT_LEVEL_MOST) : LEVEL_MAX;
+        u32 count = get(counts + 4u * (u32)i) + 1;
+
+        if (level < LEVEL_MIN || level >= LEVEL_MAX) {
+            continue;
+        }
+        put(counts + 4u * (u32)i, count);
+        if ((s32)count >= NEEDED[i] && most >= (s32)get(stats_of(orb) + STATS_COST_SECOND + 4 * level)) {
+            put(orb + ITEM_OBJECT_LEVEL_MOST, level + 1);
+            put(orb + ITEM_OBJECT_LEVEL, level + 1);
+            put(counts + 4u * (u32)i, 0);
+            sfx_play(SOUND_ORB_LEVEL);
+            slv_log("magic: orb %d reaches level %d\n", i, (int)level + 1);
+        }
+    }
+}
+
+int magic_life_heals(int level, int raises)
+{
+    static const int HEALS[2][LEVEL_MAX] = {
+        { 200, 600, 1000 }, { 75, 225, 375 }    /* 0x00569D64, 0x00569D70 */
+    };
+
+    return level < LEVEL_MIN || level > LEVEL_MAX ? 0 : HEALS[raises != 0][level - 1];
 }
 
 u32 magic_level_flags(u32 orb)

@@ -12,8 +12,7 @@
  * Done: what hurts (3, 4, 23), the shock waves (1) and lightnings (9,
  * 19) of fxwave.c, the sounds (5), the nested scripts (8), the place (10)
  * the particles psys.c knows (2) and the waits (14). Not done: 0 (0x00426E18), 7, 11 to
- * 13, 15, 16, 21 and 22, only drawn; 20 (a hit on operation 3's target; no script the game
- * starts has it), 25 (a sound's fade) and the loop 18, whose scripts do
+ * 13, 15, 16, 21 and 22, only drawn; 25 (a sound's fade) and the loop 18, whose scripts do
  * not start: only their maker can end them, and ours gives no handle.
  */
 
@@ -43,7 +42,7 @@
 enum {
     OP_WAVE = 1, OP_PARTICLES = 2, OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6, OP_SCRIPT = 8, OP_LIGHTNING_THIN = 9, OP_UP = 10,
     OP_WAIT = 14, OP_LIGHTNING_THICK = 19,
-    OP_LOOP = 18, OP_HITS_CASTER = 23
+    OP_LOOP = 18, OP_HIT = 20, OP_HITS_CASTER = 23
 };
 /* The patterns (0x00439560). */
 enum {
@@ -70,6 +69,7 @@ enum {
 #define VAR_DAMAGE 72                   /* 0x006919EC */
 #define DAMAGE_ROW_SIZE 0x30
 #define DAMAGE_LEVEL 0x00
+#define DAMAGE_SHOT 0x04
 #define DAMAGE_AREA 0x08
 #define DAMAGE_MEASURE 0x0C             /* set: by the strength (+0x08), else statistics +0x14 */
 #define DAMAGE_RADIUS_FIRST 0x14
@@ -109,7 +109,8 @@ struct effect {
     float at[3], to[3];                 /* +0x78, +0x84 */
     int caster;                         /* +0x64, its pool index or -1 */
     u32 caster_address;
-    int target;                         /* +0x68: pattern 6's enemy, or -1 */
+    int target;                         /* +0x68: pattern 6's enemy, or whom it is on, or -1 */
+    u32 target_address;
     int enemy;                          /* pattern 6: the next to look at */
     u32 side;                           /* +0x6C: OBJECT_FLAG_HERO or _ENEMY, or neither */
     s32 level, measure, strength;       /* +0xE4, +0x100, +0x104 */
@@ -125,6 +126,7 @@ struct effect {
 };
 
 #define NO_SHOT (-1)
+static int s_on = -1;                   /* while an effect on a target starts: whom */
 static int s_shot_kind = NO_SHOT;       /* while a shot's end starts its effect */
 static struct effect s_effects[EFFECTS_MAX];
 static u32 s_place;                     /* 3 floats in the script heap: a sound's place */
@@ -260,6 +262,15 @@ static void run_op(struct effect *e, s32 op, s32 argument)
             start(word((u32)script_variable(NESTED_TABLE[high]) + 4u * (u32)low), e->at, e->caster, e->nested + 1);
         }
         break;
+    case OP_HIT: {
+        u32 row = word((u32)script_variable(VAR_DAMAGE) + 4u * (u32)argument);
+
+        if (e->target >= 0 && object_address(e->target) == e->target_address && row != 0) {
+            combat_area_hit(e->caster, e->target, (s32)word(row + DAMAGE_SHOT), (s32)word(row + DAMAGE_LEVEL), e->level,
+                            e->measure, word(row + DAMAGE_KINDS));
+        }
+        break;
+    }
     case OP_UP:
         e->at[1] += (float)argument;
         break;
@@ -352,6 +363,7 @@ static int pattern_place(struct effect *e, int i)
                 e->to[k] = v.position[k];
                 e->at[k] = e->origin[k] + (len > 0 ? radius * d[k] / len : 0);
             }
+            e->target_address = object_address(e->enemy);
             e->target = e->enemy++;
             return 1;
         }
@@ -464,7 +476,8 @@ static int start(u32 script, const float at[3], int caster, int nested)
     e->fresh = 1;
     e->op = script + 4;
     e->started = g_tick_count;
-    e->target = -1;
+    e->target = s_on;
+    e->target_address = s_on >= 0 ? object_address(s_on) : 0;
     e->nested = nested;
     e->shot_kind = s_shot_kind;
     e->shot_tick = (u32)script_variable(SCRIPT_VAR_TICKS);
@@ -504,6 +517,16 @@ int fxscript_start(int table, int index, const float at[3], int caster)
     u32 scripts = (u32)script_variable(table);
 
     return scripts != 0 && index >= 0 && start(word(scripts + 4u * (u32)index), at, caster, 0);
+}
+
+int fxscript_start_on(int table, int index, const float at[3], int caster, int target)
+{
+    int started;
+
+    s_on = target;
+    started = fxscript_start(table, index, at, caster);
+    s_on = -1;
+    return started;
 }
 
 int fxscript_start_shot(int table, int index, const float at[3], int caster, int kind)

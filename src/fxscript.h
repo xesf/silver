@@ -10,6 +10,11 @@
 
 /* The tables, by the script variable that holds each (fxscrdef.SCT).
  * No names in the original; 7 is the bosses'. */
+#define FXSCRIPT_TABLE_0 56             /* 0x00592AEC */
+#define FXSCRIPT_TABLE_1 57             /* 0x00592AE0 */
+#define FXSCRIPT_TABLE_3 59             /* 0x00592AD4 */
+#define FXSCRIPT_TABLE_4 60             /* 0x00592ADC */
+#define FXSCRIPT_TABLE_5 61             /* 0x00592AD0 */
 #define FXSCRIPT_TABLE_2 58             /* 0x00592AE4 */
 #define FXSCRIPT_TABLE_7 71             /* 0x00592AE8 */
 
@@ -17,6 +22,9 @@
  * table in variable `table` at a point, by a character (its pool index)
  * or by none (-1). `at` NULL: at the character. 0 when it cannot. */
 int fxscript_start(int table, int index, const float at[3], int caster);
+
+/* The same on a target: operation 20 hits it. */
+int fxscript_start_on(int table, int index, const float at[3], int caster, int target);
 
 /* The same, made by the end of a shot of `kind`: its areas spare whom
  * the shot itself just hit (0x006919E4, 0x0043A74F). */

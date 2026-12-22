@@ -53,6 +53,10 @@ void movement_fly_to(int object, const float point[3]);
 /* Whether an object is flying (engine function 198's points). */
 int movement_flying(int object);
 
+/* Ours: an object pushed dx dz along the floor, on its walk zones: 0
+ * when they end there. It keeps its animation. */
+int movement_push(int object, float dx, float dz);
+
 /* An object turns to face a point. */
 void movement_face(int object, const float point[3]);
 

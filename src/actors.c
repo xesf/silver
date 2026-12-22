@@ -2,6 +2,7 @@
  * actors.c - the characters drawn in their scene (actors.h).
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,7 @@
 #include "object.h"
 #include "items.h"
 #include "pie.h"
+#include "projectile.h"
 #include "psys.h"
 #include "script.h"
 #include "sprite.h"
@@ -75,7 +77,11 @@ struct drawn {
 };
 
 #define GROUND_FIRST OBJECT_VIEW_MAX
-#define DRAWN_MAX (OBJECT_VIEW_MAX + GROUND_MAX)
+#define SHOT_FIRST (GROUND_FIRST + GROUND_MAX)  /* then a shot in flight (projectile_view) */
+#define DRAWN_MAX (SHOT_FIRST + PROJECTILE_VIEWS)
+#define ARROW_LONG 60.0f                /* ours: an arrow, a line this long */
+#define ARROW_SHADE 22                  /* ours: its colour, of the fixed 32 */
+#define DEGREES_RADIAN 0.017453292f
 
 static int far_first(const void *a, const void *b)
 {
@@ -102,6 +108,20 @@ static int view_of(int index, struct object_view *v, char *name, size_t size)
 
     if (index < GROUND_FIRST) {
         return object_view(index, v);
+    }
+    if (index >= SHOT_FIRST) {
+        struct projectile_view p;
+
+        if (!projectile_view(index - SHOT_FIRST, &p)) {
+            return 0;
+        }
+        snprintf(name, size, ITEM_MODELS "%s", p.model != NULL ? p.model : "");
+        v->name = name;
+        memcpy(v->position, p.position, sizeof(v->position));
+        v->angle = p.angle;
+        v->hero = 0;
+        v->hidden = 0;
+        return 1;
     }
     if (!ground_view(index - GROUND_FIRST, &g)) {
         return 0;
@@ -244,6 +264,45 @@ static int draw_sprite_item(int slot, const struct camera *cam, struct render3d_
     return 1;
 }
 
+/* An arrow: a line back along its way. Ours, for the textured one of
+ * 0x00467A90. 0 when the shot has a model. */
+static int draw_arrow(int slot, const struct camera *cam, struct render3d_target *target)
+{
+    struct projectile_view p;
+    float back[3], d[3], len = 0, x0, y0, x1, y1, depth;
+    int i, n;
+
+    if (!projectile_view(slot, &p) || p.model != NULL) {
+        return 0;
+    }
+    target->drawn_x0 = target->drawn_x1 = 0;
+    for (i = 0; i < 3; i++) {
+        d[i] = p.position[i] - p.was[i];
+        len += d[i] * d[i];
+    }
+    len = sqrtf(len);
+    for (i = 0; i < 3; i++) {
+        back[i] = p.position[i] - (len > 0 ? d[i] / len * ARROW_LONG : 0);
+    }
+    if (!camera_project(cam, p.position, &x0, &y0, &depth) || !camera_project(cam, back, &x1, &y1, &depth)) {
+        return 1;
+    }
+    n = (int)SLV_MIN(SLV_MAX(fabsf(x1 - x0), fabsf(y1 - y0)), 640.0f) + 1;
+    for (i = 0; i <= n; i++) {
+        int x = (int)(x0 + (x1 - x0) * (float)i / (float)n) + target->origin_x;
+        int y = (int)(y0 + (y1 - y0) * (float)i / (float)n) + target->origin_y;
+
+        if (x >= target->clip_x0 && x < target->clip_x1 && y >= target->clip_y0 && y < target->clip_y1) {
+            target->pixels[(size_t)y * (size_t)target->pitch + (size_t)x] = ARROW_SHADE;
+        }
+    }
+    target->drawn_x0 = SLV_MAX((int)SLV_MIN(x0, x1) + target->origin_x, target->clip_x0);
+    target->drawn_y0 = SLV_MAX((int)SLV_MIN(y0, y1) + target->origin_y, target->clip_y0);
+    target->drawn_x1 = SLV_MIN((int)SLV_MAX(x0, x1) + target->origin_x + 1, target->clip_x1);
+    target->drawn_y1 = SLV_MIN((int)SLV_MAX(y0, y1) + target->origin_y + 1, target->clip_y1);
+    return 1;
+}
+
 int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1)
 {
     if (index < 0 || index >= DRAWN_MAX || s_drawn[index].x0 >= s_drawn[index].x1) {
@@ -287,7 +346,8 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         float frame;
 
         psys_draw_past(order[i].depth);
-        if (order[i].index >= GROUND_FIRST && draw_sprite_item(order[i].index - GROUND_FIRST, cam, target)) {
+        if (order[i].index >= SHOT_FIRST ? draw_arrow(order[i].index - SHOT_FIRST, cam, target)
+            : order[i].index >= GROUND_FIRST && draw_sprite_item(order[i].index - GROUND_FIRST, cam, target)) {
             if (target->drawn_x0 < target->drawn_x1) {
                 s_drawn[order[i].index].x0 = target->drawn_x0;
                 s_drawn[order[i].index].y0 = target->drawn_y0;

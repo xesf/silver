@@ -19,6 +19,7 @@ ENGINE_SRC := \
 	src/blend.c \
 	src/fxwave.c \
 	src/psys.c \
+	src/potion.c \
 	src/menu.c \
 	src/object.c \
 	src/ai.c \

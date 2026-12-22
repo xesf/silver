@@ -25,6 +25,7 @@
 #include "fxscript.h"
 #include "fxwave.h"
 #include "psys.h"
+#include "potion.h"
 #include "input.h"
 #include "level.h"
 #include "invpage.h"
@@ -1097,6 +1098,7 @@ static void play_tick(void)
     fxscript_tick();
     fxwave_tick();
     psys_tick();
+    potion_tick();
     {
         int max_x, max_y;
 

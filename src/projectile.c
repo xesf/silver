@@ -14,16 +14,23 @@
  */
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "combat.h"
 #include "fxscript.h"
 #include "object.h"
 #include "projectile.h"
+#include "pie.h"
+#include "magic.h"
 #include "psys.h"
 #include "scenemap.h"
 #include "script.h"
 
+#define THROWN_SIZE 16
+#define KIND_ARROW_FIRST 3              /* the bows' */
+#define KIND_ARROW_LAST 5
+#define DEGREES_A_RADIAN 57.29577951308232f
 #define FLOOR_GAP 5.0f                  /* ours */
 #define EFFECT_ERUPTION 8               /* in FXSCRIPT_TABLE_2: area damage 54 */
 #define PROJECTILES_MAX 0x80            /* PROJECT_L's size (0x00445B86) */
@@ -41,6 +48,7 @@
 #define STATS_WIDTH 0x34                /* its box's half width */
 
 /* Part +0x70's record of the last projectile that hit it (0x004EDD9B). */
+#define PART_70_WEAPON 0xF0
 #define PART_70_SHOT_BY 0x130           /* the projectile's number (its +0x1B0) */
 #define PART_70_SHOT_KIND 0x134         /* its kind; the demon reads it (0x004A0975) */
 #define PART_70_SHOT_TICK 0x13C         /* the tick of the hit */
@@ -141,6 +149,7 @@ static struct projectile {
     u32 target_address;
     int turn_in;                        /* +0x1A0: ticks before it does */
     u32 body, trail;                    /* its particles (psys.h) */
+    char thrown[THROWN_SIZE];           /* the model of a weapon thrown (0x00565EB0's draw kind 9) */
     u32 struck[STRUCK_MAX];             /* whom it struck (0x004EE258: once a cast) */
     int struck_count;
 } s_shots[PROJECTILES_MAX];
@@ -301,6 +310,12 @@ static int through_floor(const struct projectile *p)
     return zone >= 0 && p->at[1] < scenemap_floor(s_map, zone, p->was[0], p->was[2]);
 }
 
+/* Kinds that are the weapon itself, thrown. */
+static int is_thrown(int kind)
+{
+    return kind == 2 || kind == 28 || kind == 29 || (kind >= 31 && kind <= 34);
+}
+
 int projectile_fire(int kind, int caster, const float from[3], int target, const float to[3])
 {
     struct projectile *p;
@@ -351,9 +366,50 @@ int projectile_fire(int kind, int caster, const float from[3], int target, const
     p->beam = kind == LIGHTNING_A || kind == LIGHTNING_B;
     memcpy(p->end, aim, sizeof(p->end));
     p->life = KIND[kind].life == LIFE_FOREVER ? LIFE_MOST : KIND[kind].life;
+    if (is_thrown(kind)) {
+        u32 weapon = get(get(p->caster_address + OBJECT_PART_70) + PART_70_WEAPON);
+        const char *model = weapon != 0 ? pie_item_model(weapon) : NULL;
+
+        snprintf(p->thrown, sizeof(p->thrown), "%s", model != NULL ? model : "");
+    }
     p->body = psys_start(KIND[kind].body, p->at, NULL, (float)KIND[kind].radius, 0);
     p->trail = psys_start(KIND[kind].trail, p->at, NULL, (float)KIND[kind].radius, 0);
     slv_log("projectile: %s fires kind %d\n", (const char *)script_memory(p->caster_address + OBJECT_NAME, 1), kind);
+    return 1;
+}
+
+/* chars/extra.SCT's list (0x005D3A14), by the kind's row of 0x00567490. */
+static const char *model_of(const struct projectile *p)
+{
+    static const struct { int kind; const char *model; } MODELS[] = {
+        { 7, "iceshard" }, { 19, "wandbolt" }, { 20, "iceshard" }, { 21, "icomet" }, { 22, "iceshard" },
+        { 26, "lightorb" }, { 39, "erock1" }, { 41, "eicerock" }, { 44, "moonmine" }, { 46, "tooth" }
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(MODELS) / sizeof(MODELS[0]); i++) {
+        if (MODELS[i].kind == p->kind) {
+            return MODELS[i].model;
+        }
+    }
+    return NULL;
+}
+
+int projectile_view(int slot, struct projectile_view *out)
+{
+    const struct projectile *p;
+
+    if (slot < 0 || slot >= PROJECTILES_MAX || !s_shots[slot].used || s_shots[slot].beam) {
+        return 0;
+    }
+    p = &s_shots[slot];
+    out->model = p->thrown[0] != '\0' ? p->thrown : model_of(p);
+    if (out->model == NULL && (p->kind < KIND_ARROW_FIRST || p->kind > KIND_ARROW_LAST)) {
+        return 0;                       /* its particles alone */
+    }
+    memcpy(out->position, p->at, sizeof(out->position));
+    memcpy(out->was, p->was, sizeof(out->was));
+    out->angle = atan2f(p->step[0], p->step[2]) * DEGREES_A_RADIAN;
     return 1;
 }
 
@@ -543,6 +599,9 @@ void projectile_tick(void)
             slv_log("projectile: kind %d hits %s\n", p->kind, (const char *)script_memory(other + OBJECT_NAME, 1));
             if (object_address(p->caster) == p->caster_address) {
                 combat_shot_hit(p->caster, j, KIND[p->kind].row, (KIND[p->kind].flags & KIND_MAGIC) != 0);
+                if (kind == 'F' && object_kind(p->caster) == 'H' && magic_orb(p->caster_address) != 0) {
+                    magic_practise();   /* 0x004ED33C */
+                }
             }
             finish(p);
             break;

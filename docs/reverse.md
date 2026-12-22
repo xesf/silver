@@ -1455,6 +1455,32 @@ particles are not done.
   routine. Its turning (`projectile_turn` `0x004F0404`) is only for a
   hero's shots and kinds of flag 0x20000000: Apocalypse's fly straight.
   A lobbed one's angle is `projectile_lob` (`0x004F0AE4`).
+- A cast at oneself (`char_init_cast_magic` `0x005228C4`): life and time
+  go to whoever is clicked, the others start an area spell
+  (`char_area_attack` `0x00515DD8`): state 31, tables by orb x 3 + level
+  - 1 in the order fire, lightning, earth, acid, ice, light: the
+  animation `0x00569B80`, the routine `0x00569BD4`, the sound
+  `0x00569C28`, the least ceiling `0x00569CD0`; its routine runs at the
+  animation's fire frame (`char_area_tick` `0x0051610C`). `magic_life`
+  (`0x00523BDC`) heals 200, 600, 1000 (`0x00569D60`), raises with 75,
+  225, 375 (`0x00569D6C`), or cures venom; `magic_time` (`0x005240C0`)
+  quickens a hero by 1.25, 1.5, 2 or slows a foe by 0.5, 0.25, 0.125
+  for 900, 1500, 1200 ticks. `magic_practise` (`0x005213B4`): each orb
+  counts every spell that does something (`0x006923D0`, variable 90) and
+  at 140, 140, 130, 120, 110, 90, 70 goes up a level when a hero's most
+  magic points reach the cost at the level.
+- The potions that last (`potion_effect` `0x00524B54`): part +0x80's
+  +0x8C holds {ticks left, hundredths, level, two of its look, which}:
+  strength 0xB4 (`potion_strength` `0x00525BB0`, 40 hundredths more),
+  armour 0xB6, protection 0xBE; +0x18 bit 0x20 while one works.
+- The missiles: a bow looses (`char_shoot_tick` `0x004D0EC0`) and a
+  thrown weapon leaves (`char_throw_tick` `0x004D217C`) at the fire
+  frame of general animation 0x2F "bowshoot" or 0x7F "throw", or 0x3C to
+  0x3F and 0x7B to 0x7E with a turn; the item's +0x34 gives the kind
+  (0x20 the catapult 1, 0x22 knives 2, 0x24, 0x26, 0x2C the bows 3 to 5,
+  0x28 axes 28, 0x2A bombs 29, 0x2E the glaive 31, 0xB8 to 0xBC the
+  vials 32 to 34). The models in flight are chars/extra.SCT's list
+  (`0x005D3A14`, variable 62), by the kind's row at `0x00567490`.
 - The damage table (`0x006919EC`, variable 72, chars/damage.SCT), 12
   words a row: the level, a projectile's damage, an area's, whether the
   measure is the strength (+0x08, else +0x14), the most, the first and
@@ -2282,6 +2308,14 @@ that walked its AI list to the end goes on (`0x00511710`).
 - The teleport's list kind (kind 0 of engine function 153): data +0x08
   the count and +0x0C the points; each hero on the pad goes to the next
   point in turn (S_Room_3).
+- Rend's states (record 2's +0x08): 21 and 20 he comes to `0x0055C8F0`
+  and the player gets the control; 5 chooses: within 1000 the duel (11,
+  his other behaviours), to 2200 the charge (7 and 6 wind up, 8, 9) or
+  one time in three the cast (12, 13: projectile 16, three before a rest
+  of 300 ticks), farther the cast or nearer (14); 15 and 10 crashed into
+  a wall and stunned. Statistics +0x70 (absorbs) 0x8008, and +0xA8
+  (resists, by its use here) the rest, moved to +0x74 (weak) while he is
+  stunned; +0x6C is what a character is immune to (life 4, time 0x40).
 - Behaviour 2's variant 18 is Rend's (`ai_variant_rend` `0x0040B540`),
   variant 19 Apocalypse's (`ai_variant_apocalypse` `0x0053EA50`,
   ai_apoc.c): its state 8 resumes the conversation, and state 9 gives

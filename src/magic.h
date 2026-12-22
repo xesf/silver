@@ -47,6 +47,15 @@ void magic_spend(u32 character, u32 orb, int table);
  * orb's code casts at `level`, -1 for none (life, time). */
 int magic_bolt_kind(int code, int level);
 
+/* silver.exe 0x005213B4: magic was used well: each orb the party has
+ * counts it, and goes up a level (to 3) at its count when a hero has
+ * the magic points for that. */
+void magic_practise(void);
+
+/* silver.exe 0x00523BDC: the hit points a life orb gives back at its
+ * level, and those it raises a fallen hero with. */
+int magic_life_heals(int level, int raises);
+
 /* The flags of the orb's level entry (+0x08; bit 0 picks the other
  * casts, 0x004CEBB4), 0 when it has none. */
 u32 magic_level_flags(u32 orb);
