@@ -72,6 +72,15 @@ void object_set_scene_map(const struct scenemap *map);
 /* The scene is left: frees every object but the heroes. */
 void object_leave_scene(void);
 
+/* Ours: from 1 to 0 a scene is entered again for a saved game: a hero
+ * its script makes who is here already is that one, made again
+ * (object_made_again), not another. */
+void object_enter_saved(int entering);
+int object_made_again(int index);
+
+/* Ours: a loaded game's heroes that are there twice, once. */
+void object_drop_doubles(void);
+
 /* Frees every object, the heroes too, and the characters' scripts. */
 void object_free_all(void);
 

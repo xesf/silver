@@ -956,15 +956,21 @@ static void take_hero_places(struct hero_places *h)
  * enters it, and the heroes where they stood. */
 static int enter_saved_scene(const struct hero_places *h)
 {
-    int i;
+    int i, ok;
 
     play.exit.pending = 0;
     play.enter_act = 0;
-    if (!play_enter_scene()) {
+    object_enter_saved(1);
+    ok = play_enter_scene();
+    object_enter_saved(0);
+    if (!ok) {
         return 0;
     }
     for (i = 0; i < h->count; i++) {
-        object_place(h->index[i], h->at[i], h->angle[i]);
+        /* One the script made again is where it put it. */
+        if (object_kind(h->index[i]) == 'H' && !object_made_again(h->index[i])) {
+            object_place(h->index[i], h->at[i], h->angle[i]);
+        }
     }
     return 1;
 }
@@ -1101,6 +1107,7 @@ int game_load(int slot)
     if (ok) {
         play.level = script_variable(SCRIPT_VAR_LEVEL);
         play.scene = script_variable(SCRIPT_VAR_SCENE);
+        object_drop_doubles();
         ok = enter_saved_scene(&h);
     }
     if (!ok) {

@@ -614,6 +614,100 @@ static void set_portrait(u8 *object)
 
 /* silver.exe 0x004C4774 object_new_character: an object, its parts, its
  * script run, at the place. The object's address, or a NEW_ value. */
+static u32 word_at(u32 address);
+
+/* Ours: a scene entered again for a saved game runs its act's start
+ * again, and its script makes the act's heroes, who are still here (the
+ * original saves only where its scripts expect them). It gets those. */
+#define RECORD_FLAGS_18_KEPT 0xF3FFF7FEu    /* 0x0051E684 */
+#define RECORD_FLAGS_1C_KEPT 0xFFFEFF38u    /* 0x0051E695 */
+static int s_entering_saved;
+static int s_made_again[OBJECTS_MAX];
+
+static struct object *hero_here(u32 id)
+{
+    int i;
+
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        struct object *o = &s_objects[i];
+
+        if (o->address != 0 && o->list == LIST_HERO && word_at(o->address + OBJECT_ID) == id) {
+            return o;
+        }
+    }
+    return NULL;
+}
+
+/* The character stands where the script makes it, with nothing begun:
+ * its things and its statistics stay. */
+static s32 make_again(struct object *o, u32 flags)
+{
+    u8 *object = script_memory(o->address, OBJECT_SIZE), *place = script_memory(s_place, PLACE_SIZE);
+    int index = (int)(o - s_objects), i;
+    float at[3];
+
+    slv_log("object %s: here already\n", (const char *)object + OBJECT_NAME);
+    s_made_again[index] = 1;
+    charanim_free(index);
+    combat_forget(index);
+    movement_forget(index);
+    ai_init(o->address);
+    wr_u32(object + OBJECT_FLAGS, (rd_u32(object + OBJECT_FLAGS) & ~SUFFIX_DOT) | flags);
+    wr_u32(object + OBJECT_FLAGS_18, rd_u32(object + OBJECT_FLAGS_18) & RECORD_FLAGS_18_KEPT);
+    wr_u32(object + OBJECT_FLAGS_1C, rd_u32(object + OBJECT_FLAGS_1C) & RECORD_FLAGS_1C_KEPT);
+    wr_u32(object + OBJECT_STATE, rd_u32(place + PLACE_WORD));
+    for (i = 0; i < 3; i++) {
+        at[i] = (float)(s32)rd_u32(place + PLACE_X + 4 * (u32)i);
+    }
+    object_place(index, at, (float)(s32)rd_u32(place + PLACE_ANGLE));
+    start_state(object, index);
+    script_set_variable(SCRIPT_VAR_OBJECT, (s32)o->address);
+    ai_hero_start(o->address);
+    return (s32)o->address;
+}
+
+void object_enter_saved(int entering)
+{
+    s_entering_saved = entering;
+    if (entering) {
+        memset(s_made_again, 0, sizeof(s_made_again));
+    }
+}
+
+int object_made_again(int index)
+{
+    return index >= 0 && index < OBJECTS_MAX && s_made_again[index];
+}
+
+/* Ours: saves made before that may hold a hero twice. The one selected
+ * stays, else the first made. */
+void object_drop_doubles(void)
+{
+    int i, j;
+
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        for (j = 0; j < OBJECTS_MAX; j++) {
+            struct object *o = &s_objects[i], *other = &s_objects[j];
+            int mine, theirs, k;
+
+            if (i == j || o->address == 0 || other->address == 0 || o->list != LIST_HERO || other->list != LIST_HERO
+                || word_at(o->address + OBJECT_ID) != word_at(other->address + OBJECT_ID)) {
+                continue;
+            }
+            for (mine = theirs = k = 0; k < s_selected_count; k++) {
+                mine |= s_selected[k] == o->address;
+                theirs |= s_selected[k] == other->address;
+            }
+            if (mine > theirs || (mine == theirs && o->order < other->order)) {
+                slv_log("object %s: twice in the saved game, one goes\n",
+                        (const char *)script_memory(other->address + OBJECT_NAME, 1));
+                unselect(other->address);
+                object_free(other);
+            }
+        }
+    }
+}
+
 static s32 new_character(const char *given)
 {
     char name[OBJECT_NAME_SIZE];
@@ -643,6 +737,10 @@ static s32 new_character(const char *given)
     index = character_index(name + 1, &instance);
     if (index < 0) {
         return NEW_BAD_NAME;
+    }
+    if (s_entering_saved && list == LIST_HERO
+        && (o = hero_here(((u32)(index + 1) << 16) + (u32)instance)) != NULL) {
+        return make_again(o, flags);
     }
     for (i = 0; i < OBJECTS_MAX && o == NULL; i++) {
         if (s_objects[i].address == 0) {
@@ -1169,7 +1267,8 @@ static void template_setup(u32 object, u32 template)
     }
     for (; (s32)word_at(at) != -1; at += 12) {
         s32 item = (s32)word_at(at);
-        u32 made = pie_add(object, (int)item, word_at(at + 8), (int)word_at(at + 4));
+        u32 made = s_entering_saved && object_made_again(object_index(object)) ? 0  /* it has them */
+                 : pie_add(object, (int)item, word_at(at + 8), (int)word_at(at + 4));
 
         if (item < TEMPLATE_ITEM_EXTRA_BELOW) {
             at += 4;
@@ -2378,8 +2477,6 @@ int object_get_place(int index, float position[3], float *angle)
 }
 
 /* What a history record keeps of an object (silver.exe 0x0051E5B4). */
-#define RECORD_FLAGS_18_KEPT 0xF3FFF7FEu    /* 0x0051E684 */
-#define RECORD_FLAGS_1C_KEPT 0xFFFEFF38u    /* 0x0051E695 */
 #define STATS_4 0x04                        /* not named yet */
 #define STATS_HIT_POINTS 0x1C
 #define STATS_20 0x20                       /* not named yet */

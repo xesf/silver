@@ -2632,3 +2632,9 @@ that walked its AI list to the end goes on (`0x00511710`).
 - Two launches more: `particle_launch_plume` (`0x0045B998`: +0x178
   degrees on at each, shared round) and `0x0045C0C0` with +0x6C bit 0x20
   (its angle +0x230, +0x234 a tick).
+- Saving anywhere is ours: the original saves at its save points only
+  (`savegame_save` sets the scene's act from function 302's value), and a
+  load frees every character (`savegame_load`) and makes the kept heroes
+  again. Ours keeps the heroes and runs the act's start again, so a hero
+  that start makes (Davhouse's Grandad, template 98) is given back
+  instead of made twice (`make_again` in object.c).
