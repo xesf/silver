@@ -84,14 +84,21 @@ Key in MOSSLINK, the Duke and Clay freed, and Glass in her throne room
 sending David to Deadgate; the captain's passage from Dockside, Deadgate's
 skeletons, Ganitos in BONEYRD3, Boney in BONEYRD2, Dead John in PitProp
 naming William, and back at the camp Ben's berserker move (act 8).
+Then the last orbs: the Scroll of Revelation from Scruttoc in the Bone
+Yard opens the Dig (time); PathEnd's mimic (a chest that fights) holds
+the Bone Key to Atro, where the Dead Queen falls in ATRO8 and ATRO10's
+teleport pads lead down to the light orb. With all eight, act 9 at the
+camp: the Duke's news of Metalon, Glass' offer, the choice of two
+companions and the beam to Metalon; Metalon's guards, the maze around
+BLACK_2's canal and its far-bank archers (magic), toward BLOODFAL.
 
 The map of Jarrah and its travel (game state 11) are done, and the
 inventory page (state 10) that opens it by touch; a party arriving by
 a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
-Next: that stretch in the test route; act 9: the orbs that remain (time,
-light), the later levels (Metalon, Atro and the end); the rest of the player's
+Next: that stretch in the test route; Metalon's blood falls and the end;
+the orbs drawn on the ground (sprites/orbs.SPR); the rest of the player's
 magic (the bolts are done: an attack with an orb readied casts at the
 nearest foe; not yet the casts at oneself or a friend, life and time,
 0x005228C4, nor acid's level 3 spread); the bosses' variants and behaviours still missing (variant
