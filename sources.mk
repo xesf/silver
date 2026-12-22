@@ -21,6 +21,7 @@ ENGINE_SRC := \
 	src/orbital.c \
 	src/psys.c \
 	src/charfx.c \
+	src/controltext.c \
 	src/lightray.c \
 	src/potion.c \
 	src/menu.c \

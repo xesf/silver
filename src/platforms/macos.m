@@ -771,3 +771,8 @@ void platform_error_box(const char *title, const char *message)
         [alert runModal];
     }
 }
+
+int platform_ctrl_is_taken(void)
+{
+    return 1;
+}

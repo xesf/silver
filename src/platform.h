@@ -234,6 +234,10 @@ int platform_language_count(void);
 const char *platform_language_name(int index);
 const char *platform_language_folder(int index);    /* "" for index 0 */
 int platform_language(void);                        /* the index in use */
+/* Whether the system keeps Ctrl with a click for itself (a Mac's right
+ * click), so that the player is told of Shift. */
+int platform_ctrl_is_taken(void);
+
 /* By folder name ("" or the data folder's own for index 0, "french",
  * any case). Returns 0, and keeps the language, when there is none. */
 int platform_set_language(const char *folder);

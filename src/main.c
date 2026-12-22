@@ -27,6 +27,7 @@
 #include "model.h"
 #include "anim.h"
 #include "modelview.h"
+#include "controltext.h"
 #include "text.h"
 #include "spriteview.h"
 #include "viewer.h"
@@ -62,6 +63,7 @@ static void usage(void)
            "  --map              list the map's places (levels/map.sct)\n"
            "  --bank=<name>      with --shot: every frame of a sprite bank, e.g. FONT\n"
            "  --movies           decode every Smacker video\n"
+           "  --control-texts    the lessons' lines for each device, and whether they fit\n"
            "  --texts            read every text file (.eng)\n"
            "  --text=<file>      print a text file's lines, e.g. levels/verdante/outermil/outermil.eng\n"
            "  --scripts          load and decode every script (.SCT)\n"
@@ -90,7 +92,7 @@ int main(int argc, char **argv)
     enum screen_aspect aspect = SCREEN_ASPECT_4_3;    /* the original's, for now */
     int no_subtitles = 0;
     int letterbox = 1;                  /* ours, for now: the original's 4:3 view first (--wide) */
-    int list = 0, banks = 0, movies = 0, texts = 0, scripts = 0, frame = 0, viewer = 0;
+    int list = 0, banks = 0, movies = 0, texts = 0, control_texts = 0, scripts = 0, frame = 0, viewer = 0;
     int new_game = 0;
     int ticks = 0;
     int load_slot = -1, save_slot = -1;
@@ -158,6 +160,8 @@ int main(int argc, char **argv)
             return mapscreen_check() ? 0 : 1;
         } else if (strcmp(argv[i], "--scripts") == 0) {
             scripts = 1;
+        } else if (strcmp(argv[i], "--control-texts") == 0) {
+            control_texts = 1;
         } else if (strcmp(argv[i], "--texts") == 0) {
             texts = 1;
         } else if ((v = option(argv[i], "--text")) != NULL) {
@@ -210,6 +214,9 @@ int main(int argc, char **argv)
     }
     if (movies) {
         return movieview_list();
+    }
+    if (control_texts) {
+        return controltext_check();
     }
     if (texts) {
         return text_check_all();

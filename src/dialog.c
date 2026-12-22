@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "clock.h"
+#include "controltext.h"
 #include "control.h"
 #include "dialog.h"
 #include "input.h"
@@ -125,6 +126,8 @@ static struct {
     int control;                /* the control mode found at the start (0x00592A90) */
     int interrupt;              /* 0x00592A54 */
     const char *page;           /* the text box (0x0055FB98): the page shown, or NULL */
+    int record;                 /* ours: its line's text, */
+    enum input_device told;     /* and the device its controls are told for */
     const char *speaker;
     const char *colour;         /* its colour name (text_record) */
     int page_ticks;
@@ -404,8 +407,27 @@ static void box_tick(void)
         }
         return;
     }
+    if (d.line && d.told != g_input.last_device) {
+        const struct text_record *t = &d.text.records[d.record];
+        const char *before = controltext(t->key, t->text, d.told), *told;
+        int lesson = before != t->text;
+
+        d.told = g_input.last_device;
+        told = controltext(t->key, t->text, d.told);
+        if (lesson || told != t->text) {
+            show_page(told);            /* a lesson, told for the other device */
+        }
+    }
     if (d.goes_on && d.line && d.playing >= 0 && textbox_page_end(d.page)[0] == 0) {
-        return;                 /* its last page stays (0x0042D0D6) */
+        /* Its last page stays (0x0042D0D6). Ours: one of several goes
+         * back to the first, where a lesson says what to press. */
+        const struct text_record *t = &d.text.records[d.record];
+        const char *first = controltext(t->key, t->text, d.told);
+
+        if (d.page != first && --d.page_ticks <= 0) {
+            show_page(first);
+        }
+        return;
     }
     if (d.choosing && textbox_page_end(d.page)[0] == 0) {
         /* 0x00429907: a click on a portrait takes or drops it, on OK
@@ -511,7 +533,9 @@ static void start_line(int index)
     if (d.line_mode & LINE_TEXT) {
         d.speaker = t->speaker;
         d.colour = t->colour;
-        show_page(t->text);
+        d.record = index;
+        d.told = g_input.last_device;
+        show_page(controltext(t->key, t->text, d.told));
     }
 }
 

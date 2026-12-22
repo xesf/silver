@@ -47,6 +47,13 @@ What each device does:
 | A line of talk skipped, with its voice; an answer | A, d-pad | click | Enter, arrows | tap |
 | Map, menu | Select, Start | the ring's backpack, | M, Escape | the ring's backpack, Back |
 
+Grandad's lessons before the house are the only lines of dialogue that
+name keys or buttons (seven moves, and seven for a left-handed mouse).
+They tell the device in use, and change with it at once
+(`src/controltext.c`, in the nine languages of the releases, each short
+enough for one box: `--control-texts`). With the mouse they are the
+game's own, with Shift for Ctrl on a Mac; one of two pages goes round.
+
 A drag's or swipe's direction is from the hero's own facing on the screen:
 forward lunges, back is the backslash, to a side slices that way. On a
 Mac, Ctrl with a click is a right click and with the arrows changes the

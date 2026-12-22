@@ -77,6 +77,7 @@ check: $(TARGET)
 	    echo "$$total sprite banks, $$bad damaged (list in $(BUILD)/banks.txt)"; \
 	    test $$status -eq 0 -a $$bad -eq 0
 	@./$(TARGET) --texts
+	@./$(TARGET) --control-texts | tail -1
 	@./$(TARGET) --scripts > $(BUILD)/scripts.txt
 	@./$(TARGET) --items > $(BUILD)/items.txt; status=$$?; \
 	    grep "items$$" $(BUILD)/items.txt; test $$status -eq 0

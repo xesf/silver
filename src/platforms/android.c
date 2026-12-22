@@ -758,6 +758,11 @@ static void *log_thread(void *arg)
     return NULL;
 }
 
+int platform_ctrl_is_taken(void)
+{
+    return 0;
+}
+
 void android_main(struct android_app *app)
 {
     static int fds[2];
