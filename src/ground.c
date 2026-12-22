@@ -39,7 +39,7 @@ void ground_set_scene_map(const struct scenemap *map)
 
 /* silver.exe 0x005000B0: the floor under a point, by a ray from 40
  * above it down. 0 when the ray meets none. */
-static int floor_under(const float p[3], float *y)
+int ground_floor_under(const float p[3], float *y)
 {
     int zone;
     float f;
@@ -104,13 +104,13 @@ static void fly(struct lying *l)
     for (i = 0; i < 3; i++) {
         next[i] = l->position[i] + l->velocity[i];
     }
-    if (!floor_under(next, &y)) {
+    if (!ground_floor_under(next, &y)) {
         l->velocity[0] = l->velocity[2] = 0;
         l->position[1] = next[1];
     } else {
         memcpy(l->position, next, sizeof(next));
     }
-    if (l->velocity[1] < 0 && floor_under(l->position, &y) && l->position[1] <= y) {
+    if (l->velocity[1] < 0 && ground_floor_under(l->position, &y) && l->position[1] <= y) {
         l->position[1] = y - LANDED_BELOW;
         l->velocity[0] = l->velocity[1] = l->velocity[2] = 0;
         l->resting = 1;                 /* 0x004FF968: the resting event 0x004FFDC8 */

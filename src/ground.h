@@ -57,6 +57,10 @@ int ground_throw(u32 item, const float velocity[3]);
  * is empty. */
 int ground_view(int slot, struct ground_view *out);
 
+/* silver.exe 0x005000B0: the floor under a point, at most 40 over it. 0
+ * when there is none. */
+int ground_floor_under(const float p[3], float *y);
+
 /* The item object in a slot, or 0. */
 u32 ground_item(int slot);
 

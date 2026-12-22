@@ -23,6 +23,7 @@
 #include "pie.h"
 #include "projectile.h"
 #include "psys.h"
+#include "shadow.h"
 #include "script.h"
 #include "sprite.h"
 #include "util.h"
@@ -242,6 +243,36 @@ static int held_parts(int index, const struct cast *holder, const float *place, 
     return count;
 }
 
+static const struct actors_scene *s_scene;      /* the one drawn, for the masks */
+
+static void cover_from_scene(const struct render3d_target *t, float depth)
+{
+    scenedepth_cover(s_scene->depth, depth, s_scene->picture, s_scene->picture_width, s_scene->picture_height, t->pixels,
+                     t->pitch, t->origin_x, t->origin_y, t->drawn_x0, t->drawn_y0, t->drawn_x1, t->drawn_y1);
+}
+
+#define STATS_WIDTH 0x34                /* 0x00425BE8: a character's half width */
+#define SHADOW_WIDER 1.5f               /* 0x005787FC: half as much again */
+#define SHADOW_RISE 0.0625f             /* 0x00578804: less by the height of its first bone */
+#define ENTRY_SHADOW 0x30               /* 0x004F4A54: how large an item's is */
+#define ITEM_SHADOW_WIDER 0.625f        /* 0x0057D098, 0x0057D0A8 */
+#define ITEM_SHADOW_RISE (1.0f / 12)    /* 0x0057D0A0 */
+
+/* Its shadow, before it is drawn, what of the scene is nearer put back. */
+static void shadow_under(const float position[3], float half, float rise, float up, float depth, const struct camera *cam,
+                         struct render3d_target *target)
+{
+    float at[3];
+
+    memcpy(at, position, sizeof(at));
+    if (!ground_floor_under(position, &at[1])) {
+        return;                         /* 0x00425CA9: over no floor, none */
+    }
+    if (shadow_draw(at, half - (up - at[1]) * rise, cam, target) && s_scene->depth != NULL) {
+        cover_from_scene(target, depth);
+    }
+}
+
 /* silver.exe 0x004F455C item_body_new: an item whose entry's flags
  * have ITEM_FLAG_SPRITE lies as a sprite, its bank the flags' low byte
  * and its animation the entry's ITEM_SPRITE_ANIM, run by 0x0044A7D8: a
@@ -276,6 +307,8 @@ static int draw_sprite_item(int slot, const struct camera *cam, struct render3d_
         || !camera_project(cam, g.position, &px, &py, &depth) || depth <= 1.0f) {
         return 1;
     }
+    shadow_under(g.position, (float)(s32)word(entry + ENTRY_SHADOW) * ITEM_SHADOW_WIDER, ITEM_SHADOW_RISE, g.position[1],
+                 depth, cam, target);
     size = (float)(s32)word(entry + ITEM_SIZE) * cam->focal / depth;
     px += (float)target->origin_x;
     py += (float)target->origin_y;
@@ -346,14 +379,6 @@ int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1)
     return 1;
 }
 
-static const struct actors_scene *s_scene;      /* the one drawn, for the masks */
-
-static void cover_from_scene(const struct render3d_target *t, float depth)
-{
-    scenedepth_cover(s_scene->depth, depth, s_scene->picture, s_scene->picture_width, s_scene->picture_height, t->pixels,
-                     t->pitch, t->origin_x, t->origin_y, t->drawn_x0, t->drawn_y0, t->drawn_x1, t->drawn_y1);
-}
-
 /* The original marks the polygons of the character's model; ours keeps
  * the table by the object. */
 static struct { u32 address; int table; } s_fades[OBJECT_VIEW_MAX];
@@ -387,6 +412,7 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
     for (i = 0; i < DRAWN_MAX; i++) {
         s_drawn[i].x0 = s_drawn[i].x1 = 0;
     }
+    s_scene = scene;
     for (i = 0; i < DRAWN_MAX; i++) {
         struct object_view v;
         float eye[3];
@@ -457,8 +483,21 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
             if (order[i].index < GROUND_FIRST) {
                 count += held_parts(order[i].index, c, place, parts + 1);
             }
+            if (order[i].index < GROUND_FIRST) {    /* 0x00425AE4 */
+                u32 stats = word(object_address(order[i].index) + OBJECT_STATS);
+                float low, high;
+
+                if (stats != 0 && !charfx_haze(order[i].index, &low, &high)) {
+                    shadow_under(v.position, (float)(s32)word(stats + STATS_WIDTH) * SHADOW_WIDER, SHADOW_RISE,
+                                 v.position[1] + c->bones[0][7], order[i].depth, cam, target);
+                }
+            } else if (order[i].index < SHOT_FIRST) {
+                u32 item = ground_item(order[i].index - GROUND_FIRST);
+
+                shadow_under(v.position, (float)(s32)word(word(item + ITEM_OBJECT_ENTRY) + ENTRY_SHADOW) * ITEM_SHADOW_WIDER,
+                             ITEM_SHADOW_RISE, v.position[1], order[i].depth, cam, target);
+            }
             /* The scene is put back over it part by part. */
-            s_scene = scene;
             target->cover = scene->depth != NULL ? cover_from_scene : NULL;
             target->masks = order[i].index < GROUND_FIRST ? RENDER3D_MASKS_MAX : 1;
             target->blend = order[i].index < GROUND_FIRST ? fade_of(order[i].index) : NULL;

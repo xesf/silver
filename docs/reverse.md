@@ -2638,3 +2638,17 @@ that walked its AI list to the end goes on (`0x00511710`).
   again. Ours keeps the heroes and runs the act's start again, so a hero
   that start makes (Davhouse's Grandad, template 98) is given back
   instead of made twice (`make_again` in object.c).
+
+## Shadows, and no fog
+
+- Every character and item lying about has a shadow (`shadow_new`
+  `0x00421D7C`, "texpoly"): the first 63 x 63 of SHADOW's frame through
+  the alpha table, a square on the floor. A character's
+  (`char_shadow_tick` `0x00425AE4`) is statistics +0x34 (60) x 1.5 each
+  way, less 1/16 of its first bone's height over the floor; none over no
+  floor or when it is unseen. An item's (`item_shadow_place`
+  `0x004585A4`): (entry +0x30 x 1.25 - its height / 6) / 2.
+- Nothing dims a character by its distance or by the scene's light:
+  `shape_draw` (`0x00403ED0`) puts the model's colours as they are, and
+  the palette's first 128, theirs, are the same in all 308 scenes but
+  for 7 or 8 (their mean brightness 72 to 75 in every one).
