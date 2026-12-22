@@ -623,6 +623,8 @@ int player_usable(int object)
 }
 
 /* The original's pointer over a thing (0x004B56C8), MOUSE.SPR frames. */
+#define SPOT_ITEM_FIRST 0x12        /* hotspots 0x12 .. 0x19 want an item (pointer_choose 0x004B5ED6) */
+#define SPOT_ITEM_LAST 0x19
 #define SPOT_1A_FIRST 0x1A
 #define SPOT_1A_LAST 0x21
 enum {
@@ -637,13 +639,15 @@ enum {
     POINTER_CHEST = 22              /* +440: a shut chest; a hotspot without its item */
 };
 
-int player_focus_marker(int *x, int *y, int *frame)
+int player_focus_marker(int *x, int *y, int *frame, u32 *icon)
 {
     struct object_view v;
     struct ground_view g;
     int index = hero(&v), thing, x0, y0, x1, y1;
     float fx, fy, depth;
     const float *p;
+
+    *icon = 0;
 
     if (index < 0 || s_camera == NULL || piemenu_is_open() || control_mode() != CONTROL_USER) {
         return 0;
@@ -670,7 +674,20 @@ int player_focus_marker(int *x, int *y, int *frame)
         const struct scenemap_spot *spot = &s_map->spot[thing - SPOT_FIRST];
 
         p = spot->centre;
-        *frame = spot->id >= SPOT_1A_FIRST && spot->id <= SPOT_1A_LAST ? POINTER_SPOT_1A : POINTER_USE;
+        if (spot->id >= SPOT_ITEM_FIRST && spot->id <= SPOT_ITEM_LAST) {
+            /* pointer_choose 0x004B5EF3: done (its bit in variable 53),
+             * else the hotspot wants an item, variable 97's */
+            if ((u32)script_variable(SCRIPT_VAR_SPOTS_OFF) & (1u << (spot->id - SPOT_BIT_BASE))) {
+                *frame = POINTER_USE;
+            } else {
+                *frame = POINTER_CHEST;
+                if ((u32)script_variable(SCRIPT_VAR_SPOT_ITEM) != SPOT_ITEM_NONE) {
+                    *icon = (u32)script_variable(SCRIPT_VAR_SPOT_ITEM);
+                }
+            }
+        } else {
+            *frame = spot->id >= SPOT_1A_FIRST && spot->id <= SPOT_1A_LAST ? POINTER_SPOT_1A : POINTER_USE;
+        }
     } else if (thing >= GROUND_FIRST) {
         if (!ground_view(thing - GROUND_FIRST, &g)) {
             return 0;

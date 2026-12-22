@@ -146,7 +146,7 @@ inventory page; attacks, the stance's flicks, the dodge, the shield
 (R1 held), the special move (X held), the target (L1); the heroes
 (d-pad: the next, all; the keys 1 to 3, Tab, '); Start for the menu.
 Running with the stick pushed fully. Not yet: the special move's cost,
-the hotspot pointer's item picture, and a check of
+and a check of
 the whole game on a gamepad and on touch.
 Result: the whole game played on a gamepad.
 

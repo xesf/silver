@@ -1737,7 +1737,12 @@ that walked its AI list to the end goes on (`0x00511710`).
   from the pick `0x004B35FC`) sets script variable 39 (`0x00565BDC`) to
   it, except numbers 19 to 33 whose bit (1 << (number - 17), the table
   `0x00565AF8`) is set in variable 53 (`0x0068D638`, cleared at a scene's
-  start `0x004BB521`). TELEROOM's lever is hotspot 18.
+  start `0x004BB521`). TELEROOM's lever is hotspot 18. The pointer
+  (`pointer_choose` `0x004B5ED6`) over hotspots 18 to 25 is frame 18
+  when their bit is set (done), else 22 with, while the tick has bits
+  0x18, the icon of variable 97 (`0x0068D640`, a byte offset in the
+  icon table `0x00568004`; 0x20000 none, set at a scene's start
+  `0x004BB599`; ADESEW02 sets 428) 13, 20 pixels from the pointer.
 - GNOLAST: engine function 175 counts only the items in ITEM_L, the
   world's list: an item joins it when made or put down (`0x004FF224`,
   its node at +0x104) and leaves when picked up (`0x004F5A85`); ours

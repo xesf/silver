@@ -78,6 +78,9 @@ static const char *const FIXED_PALETTE[] = { "fixed.pal", "../fixed.pal", "../se
 #define CURSOR_BANK "MOUSE"
 #define SLIDER_BANK "SLIDER"     /* the options' sliders (0x005D6FA8 + 0xA0) */
 #define CURSOR_FRAME 0                      /* 0x00413A98 */
+#define SPOT_ITEM_BLINK 0x18        /* pointer_choose 0x004B5F5A: shown while the tick has these bits */
+#define SPOT_ITEM_DX 13             /* 0x004B5FA6: right of the pointer */
+#define SPOT_ITEM_DY 20             /* 0x004B5FB7: below it */
 #define FOCUS_MARK_GAP 4                    /* ours: the focus mark this far above the thing */
 #define FADE_TICKS 64                       /* 0x00413E14: 0x40 */
 #define TICK_MS 16                          /* see main_menu below */
@@ -1115,6 +1118,8 @@ static void leave_scene(int run_leave_entry)
     show_close(1);                      /* 0x004BB4C2 */
     script_set_variable(SCRIPT_VAR_SPOT_USED, 0);       /* 0x004BB503 */
     script_set_variable(SCRIPT_VAR_SPOT_STRUCK, 0);     /* 0x004BB50D */
+    script_set_variable(SCRIPT_VAR_SPOTS_OFF, 0);       /* 0x004BB521 */
+    script_set_variable(SCRIPT_VAR_SPOT_ITEM, SPOT_ITEM_NONE); /* 0x004BB599 */
     if (run_leave_entry && play.script_loaded && !play.script_stopped) {
         play.script_stopped = !script_run(&play.script, SCENE_ENTRY_LEAVE);
     }
@@ -1480,14 +1485,20 @@ static enum game_state in_game_tick(void)
         /* Ours: on a pad or the keys, the original's pointer for the thing
          * A uses, above it (the mouse shows it under the pointer). */
         int x, y, frame;
+        u32 icon;
 
         if (g_input.last_device != INPUT_DEVICE_MOUSE && g_input.last_device != INPUT_DEVICE_TOUCH
-            && !gameover_active() && player_focus_marker(&x, &y, &frame)
+            && !gameover_active() && player_focus_marker(&x, &y, &frame, &icon)
             && (g.marks_loaded || (g.marks_loaded = sprite_bank_load(&g.marks, CURSOR_BANK) ? 1 : -1) > 0)
             && frame < g.marks.frame_count) {
             sprite_draw(&g.marks, frame, x - g.marks.frames[frame].width / 2 - g.marks.frames[frame].x_offset,
                         y - g.marks.frames[frame].height - FOCUS_MARK_GAP - g.marks.frames[frame].y_offset,
                         g_screen.pixels, g_screen.width, g_screen.origin_x, 0, g_screen.view_width, g_screen.height);
+            /* pointer_choose 0x004B5F5A: the item wanted blinks beside it */
+            if (icon != 0 && (g_tick_count & SPOT_ITEM_BLINK)) {
+                piemenu_draw_icon(icon, x - g.marks.frames[frame].width / 2 + SPOT_ITEM_DX,
+                                  y - g.marks.frames[frame].height - FOCUS_MARK_GAP + SPOT_ITEM_DY);
+            }
         }
     }
     piemenu_draw();

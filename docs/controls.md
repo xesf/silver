@@ -67,7 +67,8 @@ plane's point) or someone the hero can talk with (`0x0042D620`), within 500, thi
 in reach. On a pad or the keys the original's pointer for the focused
 thing (`0x004B56C8`, MOUSE.SPR: 9 talk, 16 take, 13 a hotspot 0x1A
 .. 0x21, 18 the others, 22 a chest, 11 a door, 24 a locked one, 10 one
-not cleared) floats above it; with the mouse or touch, none. a click or
+not cleared; hotspots 0x12 .. 0x19 show 18 once done, else 22 with the
+item they want blinking beside it) floats above it; with the mouse or touch, none. a click or
 tap on a chest or an item uses it (not yet a hotspot); an item lying
 is clicked in a box of 24 pixels at least. Walking into a door also uses it. The stick pushed fully (STICK_RUN, ours) runs, as the original's
 double click; the arrows walk. The stick (the arrows) walks the hero over the floor's

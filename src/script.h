@@ -127,8 +127,12 @@ enum {
     SCRIPT_VAR_ROSTER = 87,         /* 0x005D3AE8: the heroes the party may take (charstat.sct, party.h) */
     SCRIPT_VAR_SOUND_STOP_NOW = 86, /* 0x0055D02C: 1 makes f89 cut a sound, not fade it */
     SCRIPT_VAR_GOT_COUNTER_1 = 94,  /* 0x0069349C: a flag's address, set when the party gets +0xC's item */
-    SCRIPT_VAR_GOT_COUNTER_2 = 95   /* 0x006934A0: the same for +0x2C */
+    SCRIPT_VAR_GOT_COUNTER_2 = 95,  /* 0x006934A0: the same for +0x2C */
+    SCRIPT_VAR_SPOT_ITEM = 97       /* 0x0068D640: the icon of the item hotspots 18 .. 25 want (pointer_choose
+                                     * 0x004B5F4A), SPOT_ITEM_NONE none */
 };
+
+#define SPOT_ITEM_NONE 0x20000     /* variable 97 at a scene's start (0x004BB599) */
 
 /* Engine functions the scripts call (silver.exe's table index). */
 enum {
