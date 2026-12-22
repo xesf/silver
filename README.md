@@ -21,9 +21,8 @@ Screenshots of this engine with the Steam release's data. The art in
 them belongs to the game's owners.
 
 > Status: the story can be followed from the opening to the credits, on
-> macOS. That was tested by a scripted player that heals its heroes, in
-> two parts (a new game to the last orbs and Metalon, and Metalon to the
-> credits), not yet in one run, and nobody has yet played it all by hand.
+> macOS: a scripted player goes through the whole game in one run. It
+> heals its heroes, and nobody has yet played it all by hand.
 > Still missing are some enemies' own tactics, the eating and drinking
 > animations and smaller effects; how hard the fights are may differ from
 > the original. The Android build runs, but its touch play is not tested.

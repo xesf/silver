@@ -58,8 +58,10 @@ the dragade's coming, the Arena's fire boss); not yet behaviours 3 and 5, nor si
 the list actions; combat (moves, damage, death, the dodge, projectiles,
 the wand, the orbs' bolts); particle and composite effects; the game over.
 
-The test route (`tools/routes/start_to_gnomes.txt`, `--route`) plays
-the story from the opening on Dockside through Verdante, Haven, the
+The test route (`tools/routes/start_to_end.txt`, `--route`) plays the
+whole game in one run, 435 scenes from a new game to the credits, with no
+item given (it heals its heroes, so it says nothing of how hard the
+fights are): from the opening on Dockside through Verdante, Haven, the
 gnomes, Rain, Inwiztow (fire magic), Winter (Angus, the ice orb), back
 to Velding, Verdante again for the city key, Rain's tavern, TownGate's
 bell and the boatman to Thaddeus, the vision of Silver's throne room,
@@ -69,7 +71,7 @@ monastery (Cagen joins), LOCTOMON's mad monks, MonkCave's monk, Whittle's
 scroll, the ethereal potion's look into the past (Ruben's death) and
 Ruben's mill, where Chiaro is met and the lightning orb is found.
 
-Played by hand with save points so far, not yet in the route: from the
+Then, from the
 camp to the Turret and Glass' palace (the Bronze Key from the Tarasque
 in SWAMP3 unlocks it), the throne room's blue draco (its take-off, then
 a plain fight), back to the camp (Ben's news of the ambush at Chains,
@@ -101,15 +103,14 @@ heroes brought back (engine function 221), the run from the collapsing
 palace, the ship and OUTCOMP.AVI, engine function 38 and the credits
 (game state 14: the scrolling text, the pictures of levels/credit at
 their lines, the music), then the main menu. So
-the story plays from start to end, by hand with save points.
+the story plays from start to end.
 
 The map of Jarrah and its travel (game state 11) are done, and the
 inventory page (state 10) that opens it by touch; a party arriving by
 a door walks in from it. Not yet: the page's spell level marks, the
 arrival formation of three heroes or more (0x0056B7DC). The CD's intro is left: Indeo 3's tables
 are in no file of the game (the Steam intro plays).
-Next: that stretch in the test route, one route from the start to the
-end; how much a resisted blow hurts (statistics
+Next: a full play by a person, with a gamepad and by touch; how much a resisted blow hurts (statistics
 +0xA8), a bow's power; the orbs' effects on the ground (they are drawn: a sprite item's
 animation, `src/actors.c`); the rest of the player's
 magic (the bolts, the area spells, life, time and the orbs' levels are
