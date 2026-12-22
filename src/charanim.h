@@ -37,6 +37,11 @@ const struct anim *charanim_get(int handle);
 /* An object (its pool index) plays an animation from a frame. */
 void charanim_play(int object, int handle, int frame);
 
+/* How fast an object lives, 1 at first (time magic): its animations,
+ * and its walk (movement.c). */
+float charanim_rate(int object);
+void charanim_set_rate(int object, float rate);
+
 /* An object's animation and frame now: 0 when it has none. */
 int charanim_playing(int object, const struct anim **anim, float *frame);
 

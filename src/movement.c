@@ -408,7 +408,7 @@ void movement_tick(void)
             m->walking = 0;
             continue;
         }
-        left = m->step;
+        left = m->step * charanim_rate(i);
         angle = v.angle;
         while (left > 0 && m->next < m->path.count) {
             const float *to = m->path.point[m->next];
@@ -492,8 +492,8 @@ void movement_steer_run(int object, float dx, float dz, int run)
         m->step = root_step(charanim_get(walk));
         charanim_play(object, walk, 0);
     }
-    dx *= m->step / d;
-    dz *= m->step / d;
+    dx *= m->step * charanim_rate(object) / d;
+    dz *= m->step * charanim_rate(object) / d;
     /* Straight on, else along one axis: slides along an edge. */
     if (step_to(v.position, dx, dz, to) || step_to(v.position, dx, 0, to) || step_to(v.position, 0, dz, to)) {
         object_place(object, to, heading(dx, dz));

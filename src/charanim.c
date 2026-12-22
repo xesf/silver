@@ -19,7 +19,7 @@
 #define ANIM_SUFFIX ".ANM"          /* 0x005830EC */
 #define NAME_SIZE 40                /* ours: "<character>/<name>" for a character's own */
 #define PATH_SIZE 64
-#define SPEED 1.0f                  /* the model's +0x5C */
+
 
 struct loaded {
     char name[NAME_SIZE];
@@ -36,6 +36,7 @@ struct playing {
 static struct loaded s_loaded[CHARANIM_SCENE_MAX];
 static int s_loaded_count;
 static struct playing s_playing[OBJECT_VIEW_MAX];
+static float s_rate[OBJECT_VIEW_MAX];   /* the model's +0x5C; 0 as 1 */
 
 /* Loads a path once, by its key: its handle, 0 when it cannot. */
 static int load(const char *key, const char *path)
@@ -96,6 +97,21 @@ const struct anim *charanim_get(int handle)
     return handle > 0 && handle <= s_loaded_count ? &s_loaded[handle - 1].anim : NULL;
 }
 
+float charanim_rate(int object)
+{
+    return object >= 0 && object < OBJECT_VIEW_MAX && s_rate[object] > 0 ? s_rate[object] : 1.0f;
+}
+
+void charanim_set_rate(int object, float rate)
+{
+    float was = charanim_rate(object);
+
+    if (object >= 0 && object < OBJECT_VIEW_MAX && rate > 0) {
+        s_playing[object].base = g_clock - (g_clock - s_playing[object].base) * was / rate;     /* the same frame */
+        s_rate[object] = rate;
+    }
+}
+
 /* silver.exe 0x00473188 anim_start: frame `frame` now. */
 void charanim_play(int object, int handle, int frame)
 {
@@ -104,7 +120,7 @@ void charanim_play(int object, int handle, int frame)
     }
     s_playing[object].handle = handle;
     s_playing[object].held = 0;
-    s_playing[object].base = g_clock - (float)frame;
+    s_playing[object].base = g_clock - (float)frame / charanim_rate(object);
 }
 
 static int loops(const struct anim *a)
@@ -124,7 +140,7 @@ int charanim_playing(int object, const struct anim **anim, float *frame)
         || a->frames <= 0) {
         return 0;
     }
-    f = (g_clock - s_playing[object].base) * SPEED;
+    f = (g_clock - s_playing[object].base) * charanim_rate(object);
     if (loops(a)) {
         f -= (float)a->frames * (float)(int)(f / (float)a->frames);
     } else if (f > (float)(a->frames - 1)) {
@@ -146,7 +162,7 @@ void charanim_tick(void)
         const struct anim *a = charanim_get(s_playing[i].handle);
 
         if (a != NULL && !loops(a)
-            && (g_clock - s_playing[i].base) * SPEED >= (float)(a->frames - 1)) {
+            && (g_clock - s_playing[i].base) * charanim_rate(i) >= (float)(a->frames - 1)) {
             s_playing[i].held = s_playing[i].handle;
             s_playing[i].handle = 0;
         }
@@ -175,7 +191,7 @@ int charanim_ended(int object)
     if (object < 0 || object >= OBJECT_VIEW_MAX || (a = charanim_get(s_playing[object].handle)) == NULL) {
         return 1;
     }
-    return (g_clock - s_playing[object].base) * SPEED >= (float)(a->frames - 1);
+    return (g_clock - s_playing[object].base) * charanim_rate(object) >= (float)(a->frames - 1);
 }
 
 int charanim_handle(int object)
@@ -207,6 +223,7 @@ void charanim_leave_scene(void)
     }
     s_loaded_count = 0;
     memset(s_playing, 0, sizeof(s_playing));
+    memset(s_rate, 0, sizeof(s_rate));
 }
 
 static s32 native_anim_load(s32 name, s32 b, s32 c, s32 d)

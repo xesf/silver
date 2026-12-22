@@ -135,6 +135,8 @@ static struct mover {
     u32 next;                           /* ours: the tick a fighter attacks again */
     int casting;                        /* a wand's cast plays: its projectile kind + 1 */
     u32 reels;                          /* ours: the tick from which a shot makes it reel again */
+    int timed;                          /* time magic's ticks left */
+    u32 timed_look;                     /* its particles */
     int missile;                        /* a bow or a throw: its counter goes down as it leaves */
     int self;                           /* a cast about itself: its area spell + 1, or SELF_LIFE */
     int shield;                         /* the shield is up (state 24) */
@@ -556,6 +558,7 @@ static int magic_strike(int index, u32 orb, const float point[3], int target)
 }
 
 static int missile_held(int index);
+static int time_strike(int index, u32 orb);
 static int missile_strike(int index, int held, int target, const float point[3]);
 
 int combat_move(int index, int kind, const float point[3])
@@ -573,6 +576,9 @@ int combat_move(int index, int kind, const float point[3])
 
         if (code != MAGIC_LIFE && code != MAGIC_TIME && magic_can_cast(address, orb, MAGIC_COST_CAST)) {
             return magic_strike(index, orb, point, -1);
+        }
+        if (code == MAGIC_TIME && time_strike(index, orb)) {
+            return 1;
         }
         kind = COMBAT_NORMAL_ATTACK;
     }
@@ -827,10 +833,38 @@ static const struct { int code, level, anim, sound, effects[AREA_EFFECTS]; } ARE
 #define SELF_LIFE (AREA_COUNT + 1)      /* ours, of mover.self */
 #define LIGHT_ON_ENEMY 1                /* 0x005167CB: on each enemy */
 #define LIGHT_HITS_ENEMY 3
+#define SELF_TIME (AREA_COUNT + 2)
+#define PARTICLES_QUICK 0x004700D0u
+#define PARTICLES_SLOW 0x00470340u
+#define SOUND_QUICK 0xB0
+#define SOUND_SLOW 0xB1
+#define FLAGS_18_TIME 0x10u             /* time magic works on it */
 #define PARTICLES_HEAL 0x0046FD14u
 #define PARTICLES_RAISE 0x0046FEF0u
 #define SOUND_HEAL 0xB2
 #define SOUND_RAISE 0xB3
+
+/* An attack with the time orb: it slows the nearest foe not slowed. */
+static int time_strike(int index, u32 orb)
+{
+    int foe = magic_target(index);
+    u32 table = script_variable(SCRIPT_VAR_GEN_ANIMS);
+    struct object_view t;
+
+    if (foe < 0 || !object_view(foe, &t) || (get(object_address(foe) + OBJECT_FLAGS_18) & FLAGS_18_TIME)
+        || !magic_can_cast(object_address(index), orb, MAGIC_COST_CAST)) {
+        return 0;
+    }
+    movement_face(index, t.position);
+    if (!play(index, GEN_CAST_AHEAD, 1, STATE_CAST)) {
+        return 0;
+    }
+    s_moves[index].self = SELF_TIME;
+    s_moves[index].cast_at = foe + 1;
+    s_moves[index].orb = orb;
+    s_moves[index].fire_frame = (float)(s32)get(table + GEN_CAST_AHEAD * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
+    return 1;
+}
 
 /* Whom life goes to. Ours, as a pad points at nobody: a fallen hero, or
  * the one with the least of its hit points; -1 when none needs it. */
@@ -869,6 +903,9 @@ int combat_cast_self(int index)
     }
     if (code == MAGIC_LIFE) {
         self = life_for() >= 0 ? SELF_LIFE : 0;
+    } else if (code == MAGIC_TIME) {
+        self = get(address + OBJECT_FLAGS_18) & FLAGS_18_TIME ? 0 : SELF_TIME;
+        s_moves[index].cast_at = 0;
     } else {
         for (i = 0; i < AREA_COUNT; i++) {
             if (AREA_SPELLS[i].code == code && AREA_SPELLS[i].level == level) {
@@ -880,11 +917,11 @@ int combat_cast_self(int index)
             slv_log("magic: the area spell of code 0x%x, level %d is not done\n", (unsigned)code, level);
         }
     }
-    if (self == 0 || !magic_can_cast(address, orb, code == MAGIC_LIFE ? MAGIC_COST_CAST : MAGIC_COST_SECOND)) {
+    if (self == 0 || !magic_can_cast(address, orb, code == MAGIC_LIFE || code == MAGIC_TIME ? MAGIC_COST_CAST : MAGIC_COST_SECOND)) {
         sfx_play(SOUND_CANNOT);
         return 0;
     }
-    if (!play(index, anim, 1, code == MAGIC_LIFE ? STATE_CAST : STATE_AREA)) {
+    if (!play(index, anim, 1, code == MAGIC_LIFE || code == MAGIC_TIME ? STATE_CAST : STATE_AREA)) {
         return 0;
     }
     s_moves[index].self = self;
@@ -924,6 +961,49 @@ static void life_fire(int index, u32 orb)
     magic_spend(object_address(index), orb, MAGIC_COST_CAST);
 }
 
+/* silver.exe 0x005240C0 magic_time: a hero lives faster, a foe slower,
+ * for a while. */
+static void time_fire(int index, int whom, u32 orb)
+{
+    static const float RATE[2][3] = { { 1.25f, 1.5f, 2.0f }, { 0.5f, 0.25f, 0.125f } };     /* 0x00569D7C, 0x00569D88 */
+    static const int TICKS[3] = { 900, 1500, 1200 };
+    u32 address = object_address(whom);
+    int level = magic_level(orb), foe = (get(address + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) != 0;
+    struct object_view v;
+
+    if (level < 1 || !object_view(whom, &v) || (get(address + OBJECT_FLAGS_18) & FLAGS_18_TIME)) {
+        return;
+    }
+    put(address + OBJECT_FLAGS_18, get(address + OBJECT_FLAGS_18) | FLAGS_18_TIME);
+    charanim_set_rate(whom, RATE[foe][level - 1]);
+    s_moves[whom].timed = TICKS[level - 1];
+    s_moves[whom].timed_look = psys_start(foe ? PARTICLES_SLOW : PARTICLES_QUICK, v.position, NULL, 0, 0);
+    sfx_play(foe ? SOUND_SLOW : SOUND_QUICK);
+    slv_log("magic: time %s %s\n", foe ? "slows" : "quickens", (const char *)script_memory(address + OBJECT_NAME, 1));
+    magic_practise();
+    magic_spend(object_address(index), orb, MAGIC_COST_CAST);
+}
+
+/* silver.exe 0x00524458: until it runs out. */
+static void time_tick(int index)
+{
+    struct mover *m = &s_moves[index];
+    u32 address = object_address(index);
+    struct object_view v;
+
+    if (m->timed <= 0) {
+        return;
+    }
+    if (object_view(index, &v)) {
+        psys_move(m->timed_look, v.position);
+    }
+    if (--m->timed == 0) {
+        charanim_set_rate(index, 1.0f);
+        psys_stop(m->timed_look);
+        put(address + OBJECT_FLAGS_18, get(address + OBJECT_FLAGS_18) & ~FLAGS_18_TIME);
+    }
+}
+
 /* silver.exe 0x0051610C: the spell at its animation's fire frame. */
 static void self_fire(int index)
 {
@@ -934,6 +1014,10 @@ static void self_fire(int index)
 
     m->self = 0;
     m->orb = 0;
+    if (self == SELF_TIME) {
+        time_fire(index, m->cast_at > 0 ? m->cast_at - 1 : index, orb);
+        return;
+    }
     if (self == SELF_LIFE) {
         life_fire(index, orb);
         return;
@@ -1603,7 +1687,7 @@ static void fight(int index)
             } else {
                 combat_move(index, COMBAT_NORMAL_ATTACK, t.position);
             }
-            m->next = g_tick_count + (u32)clock_random_range(FIGHT_PAUSE_MIN, FIGHT_PAUSE_MAX);
+            m->next = g_tick_count + (u32)((float)clock_random_range(FIGHT_PAUSE_MIN, FIGHT_PAUSE_MAX) / charanim_rate(index));
         } else {
             movement_face(index, t.position);
         }
@@ -1623,7 +1707,7 @@ static void fight(int index)
     }
     if ((s32)(g_tick_count - m->next) >= 0) {
         combat_move(index, COMBAT_NORMAL_ATTACK, t.position);
-        m->next = g_tick_count + (u32)clock_random_range(FIGHT_PAUSE_MIN, FIGHT_PAUSE_MAX);
+        m->next = g_tick_count + (u32)((float)clock_random_range(FIGHT_PAUSE_MIN, FIGHT_PAUSE_MAX) / charanim_rate(index));
     } else {
         movement_face(index, t.position);
     }
@@ -1683,6 +1767,7 @@ void combat_tick(void)
         const struct anim *a;
         float frame;
 
+        time_tick(i);
         if (m->playing && m->strikes && charanim_playing(i, &a, &frame) && frame >= (float)a->frames / 2) {
             m->strikes = 0;
             strike(i);

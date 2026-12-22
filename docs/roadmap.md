@@ -111,9 +111,9 @@ Next: that stretch in the test route, one route from the start to the
 end; how much a resisted blow hurts (statistics
 +0xA8), a bow's power; the orbs' effects on the ground (they are drawn: a sprite item's
 animation, `src/actors.c`); the rest of the player's
-magic (the bolts, the area spells, life and the orbs' levels are done; not
-yet time, the area spells of lightning and earth at level 1, and acid's
-level 3 spread); the bosses' variants and behaviours still missing (variant
+magic (the bolts, the area spells, life, time and the orbs' levels are
+done; not yet the area spells of lightning and earth at level 1, and
+acid's level 3 spread); the bosses' variants and behaviours still missing (variant
 16's fight, behaviour 7's level 2 tactics, a few others the log
 names); the eating and drinking animations (food and the potions are used
 up at once from the ring); the model in the
