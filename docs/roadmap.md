@@ -116,8 +116,7 @@ animation, `src/actors.c`); the rest of the player's
 magic (the bolts, the area spells, life, time and the orbs' levels are
 done; not yet acid's level 3 spread); the bosses' variants and behaviours still missing (variant
 16's fight, the tactics of behaviour 7's levels 3 and 4, a few others the log
-names); the eating and drinking animations (food and the potions are used
-up at once from the ring); the model in the
+names); the bottle in the hand of who drinks; the model in the
 hand's second object and scale.
 Result: Silver playable from start to end, as the original.
 

@@ -1124,6 +1124,7 @@ static void play_tick(void)
     orbital_tick();
     psys_tick();
     potion_tick();
+    pie_tick();
     {
         int max_x, max_y;
 

@@ -1500,6 +1500,11 @@ particles are not done.
   `0x00449EF4`) has five masks, from a unit before its nearest mesh on by
   fifths of the way to its farthest; an item (`mask_item` `0x0044A03C`)
   one. Ours sorts polygons, not meshes, between the same masks.
+- A character's tick (`char_tick` `0x004C3D44`) counts its timers down
+  and gives a hero's magic points back: its statistics' +0xD4 grows by
+  its level's word of `0x00565DC4` (42 at level 1, 1654 at 15), a point
+  at 15000. Read there, not done: a companion shoots by itself at a foe
+  in reach (`0x004B6168`).
 - Behaviour 5 `ai_guard` (`0x004A85A0`, ai_guard.c): it faces who
   comes within parameter 2 (1500), plays general animation 114, and
   holds the later behaviours (AI +0x40) until it is within parameter 3

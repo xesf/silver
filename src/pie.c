@@ -8,6 +8,7 @@
 #include <strings.h>
 
 #include "ground.h"
+#include "combat.h"
 #include "items.h"
 #include "object.h"
 #include "pie.h"
@@ -2099,52 +2100,114 @@ static void stat_add(u32 stats, u32 now, u32 most, s32 n)
     put(stats + now, (u32)(v > top ? top : v < 0 ? 0 : v));
 }
 
-/* silver.exe 0x005008E8 (food) and 0x0052478C (a potion, its effect in
- * 0x00524B54): refused when it would do nothing, else used up. Ours, as
- * the original does in a fight: at once. Not done: out of a fight the
- * eating (animation 0x78) and drinking (the bottle in the hand) that
- * give it at their end, and the floating amount (0x00524E58). The
- * potions that last a while are potion.c's. 1 when it was used. */
-static int use_up(u32 character, u32 item)
+/* What food or a potion gives (0x00524B54); 0 for one not done. */
+static int take_effect(u32 character, u32 entry)
 {
-    u32 entry = entry_of(item), stats = get(character + OBJECT_STATS), effect = get(entry + ITEM_EFFECT);
-    u32 owner = get(item + ITEM_OBJECT_OWNER);
-    int sound;
+    u32 stats = get(character + OBJECT_STATS), effect = get(entry + ITEM_EFFECT);
 
-    if (stats == 0) {
-        return 0;
-    }
     if (get(entry + ITEM_KIND) == ITEM_KIND_FOOD) {
-        if (get(stats + STATS_HIT_POINTS) == get(stats + STATS_HIT_POINTS_MOST)) {
-            return 0;
-        }
         stat_add(stats, STATS_HIT_POINTS, STATS_HIT_POINTS_MOST, (s32)get(entry + ITEM_AMOUNT));
-        sound = SOUND_EAT;
     } else if (effect == EFFECT_HEALTH) {
-        if ((s32)get(stats + STATS_HIT_POINTS) >= (s32)get(stats + STATS_HIT_POINTS_MOST)) {
-            return 0;
-        }
         stat_add(stats, STATS_HIT_POINTS, STATS_HIT_POINTS_MOST, (s32)get(stats + STATS_HIT_POINTS_MOST));
-        sound = SOUND_DRINK;
     } else if (effect == EFFECT_MAGIC) {
-        if ((s32)get(stats + STATS_MAGIC_POINTS) >= (s32)get(stats + STATS_MAGIC_POINTS_MOST)) {
-            return 0;
-        }
         stat_add(stats, STATS_MAGIC_POINTS, STATS_MAGIC_POINTS_MOST, (s32)get(stats + STATS_MAGIC_POINTS_MOST));
-        sound = SOUND_DRINK;
-    } else if (potion_drink(character, entry)) {
-        sound = SOUND_DRINK;
-    } else {
+    } else if (!potion_drink(character, entry)) {
         slv_log("pie: the potion %s is not done\n", items_name(items_index(entry)));
         return 0;
     }
     slv_log("pie: %s used up, hit points %d of %d, magic %d of %d\n", items_name(items_index(entry)),
             (int)get(stats + STATS_HIT_POINTS), (int)get(stats + STATS_HIT_POINTS_MOST),
             (int)get(stats + STATS_MAGIC_POINTS), (int)get(stats + STATS_MAGIC_POINTS_MOST));
+    return 1;
+}
+
+/* A meal under way: whose, of what, and what it put away for it. */
+#define GEN_DRINK 41                    /* "drink", state 29 */
+#define GEN_EAT 120                     /* "eat", state 30 */
+#define STATE_DRINK 29
+#define STATE_EAT 30
+#define PROF_TWO_HANDS 2
+static struct meal {
+    u32 character, entry, state, shield, weapon;
+} s_meals[OBJECT_VIEW_MAX];
+
+/* silver.exe 0x005008E8 char_eat and 0x0052478C char_drink: refused when
+ * it would do nothing. The shield, and a weapon for both hands, are put
+ * away, the animation plays, and its end gives the effect and the two
+ * back (0x005010B8); in a fight food is eaten at once. Not done: the
+ * bottle in the hand, the floating amount (0x00524E58). 1 when used. */
+static int use_up(u32 character, u32 item)
+{
+    u32 entry = entry_of(item), stats = get(character + OBJECT_STATS), effect = get(entry + ITEM_EFFECT);
+    u32 owner = get(item + ITEM_OBJECT_OWNER), part = get(character + OBJECT_PART_70), weapon;
+    int index = object_index(character), food = get(entry + ITEM_KIND) == ITEM_KIND_FOOD;
+    int health = food || effect == EFFECT_HEALTH;
+
+    if (stats == 0 || index < 0 || s_meals[index].character == character
+        || (health && (s32)get(stats + STATS_HIT_POINTS) >= (s32)get(stats + STATS_HIT_POINTS_MOST))
+        || (!food && effect == EFFECT_MAGIC
+            && (s32)get(stats + STATS_MAGIC_POINTS) >= (s32)get(stats + STATS_MAGIC_POINTS_MOST))) {
+        return 0;
+    }
+    if (!food && effect != EFFECT_HEALTH && effect != EFFECT_MAGIC && !potion_lasts(effect)) {
+        slv_log("pie: the potion %s is not done\n", items_name(items_index(entry)));
+        return 0;
+    }
+    if ((!food || object_enemy_count() == 0) && !combat_busy(index)
+        && combat_play_general(index, food ? GEN_EAT : GEN_DRINK, food ? STATE_EAT : STATE_DRINK)) {
+        struct meal *m = &s_meals[index];
+
+        memset(m, 0, sizeof(*m));
+        m->character = character;
+        m->entry = entry;
+        m->state = food ? STATE_EAT : STATE_DRINK;
+        weapon = part != 0 ? get(part + EQUIPPED_PROF_2_3) : 0;
+        m->weapon = weapon != 0 && get(entry_of(weapon) + ITEM_PROF) == PROF_TWO_HANDS ? weapon : 0;
+        m->shield = part != 0 ? get(part + EQUIPPED_PROF_1) : 0;
+        if (m->weapon != 0) {
+            take_off(character, m->weapon);
+        }
+        if (m->shield != 0) {
+            take_off(character, m->shield);
+        }
+    } else if (!take_effect(character, entry)) {
+        return 0;
+    }
     pie_remove_item(owner, item);
     item_free(item);
-    sfx_play(sound);                    /* the original places it at the character */
+    sfx_play(food ? SOUND_EAT : SOUND_DRINK);   /* the original places it at the character */
     return 1;
+}
+
+void pie_tick(void)
+{
+    int i;
+
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        struct meal *m = &s_meals[i];
+        u32 part;
+
+        if (m->character == 0) {
+            continue;
+        }
+        if (object_address(i) != m->character) {
+            m->character = 0;           /* it left the game */
+            continue;
+        }
+        if (get(m->character + OBJECT_STATE) == m->state && combat_busy(i)) {
+            continue;
+        }
+        /* Its end; a blow that ends it sooner loses nothing (ours). */
+        part = get(m->character + OBJECT_PART_70);
+        take_effect(m->character, m->entry);
+        if (m->weapon != 0 && pie_holds(m->character, m->weapon) && get(part + EQUIPPED_PROF_2_3) == 0) {
+            char_equip(m->character, m->weapon);
+        }
+        if (m->shield != 0 && pie_holds(m->character, m->shield) && get(part + EQUIPPED_PROF_1) == 0) {
+            char_equip(m->character, m->shield);
+        }
+        m->character = 0;
+    }
 }
 
 /* silver.exe 0x0050278C char_ready_item keeps the item to equip next by
@@ -2152,7 +2215,7 @@ static int use_up(u32 character, u32 item)
  * changes it in the hand through each prof's animations (0x004F9514,
  * 0x004F973C, 0x004F988C, 0x004F99FC). Ours, until those are done: it
  * is equipped at once, in place of what was there; food and potions
- * are used up (use_up). */
+ * are eaten and drunk (use_up). */
 int pie_ready(u32 character, u32 item)
 {
     u32 slot = equipped_slot(get(entry_of(item) + ITEM_PROF), 1), part = get(character + OBJECT_PART_70), old, kind;

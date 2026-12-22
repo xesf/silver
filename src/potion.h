@@ -16,6 +16,9 @@
  * item's entry, in place of the one it had. 0 when it does not last. */
 int potion_drink(u32 character, u32 entry);
 
+/* Whether that is one of them. */
+int potion_lasts(u32 which);
+
 /* The one that works on a character, POTION_ or 0. */
 u32 potion_on(u32 character);
 

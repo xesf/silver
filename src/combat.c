@@ -214,6 +214,7 @@ static u32 weapon_class(u32 part)
 #define STATS_STRENGTH 0x08             /* not named in the original; the damage's measure */
 #define STATS_MAGIC_POINTS 0x20             /* (invpage.c) */
 #define STATS_MAGIC_POINTS_MOST 0x28
+#define STATS_MAGIC_PART 0xD4               /* what the next magic point has so far */
 #define STATS_HIT_POINTS 0x1C           /* now (0x0048A0D8) */
 #define STATS_HIT_POINTS_MOST 0x24
 #define FLAGS_18_KILLED 0x00300000u     /* +0x1A bits 0x30, set as it is killed (0x00530C6F); not known */
@@ -1839,11 +1840,39 @@ static void stand_tick(int index)
     charanim_play(index, handle, 0);
 }
 
+/* Part of silver.exe 0x004C3D44, a character's tick: a hero's magic points
+ * come back, by its level. */
+#define MAGIC_POINT_WHOLE 15000
+static void magic_comes_back(void)
+{
+    static const s32 A_TICK[] = {   /* 0x00565DC4 */
+        0, 42, 55, 71, 92, 120, 156, 203, 264, 343, 445, 579, 753, 979, 1272, 1654
+    };
+    int n, hero;
+
+    for (n = 0; (hero = object_hero(n)) >= 0; n++) {
+        u32 st = get(object_address(hero) + OBJECT_STATS);
+        s32 now = (s32)get(st + STATS_MAGIC_POINTS), level = (s32)get(st + STATS_LEVEL), part;
+
+        if (st == 0 || now >= (s32)get(st + STATS_MAGIC_POINTS_MOST)) {
+            continue;
+        }
+        level = SLV_CLAMP(level, 0, (s32)(sizeof(A_TICK) / sizeof(A_TICK[0])) - 1);
+        part = (s32)get(st + STATS_MAGIC_PART) + A_TICK[level];
+        if (part > MAGIC_POINT_WHOLE) {
+            put(st + STATS_MAGIC_POINTS, (u32)(now + 1));
+            part -= MAGIC_POINT_WHOLE;
+        }
+        put(st + STATS_MAGIC_PART, (u32)part);
+    }
+}
+
 void combat_tick(void)
 {
     int i;
 
     scrolls_recharge();
+    magic_comes_back();
     kill_enemies_tick();
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         struct mover *m = &s_moves[i];

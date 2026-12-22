@@ -45,6 +45,9 @@ void pie_character_items(u32 owner);
  * fails. */
 u32 pie_add(u32 owner, int index, u32 state, int equip);
 
+/* Once a logic tick: who eats or drinks ends it. */
+void pie_tick(void);
+
 /* Frees every pie and item object. */
 void pie_free_all(void);
 

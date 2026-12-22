@@ -86,12 +86,16 @@ static void strengthen(u32 character, u32 p)
     }
 }
 
+int potion_lasts(u32 which)
+{
+    return which == POTION_STRENGTH || which == POTION_ARMOUR || which == POTION_PROTECTION || which == POTION_ETHEREAL;
+}
+
 int potion_drink(u32 character, u32 entry)
 {
     u32 p = potion_of(character), which = get(entry + ENTRY_WHICH);
 
-    if (p == 0 || (which != POTION_STRENGTH && which != POTION_ARMOUR && which != POTION_PROTECTION
-                   && which != POTION_ETHEREAL)) {
+    if (p == 0 || !potion_lasts(which)) {
         return 0;
     }
     if (get(p + POTION_LEFT) != 0) {

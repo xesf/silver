@@ -23,8 +23,7 @@ them belongs to the game's owners.
 > Status: the story can be followed from the opening to the credits, on
 > macOS: a scripted player goes through the whole game in one run. It
 > heals its heroes, and nobody has yet played it all by hand.
-> Still missing are some enemies' own tactics, the eating and drinking
-> animations and smaller effects; how hard the fights are may differ from
+> Still missing are some enemies' own tactics and smaller effects; how hard the fights are may differ from
 > the original. The Android build runs, but its touch play is not tested.
 > See [docs/roadmap.md](docs/roadmap.md).
 
