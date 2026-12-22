@@ -10,6 +10,7 @@
 #include "clock.h"
 #include "combat.h"
 #include "control.h"
+#include "dialog.h"
 #include "door.h"
 #include "ground.h"
 #include "input.h"
@@ -30,6 +31,7 @@
 #define FLICK 0.8f                  /* ours: in the stance, a stick past this is a move */
 #define FLICK_BACK 0.3f             /* ours: and back within this ends it */
 #define FOCUS_REACH 500.0f          /* ours: the use action reaches things this near */
+static int s_pick = -1;             /* ours: the thing R1 / L1 chose, while it is in reach */
 #define DEGREES_RADIAN (3.14159265f / 180.0f)
 
 static const struct camera *s_camera;
@@ -55,6 +57,9 @@ static void go_out(const struct scenemap_door *door, int hero)
 void player_set_scene(const struct camera *camera, const struct scenemap *map, int origin_x, int origin_y)
 {
     s_camera = camera;
+    if (map != s_map) {
+        s_pick = -1;
+    }
     s_map = map;
     s_origin_x = origin_x;
     s_origin_y = origin_y;
@@ -175,13 +180,17 @@ static int use(int index, int thing)
     return thing < GROUND_FIRST ? use_object(index, thing) : use_ground(index, thing - GROUND_FIRST);
 }
 
-/* Ours, the use action's focus: the nearest thing the hero can use
- * within FOCUS_REACH, ahead of it before behind. */
-static int focus(int index, const struct object_view *hero_view)
+/* Ours, the use action's focus: the things the hero can use within
+ * FOCUS_REACH, those ahead of it first, then the nearest; answers how
+ * many, at most FOCUS_MAX. */
+#define FOCUS_MAX 32                /* ours */
+
+static int focus_list(int index, const struct object_view *hero_view, int *list)
 {
     float fx = sinf(hero_view->angle * DEGREES_RADIAN), fz = cosf(hero_view->angle * DEGREES_RADIAN);
-    int i, best = -1, best_ahead = 0;
-    float best_d = 0;
+    float dist[FOCUS_MAX];
+    int ahead_of[FOCUS_MAX];
+    int i, j, n = 0;
 
     for (i = 0; i < SPOT_FIRST + s_map->spot_count; i++) {
         struct object_view v;
@@ -207,16 +216,48 @@ static int focus(int index, const struct object_view *hero_view)
         dz = p[2] - hero_view->position[2];
         d = sqrtf(dx * dx + dz * dz);
         ahead = dx * fx + dz * fz >= 0;
-        if (d > FOCUS_REACH) {
+        if (d > FOCUS_REACH || n == FOCUS_MAX) {
             continue;
         }
-        if (best < 0 || (ahead && !best_ahead) || (ahead == best_ahead && d < best_d)) {
-            best = i;
-            best_d = d;
-            best_ahead = ahead;
+        for (j = n; j > 0 && ((ahead && !ahead_of[j - 1]) || (ahead == ahead_of[j - 1] && d < dist[j - 1])); j--) {
+            list[j] = list[j - 1];
+            dist[j] = dist[j - 1];
+            ahead_of[j] = ahead_of[j - 1];
+        }
+        list[j] = i;
+        dist[j] = d;
+        ahead_of[j] = ahead;
+        n++;
+    }
+    return n;
+}
+
+/* The thing A uses: the one R1 / L1 picked while it stays in reach,
+ * else the first of the list. */
+static int focus(int index, const struct object_view *hero_view)
+{
+    int list[FOCUS_MAX], i, n = focus_list(index, hero_view, list);
+
+    for (i = 0; i < n; i++) {
+        if (list[i] == s_pick) {
+            return s_pick;
         }
     }
-    return best;
+    s_pick = -1;
+    return n > 0 ? list[0] : -1;
+}
+
+/* R1 / L1: the next or previous thing of the list, around. */
+static void focus_step(int index, const struct object_view *hero_view, int step)
+{
+    int list[FOCUS_MAX], i, n = focus_list(index, hero_view, list), now = focus(index, hero_view);
+
+    for (i = 0; i < n; i++) {
+        if (list[i] == now) {
+            s_pick = list[(i + step + n) % n];
+            return;
+        }
+    }
 }
 
 /* Ours: where an attack goes: the nearest foe, else (as the gamepad
@@ -333,6 +374,9 @@ void player_frame(void)
         use_cancel(index);
         piemenu_open(index, x, y);
         return;
+    }
+    if (!input_down(INPUT_STANCE) && (input_pressed(INPUT_PAGE_NEXT) || input_pressed(INPUT_PAGE_PREV))) {
+        focus_step(index, &v, input_pressed(INPUT_PAGE_NEXT) ? 1 : -1);
     }
     if (input_pressed(INPUT_CONFIRM) && (thing = focus(index, &v)) >= 0) {
         use(index, thing);
@@ -498,16 +542,77 @@ int player_focus(float *x, float *y)
 }
 
 /* A thing the use action offers: a shut chest, or a mimic, which looks
- * like one. */
+ * like one; someone the selected hero can talk with (0x0042D620, the
+ * original's talk pointer). */
 int player_usable(int object)
 {
     u32 address = object_address(object);
     const u8 *p = address != 0 ? script_memory(address, OBJECT_SIZE) : NULL;
     u32 id = p != NULL ? rd_u32(p + OBJECT_ID) & OBJECT_ID_CHARACTER : 0;
+    int hero = object_first_selected();
 
+    if (p != NULL && (rd_u32(p + OBJECT_FLAGS) & OBJECT_FLAG_NPC) && hero >= 0) {
+        return dialog_can_talk(address, object_address(hero));
+    }
     return p != NULL && (rd_u32(p + OBJECT_FLAGS) & OBJECT_FLAG_INANIMATE)
         && ((id == TREASURE_ID && rd_u32(p + OBJECT_STATE) == TREASURE_SHUT)
             || (id == MIMIC_ID && rd_u32(p + OBJECT_STATE) == MIMIC_SHUT));
+}
+
+/* The original's pointer over a thing (0x004B56C8), MOUSE.SPR frames. */
+#define SPOT_1A_FIRST 0x1A
+#define SPOT_1A_LAST 0x21
+enum {
+    POINTER_TALK = 9,               /* +180: someone to talk to */
+    POINTER_TAKE = 16,              /* +320 */
+    POINTER_SPOT_1A = 13,           /* +260: hotspots 0x1A .. 0x21 */
+    POINTER_USE = 18,               /* +360: hotspots 0x12 .. 0x19 (struck), the item at hand; ours, the others */
+    POINTER_CHEST = 22              /* +440: a shut chest; a hotspot without its item */
+};
+
+int player_focus_marker(int *x, int *y, int *frame)
+{
+    struct object_view v;
+    struct ground_view g;
+    int index = hero(&v), thing, x0, y0, x1, y1;
+    float fx, fy, depth;
+    const float *p;
+
+    if (index < 0 || s_camera == NULL || piemenu_is_open() || control_mode() != CONTROL_USER
+        || (thing = focus(index, &v)) < 0) {
+        return 0;
+    }
+    if (thing >= SPOT_FIRST) {
+        const struct scenemap_spot *spot = &s_map->spot[thing - SPOT_FIRST];
+
+        p = spot->centre;
+        *frame = spot->id >= SPOT_1A_FIRST && spot->id <= SPOT_1A_LAST ? POINTER_SPOT_1A : POINTER_USE;
+    } else if (thing >= GROUND_FIRST) {
+        if (!ground_view(thing - GROUND_FIRST, &g)) {
+            return 0;
+        }
+        p = g.position;
+        *frame = POINTER_TAKE;
+    } else {
+        u32 flags = rd_u32(script_memory(object_address(thing), OBJECT_SIZE) + OBJECT_FLAGS);
+
+        *frame = flags & OBJECT_FLAG_NPC ? POINTER_TALK : POINTER_CHEST;
+        if (actors_drawn(thing, &x0, &y0, &x1, &y1)) {
+            *x = (x0 + x1) / 2;
+            *y = y0;
+            return 1;
+        }
+        if (!object_view(thing, &v)) {
+            return 0;
+        }
+        p = v.position;
+    }
+    if (!camera_project(s_camera, p, &fx, &fy, &depth)) {
+        return 0;
+    }
+    *x = (int)fx + s_origin_x;
+    *y = (int)fy + s_origin_y;
+    return 1;
 }
 
 int player_use_spot(int id)

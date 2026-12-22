@@ -28,6 +28,7 @@ static u32 s_pad_down;
 
 static int s_arrow[4]; /* up, down, left, right keys held */
 static u32 s_step_next[4]; /* when a held direction repeats */
+static int s_dpad[4]; /* the pads' d-pads: steps, not walking (up, down, left, right) */
 
 static void set_bit(u32 *mask, enum input_action a, int on)
 {
@@ -49,7 +50,12 @@ static int key_action(int key, int modifiers)
     case KEY_SPACE: return INPUT_CONFIRM;
     case KEY_ESCAPE: return INPUT_CANCEL;
     case KEY_BACKSPACE: return INPUT_ERASE;
-    case KEY_TAB: return INPUT_INVENTORY;
+    case KEY_TAB: return INPUT_HERO_NEXT;
+    case 'i': return INPUT_INVENTORY;
+    case '1': return INPUT_HERO_1;
+    case '2': return INPUT_HERO_2;
+    case '3': return INPUT_HERO_3;
+    case '\'': return INPUT_HERO_ALL;
     case KEY_CONTROL: return INPUT_STANCE;
     case 'x': return INPUT_ATTACK;
     case 'm': return INPUT_MAP;
@@ -93,6 +99,7 @@ static void read_pads(void)
     int i, analog = 0;
 
     s_pad_down = 0;
+    memset(s_dpad, 0, sizeof(s_dpad));
     for (i = 0; i < PAD_MAX; i++) {
         u32 b;
 
@@ -110,15 +117,19 @@ static void read_pads(void)
         if (b & (1u << PAD_SELECT)) s_pad_down |= 1u << INPUT_MAP;
         if (b & (1u << PAD_R1)) s_pad_down |= 1u << INPUT_PAGE_NEXT;
         if (b & (1u << PAD_L1)) s_pad_down |= 1u << INPUT_PAGE_PREV;
+        if (b & (1u << PAD_START)) s_pad_down |= 1u << INPUT_MENU;
+        if (b & (1u << PAD_RIGHT)) s_pad_down |= 1u << INPUT_HERO_NEXT;
+        if (b & (1u << PAD_LEFT)) s_pad_down |= 1u << INPUT_HERO_PREV;
+        if (b & (1u << PAD_UP)) s_pad_down |= 1u << INPUT_HERO_ALL;
         mx += stick(pad.axes[PAD_AXIS_LX]);
         my += stick(pad.axes[PAD_AXIS_LY]);
         analog |= mx != 0 || my != 0;
         cx += stick(pad.axes[PAD_AXIS_RX]);
         cy += stick(pad.axes[PAD_AXIS_RY]);
-        if (b & (1u << PAD_LEFT)) mx -= 1;
-        if (b & (1u << PAD_RIGHT)) mx += 1;
-        if (b & (1u << PAD_UP)) my -= 1;
-        if (b & (1u << PAD_DOWN)) my += 1;
+        s_dpad[0] |= (b & (1u << PAD_UP)) != 0;
+        s_dpad[1] |= (b & (1u << PAD_DOWN)) != 0;
+        s_dpad[2] |= (b & (1u << PAD_LEFT)) != 0;
+        s_dpad[3] |= (b & (1u << PAD_RIGHT)) != 0;
         if (b != 0 || mx != 0 || my != 0 || cx != 0 || cy != 0) {
             g_input.last_device = INPUT_DEVICE_PAD;
         }
@@ -249,6 +260,9 @@ void input_update(void)
         held[1] = g_input.move_y > STEP_THRESHOLD;
         held[2] = g_input.move_x < -STEP_THRESHOLD;
         held[3] = g_input.move_x > STEP_THRESHOLD;
+        for (i = 0; i < 4; i++) {
+            held[i] |= s_dpad[i];
+        }
         for (i = 0; i < 4; i++) {
             if (!held[i]) {
                 continue;

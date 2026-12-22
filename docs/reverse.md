@@ -2235,3 +2235,20 @@ that walked its AI list to the end goes on (`0x00511710`).
   When the last line has gone off the top, `credits_free_pictures`
   (`0x00540E54`) and game state 5. The text is only in the program;
   credits.c keeps it.
+- The heroes' keys (`0x004B7210`, the player in control): 1 to 3
+  `select_hero` (`0x00539920`, the n-th of `hero_nth` `0x0053997C`
+  alone), `"` `select_all_heroes` (`0x005398A0`), Tab
+  `select_next_hero` (`0x0053936C`). `select_add` (`0x00539E98`) and
+  `select_add_once` (`0x00539D48`) put a hero in the selected list
+  (`g_selected_list`) unless its +0x14 is 6 or +0x19 bit 1 is set;
+  `unselect_all` (`0x00539B70`) empties it; `unselect_char`
+  (`0x00539BD4`, also an engine function) takes one out. The hero list
+  is `g_hero_list` (`0x005D3CFC`), DAVID first.
+- The pointer in play: `pointer_scroll` (`0x004B53D4`, the edge arrows,
+  MOUSE.SPR frames 1 to 8) and `pointer_choose` (`0x004B56C8`): out of
+  a fight, 9 someone to talk to (`dialog_can_talk`), 14 a hero, 10, 11
+  or 24 a door (blocked, open, locked: its key's picture blinks), 18 or
+  22 a hotspot a shot strikes (0x12 .. 0x19, the item at hand or not), 13 a
+  hotspot 0x1A .. 0x21, 22 a shut chest, 15 one with +0x19 bit 0x10;
+  in a fight 12, 29 and 34 (+240, +580, +680) on foes. A frame is
+  20 bytes, so the offset / 20.

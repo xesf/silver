@@ -54,6 +54,16 @@ enum input_action {
     INPUT_ERASE,                /* Backspace: a typed name's last letter */
     INPUT_DEBUG,                /* ours: the debug menu, F1, the left stick's click */
 
+    INPUT_MENU,                 /* the game's menu: Start, Escape */
+
+    /* The heroes (the original's keys; the pad's d-pad in play). */
+    INPUT_HERO_NEXT,            /* Tab, d-pad right */
+    INPUT_HERO_PREV,            /* ours: d-pad left */
+    INPUT_HERO_ALL,             /* the original's '"' (here ' with or without Shift), d-pad up */
+    INPUT_HERO_1,               /* keys 1 to 3 */
+    INPUT_HERO_2,
+    INPUT_HERO_3,
+
     INPUT_PAGE_NEXT,            /* viewer: the next scene */
     INPUT_PAGE_PREV,
 

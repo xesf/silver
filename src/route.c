@@ -50,7 +50,10 @@ static int action_named(const char *name)
     static const struct { const char *name; int action; } ACTIONS[] = {
         { "map", INPUT_MAP }, { "confirm", INPUT_CONFIRM }, { "cancel", INPUT_CANCEL },
         { "up", INPUT_UP }, { "down", INPUT_DOWN }, { "left", INPUT_LEFT }, { "right", INPUT_RIGHT },
-        { "debug", INPUT_DEBUG }
+        { "debug", INPUT_DEBUG }, { "menu", INPUT_MENU }, { "hero_next", INPUT_HERO_NEXT },
+        { "hero_prev", INPUT_HERO_PREV }, { "hero_all", INPUT_HERO_ALL }, { "hero_1", INPUT_HERO_1 },
+        { "hero_2", INPUT_HERO_2 }, { "hero_3", INPUT_HERO_3 }, { "focus_next", INPUT_PAGE_NEXT },
+        { "focus_prev", INPUT_PAGE_PREV }
     };
     size_t i;
 

@@ -103,6 +103,8 @@ static const u8 START_OF_WORD[START_WORDS] = {
 #define STATE 0x24
 #define STATE_IN_PARTY 1
 #define STATE_SELECTED 6
+#define CHAR_STATE_6 6              /* +0x14 6: not selectable (0x00539E98); not known */
+#define FLAGS_18_NOT_SELECTABLE 0x100u /* +0x19 bit 1: not selectable (0x00539E98) */
 
 #define HERO_FIRST_ID 0x10000u      /* DAVID: (table index 0 + 1) << 16 */
 #define SELECTED_MAX 8              /* SELECTED CHAR LIST (0x00445B6D) */
@@ -2435,6 +2437,144 @@ int object_first_selected(void)
 int object_selected(int n)
 {
     return n >= 0 && n < s_selected_count ? object_index(s_selected[n]) : -1;
+}
+
+/* 0x00539E98's test: a hero that may be selected. */
+static int selectable(u32 object)
+{
+    const u8 *o = script_memory(object, OBJECT_SIZE);
+
+    return rd_u32(o + OBJECT_STATE) != CHAR_STATE_6 && !(rd_u32(o + OBJECT_FLAGS_18) & FLAGS_18_NOT_SELECTABLE);
+}
+
+static int not_for_player(u32 object)
+{
+    return (rd_u32(script_memory(object, OBJECT_SIZE) + OBJECT_FLAGS) & FLAG_NOT_SELECTED) != 0;
+}
+
+/* The hero list (g_hero_list 0x005D3CFC) in its order, DAVID first: the heroes'
+ * addresses; answers how many. */
+static int hero_list(u32 *out)
+{
+    s32 order[OBJECTS_MAX];
+    int i, j, n = 0;
+
+    for (i = 0; i < OBJECTS_MAX; i++) {
+        if (s_objects[i].address == 0 || s_objects[i].list != LIST_HERO) {
+            continue;
+        }
+        for (j = n; j > 0 && order[j - 1] > s_objects[i].order; j--) {
+            out[j] = out[j - 1];
+            order[j] = order[j - 1];
+        }
+        out[j] = s_objects[i].address;
+        order[j] = s_objects[i].order;
+        n++;
+    }
+    return n;
+}
+
+/* silver.exe 0x00539B70: the selected list emptied, each one's state 0. */
+static void unselect_all(void)
+{
+    int i;
+
+    for (i = 0; i < s_selected_count; i++) {
+        u8 *state = state_of(s_selected[i]);
+
+        if (state != NULL) {
+            *state = 0;
+        }
+    }
+    s_selected_count = 0;
+    set_first_selected(0);
+}
+
+/* silver.exe 0x00539E98 and 0x00539D48: added to the selected list
+ * when it may be, and made the first. */
+static void select_add(u32 object)
+{
+    if (!selectable(object)) {
+        return;
+    }
+    set_first_selected(0);
+    select_char_add(object);
+}
+
+/* silver.exe 0x0053936C, Tab: alone, the next hero of the hero list
+ * (around) that may be selected takes the place; with several, the
+ * next of them leads. `step` -1 goes back (ours, for the d-pad). */
+void object_select_next(int step)
+{
+    u32 heroes[OBJECTS_MAX];
+    int i, n, at = -1, count;
+
+    if (s_first_selected == 0) {
+        return;
+    }
+    if (s_selected_count > 1) {
+        for (i = 0; i < s_selected_count && s_selected[i] != s_first_selected; i++) {
+        }
+        if (i < s_selected_count) {
+            select_char(s_selected[(i + step + s_selected_count) % s_selected_count]);
+        }
+        return;
+    }
+    count = hero_list(heroes);
+    for (i = 0; i < count; i++) {
+        if (heroes[i] == s_first_selected) {
+            at = i;
+        }
+    }
+    for (n = 1; at >= 0 && n < count; n++) {
+        u32 h = heroes[(at + n * step + n * count) % count];
+
+        if (!not_for_player(h) && selectable(h)) {
+            unselect(s_first_selected);
+            select_add(h);
+            slv_log("selected %s\n", (const char *)script_memory(h + OBJECT_NAME, 1));
+            return;
+        }
+    }
+}
+
+/* silver.exe 0x005398A0, '"': every hero the player may have selected,
+ * the first one staying first. */
+void object_select_all(void)
+{
+    u32 heroes[OBJECTS_MAX], first = s_first_selected;
+    int i, count = hero_list(heroes);
+
+    unselect_all();
+    for (i = 0; i < count; i++) {
+        if (!not_for_player(heroes[i])) {
+            select_add(heroes[i]);
+        }
+    }
+    if (first != 0) {
+        select_char(first);
+    }
+}
+
+/* silver.exe 0x00539920 (and 0x0053997C), keys 1 to 3: the n-th hero
+ * the player may have, alone. Not done: 0x0053D570 after it. */
+void object_select_hero(int n)
+{
+    u32 heroes[OBJECTS_MAX];
+    int i, k = 0, count = hero_list(heroes);
+
+    for (i = 0; i < count; i++) {
+        if (not_for_player(heroes[i])) {
+            continue;
+        }
+        if (k++ == n) {
+            if (selectable(heroes[i])) {
+                unselect_all();
+                select_add(heroes[i]);
+            }
+            return;
+        }
+    }
 }
 
 void object_place_heroes(const float position[3])

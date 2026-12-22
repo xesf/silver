@@ -39,6 +39,10 @@ const struct scenemap_door *player_take_door(void);
 /* Ours: an object the use action (CONFIRM: A, Enter) offers. */
 int player_usable(int object);
 
+/* Ours, for a pad or the keys: where to mark the thing A would use, on
+ * screen, and the original's pointer frame for it (MOUSE.SPR). 0: none. */
+int player_focus_marker(int *x, int *y, int *frame);
+
 /* For route.h: the hero walks to a point, uses door `letter`, uses the
  * object of a character name, picks up an item on the ground, opens the
  * item ring around it (piemenu_choose acts in it), and the

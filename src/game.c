@@ -78,6 +78,7 @@ static const char *const FIXED_PALETTE[] = { "fixed.pal", "../fixed.pal", "../se
 #define CURSOR_BANK "MOUSE"
 #define SLIDER_BANK "SLIDER"     /* the options' sliders (0x005D6FA8 + 0xA0) */
 #define CURSOR_FRAME 0                      /* 0x00413A98 */
+#define FOCUS_MARK_GAP 4                    /* ours: the focus mark this far above the thing */
 #define FADE_TICKS 64                       /* 0x00413E14: 0x40 */
 #define TICK_MS 16                          /* see main_menu below */
 #define SHOT_TICKS (FADE_TICKS + 10)        /* --shot: past the fade in */
@@ -93,6 +94,8 @@ static struct {
     struct background parchment;
     struct font font, small_font;
     struct sprite_bank cursor;
+    struct sprite_bank marks;   /* ours: MOUSE.SPR again, the focus mark in play */
+    int marks_loaded;
     struct sprite_bank slider;
     struct text_file text;
     u32 video_clock;            /* ms of video still to show */
@@ -1396,10 +1399,24 @@ static enum game_state in_game_tick(void)
         stream_pause_all(1);
         return GAME_STATE_MAP;
     }
-    /* 0x00445229: Escape opens the in-game menu (state 6). */
+    /* 0x00445229: Escape opens the in-game menu (state 6); on a pad,
+     * Start (ours: its B stays a cancel and a dodge). */
     if (!paused && !gameover_active() && !piemenu_is_open() && !input_down(INPUT_STANCE)
-        && input_pressed(INPUT_CANCEL)) {
+        && (input_pressed(INPUT_MENU) || (input_pressed(INPUT_CANCEL) && g_input.last_device != INPUT_DEVICE_PAD))) {
         return GAME_STATE_IN_GAME_MENU;
+    }
+    /* 0x004B72BD: the heroes' keys, the player in control. Not done:
+     * 0x004B7278's other conditions (0x00562C94, +0xA9 of 0x00595684). */
+    if (!paused && !gameover_active() && !piemenu_is_open() && !piemenu_locked() && control_mode() == CONTROL_USER) {
+        if (input_pressed(INPUT_HERO_NEXT)) {
+            object_select_next(1);
+        } else if (input_pressed(INPUT_HERO_PREV)) {
+            object_select_next(-1);
+        } else if (input_pressed(INPUT_HERO_ALL)) {
+            object_select_all();
+        } else if (input_pressed(INPUT_HERO_1) || input_pressed(INPUT_HERO_2) || input_pressed(INPUT_HERO_3)) {
+            object_select_hero(input_pressed(INPUT_HERO_1) ? 0 : input_pressed(INPUT_HERO_2) ? 1 : 2);
+        }
     }
     if (!paused) {
         play_camera();
@@ -1459,6 +1476,20 @@ static enum game_state in_game_tick(void)
         textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
     show_draw();
+    {
+        /* Ours: on a pad or the keys, the original's pointer for the thing
+         * A uses, above it (the mouse shows it under the pointer). */
+        int x, y, frame;
+
+        if (g_input.last_device != INPUT_DEVICE_MOUSE && g_input.last_device != INPUT_DEVICE_TOUCH
+            && !gameover_active() && player_focus_marker(&x, &y, &frame)
+            && (g.marks_loaded || (g.marks_loaded = sprite_bank_load(&g.marks, CURSOR_BANK) ? 1 : -1) > 0)
+            && frame < g.marks.frame_count) {
+            sprite_draw(&g.marks, frame, x - g.marks.frames[frame].width / 2 - g.marks.frames[frame].x_offset,
+                        y - g.marks.frames[frame].height - FOCUS_MARK_GAP - g.marks.frames[frame].y_offset,
+                        g_screen.pixels, g_screen.width, g_screen.origin_x, 0, g_screen.view_width, g_screen.height);
+        }
+    }
     piemenu_draw();
     debugmenu_draw();
     if ((play.brightness_changed || play.exit.fade > 0) && !gameover_active()) {
@@ -2014,6 +2045,9 @@ int game_run(const struct game_options *opt)
         g.in_game_menu = 0;
     }
     play_close();
+    if (g.marks_loaded > 0) {
+        sprite_bank_free(&g.marks);
+    }
     movie_close(g.movie);
     g.movie = NULL;
     free(g.rgbx);

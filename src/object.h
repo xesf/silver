@@ -187,6 +187,12 @@ int object_first_selected(void);
  * -1 past the last. */
 int object_selected(int n);
 
+/* The player's choice of heroes: the next (step 1) or previous (-1),
+ * every one, or the n-th alone (from 0). */
+void object_select_next(int step);
+void object_select_all(void);
+void object_select_hero(int n);
+
 /* Puts every hero at `position`, as a scene change asks (engine
  * function 230). The original places the party around it (0x004BAA98,
  * 0x00486318, not read yet); here they all stand on it. */

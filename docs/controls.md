@@ -29,7 +29,7 @@ Direct control instead of click to move:
 | Action | Gamepad |
 |---|---|
 | Walk the primary hero; push fully to run | left stick |
-| Use, talk, pick up, go through (the focused thing) | A |
+| Use, talk, pick up (the focused thing, marked by the original's pointer for it) | A |
 | Next / previous thing in reach | R1 / L1 (when not fighting) |
 | Inventory, equipment | Y |
 | Spells and items rings (the pie menus) | hold L2, aim with the right stick |
@@ -39,7 +39,7 @@ Direct control instead of click to move:
 | Special move (in stance) | hold X |
 | Dodge / shield (in stance) | B / hold R1 |
 | Ranged weapon, spell (in stance) | aims at the nearest enemy in front; R1 / L1 change target |
-| Next hero; all heroes | d-pad left / right; d-pad up |
+| Next / previous hero; all heroes | d-pad right / left; d-pad up (in play; elsewhere the d-pad steps) |
 | Answer a question in a conversation (Nee / Ja) | d-pad or stick left / right, then A |
 | The inventory page | the ring's BACKPACK, then its first octant |
 | On the inventory page: an item, the map's button; use it; the next hero; close | d-pad; A; R1; B or Y |
@@ -47,7 +47,7 @@ Direct control instead of click to move:
 | On the map: the next place that way; go there; close | d-pad or stick; A; B or Select |
 | Wide / 4:3 view | R3 |
 | The debug menu (ours, for testing: the free camera, the `where` log) | L3 |
-| Menu | Start |
+| Menu | Start (B no longer opens it: it cancels and dodges) |
 | Options: move a slider, change a choice | d-pad left / right on it (a slider by 1/16 of its range); A changes a choice too |
 
 A gesture's direction is relative to the hero's facing, as the original's
@@ -59,16 +59,20 @@ The focus rules (what is "in reach", what A uses) follow
 `../sanitarium/src/focus.c`: facing decides, reach by the thing's box,
 and doors and exits count as things.
 
-Done so far (`player.c`): A (Enter, Space) uses the nearest shut chest,
-item on the ground or hotspot (a lever: a walk-map polygon of type 4,
-by its middle) within 500, things ahead of the hero first; a click or
+Done so far (`player.c`): A (Enter, Space) uses the focused thing: a
+shut chest, an item on the ground, a hotspot (a lever: a walk-map
+polygon of type 4, by its middle) or someone the hero can talk with
+(`0x0042D620`), within 500, things ahead of the hero first; R1 / L1
+(Page Down / Page Up) step through them, the choice kept while it stays
+in reach. On a pad or the keys the original's pointer for the focused
+thing (`0x004B56C8`, MOUSE.SPR: 9 talk, 16 take, 13 a hotspot 0x1A
+.. 0x21, 18 the others, 22 a chest) floats above it; with the mouse or touch, none. a click or
 tap on a chest or an item uses it (not yet a hotspot); an item lying
-is clicked in a box of 24 pixels at least. R1 / L1 and doors as things
-are not done. The stick (the arrows) walks the hero over the floor's
+is clicked in a box of 24 pixels at least. Doors as things are not done. The stick (the arrows) walks the hero over the floor's
 zones, up or down at most 128 a step: up and down stairs, whose steps
 are zones 50 apart, but never off a gallery's edge or up onto it
 (`movement.c`).
-Y (Tab, a right click) opens the item ring: the left stick or the
+Y (I, a right click) opens the item ring: the left stick or the
 pointer points at an octant; the arrows and the d-pad step (left and
 right turn to the next octant, up and down go to the top and bottom
 one: ours, they have no diagonals); A (Enter) or a click chooses, B
@@ -80,6 +84,14 @@ stands; a flick of either stick (the arrows) left or right slices, up
 lunges, down slices turning (the backslash); X attacks, B (Escape)
 dodges back, a click attacks toward the point. Special moves, the
 shield, ranged weapons and the target are not done.
+
+The heroes (`object.c`, the original's keys, `0x004B7210`): alone, the
+next hero takes the place of the selected one, which then follows it
+(`0x0053936C`); with several selected, the next of them leads. All
+heroes (`0x005398A0`) selects every one the player may have, the leader
+staying. A hero in state 6 or with +0x19 bit 1 is skipped. The d-pad
+walks no more: the left stick does, and the d-pad steps through menus,
+rings and answers.
 
 ## Touch (started: tap to walk)
 
@@ -100,8 +112,9 @@ down, the right button; the table is the aim:
 
 ## Keyboard and mouse
 
-The original's controls stay as they are, with the keys in its readme.
-Also: M for the map (a click on a place goes there, the pointer at an
+The original's controls stay as they are, with the keys in its readme:
+Tab the next hero, 1 to 3 a hero alone, `'` (the original's `"`) all
+of them. The item ring, Tab before, is on I and the right click. Also: M for the map (a click on a place goes there, the pointer at an
 edge scrolls it, a right click closes it), F2 for the wide / 4:3 view, F11 for full screen, F12 for a
 screenshot, F1 for the debug menu (ours, for testing: up / down pick,
 Return changes, Escape closes; the game waits under it). The view
