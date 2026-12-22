@@ -17,10 +17,14 @@
 
 #include "object.h"
 #include "particle.h"
+#include "fxwave.h"
 #include "psys.h"
 #include "script.h"
 
 #define NATIVE_NEW_EFFECT 244           /* 0x00415010 */
+#define NATIVE_PARTICLES_END 180        /* 0x00434A0C: as f<NATIVE_STOP>, its +0xB4 alone */
+#define NATIVE_LIGHTNING_AT 240         /* 0x0050C784 */
+#define LIGHTNING_UP 90.0f
 #define NATIVE_STOP 303                 /* 0x0045E154 */
 #define NATIVE_DUST 65                  /* 0x004664D4 */
 #define DUST_NAME "dust"                /* 0x0057D7D4 */
@@ -328,6 +332,27 @@ static s32 native_stop(s32 a, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x0050C784 (lightnin.c): f240(point, character, width,
+ * ticks), a lightning from the point to the character: to its third
+ * bone, ours to a man's middle. */
+static s32 native_lightning_at(s32 point, s32 character, s32 width, s32 ticks)
+{
+    const u8 *p = point != 0 ? script_memory((u32)point, 12) : NULL;
+    int index = object_index((u32)character), i;
+    struct object_view v;
+    float from[3];
+
+    if (p == NULL || index < 0 || !object_view(index, &v)) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        from[i] = (float)(s32)rd_u32(p + 4 * i);
+    }
+    v.position[1] += LIGHTNING_UP;
+    fxwave_lightning(from, v.position, (int)width, (int)ticks, 0);
+    return 0;
+}
+
 /* silver.exe 0x00426608: a composite effect's tick. */
 static void particle_tick_one(int slot)
 {
@@ -390,6 +415,8 @@ void particle_init_natives(void)
     script_set_native(NATIVE_NEW_EFFECT, native_new_effect);
     script_set_native(NATIVE_STOP, native_stop);
     script_set_native(NATIVE_DUST, native_dust);
+    script_set_native(NATIVE_LIGHTNING_AT, native_lightning_at);
+    script_set_native(NATIVE_PARTICLES_END, native_stop);
 }
 
 void particle_leave_scene(void)

@@ -90,6 +90,13 @@ u32 pie_item_by_name(const char *name, const float at[3], u32 state);
  * in order, as the chest takes them, 0x00542135), or 0. */
 u32 pie_first_item(u32 owner);
 
+/* silver.exe 0x004517EC: the first item of a node of a character's pie,
+ * 0 none. */
+u32 pie_first_in_node(u32 owner, int node);
+
+/* Whether an item object is in a character's pie. */
+int pie_holds(u32 owner, u32 item);
+
 /* Ours, for routes: the owner's pie's item of that model (items_name),
  * or 0. */
 u32 pie_item_named(u32 owner, const char *model);

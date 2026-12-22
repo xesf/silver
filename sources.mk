@@ -18,6 +18,7 @@ ENGINE_SRC := \
 	src/credits.c \
 	src/blend.c \
 	src/fxwave.c \
+	src/orbital.c \
 	src/psys.c \
 	src/potion.c \
 	src/menu.c \

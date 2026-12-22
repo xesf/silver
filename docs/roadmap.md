@@ -52,8 +52,9 @@ question box and the timers; items, the pie, chests, items on the
 ground, gold and the counters, picking up and dropping; the AI's
 behaviours (groups, sensing, waypoints, action lists with the talk
 states, swooping, perching, companions, followers, generators,
-wanderers) and several bosses' variants (the demon, the hounds, Angus,
-the dragade's coming, the Arena's fire boss); not yet behaviours 3, 4, 5 and 11, nor six of
+wanderers, shooters on their perches, those who change weapon, the bored)
+and several bosses' variants (the demon, the hounds, Angus,
+the dragade's coming, the Arena's fire boss); not yet behaviours 3 and 5, nor six of
 the list actions; combat (moves, damage, death, the dodge, projectiles,
 the wand, the orbs' bolts); particle and composite effects; the game over.
 
@@ -112,8 +113,7 @@ end; how much a resisted blow hurts (statistics
 +0xA8), a bow's power; the orbs' effects on the ground (they are drawn: a sprite item's
 animation, `src/actors.c`); the rest of the player's
 magic (the bolts, the area spells, life, time and the orbs' levels are
-done; not yet the area spells of lightning and earth at level 1, and
-acid's level 3 spread); the bosses' variants and behaviours still missing (variant
+done; not yet acid's level 3 spread); the bosses' variants and behaviours still missing (variant
 16's fight, behaviour 7's level 2 tactics, a few others the log
 names); the eating and drinking animations (food and the potions are used
 up at once from the ring); the model in the

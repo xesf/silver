@@ -34,6 +34,7 @@
 #define NATIVE_ALL_GONE 9               /* 0x00511AE4 */
 #define NATIVE_HERO_PAST_LINE 138       /* 0x004301A4 */
 #define NATIVE_HERO_NEAR 171            /* 0x00435724 */
+#define NATIVE_WANDER_GOES_ON 291       /* 0x00510278 */
 #define NATIVE_WANDER 165               /* 0x005103D4 */
 #define NATIVE_START_BEHAVIOUR 79       /* 0x0048CF24 */
 #define NATIVE_SET_LIST 263             /* 0x004A8BE0 */
@@ -1725,6 +1726,23 @@ static s32 native_all_gone(s32 handle, s32 b, s32 c, s32 d)
     return g == NULL || g->state == GEN_GONE;
 }
 
+/* Engine function 291 (silver.exe 0x00510278): f291(wandering
+ * generator), 0 once its last is out or all are gone. */
+static s32 native_wander_goes_on(s32 handle, s32 b, s32 c, s32 d)
+{
+    int i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    for (i = 0; i < WANDERERS_MAX; i++) {
+        if (s_wander[i].used && WANDER_HANDLE_BASE + s_wander[i].id == handle) {
+            return s_wander[i].state != W_LAST_OUT && s_wander[i].state != W_GONE;
+        }
+    }
+    return 0;
+}
+
 void generate_set_scene(const struct scenemap *map, int arrival_door)
 {
     s_map = map;
@@ -1745,6 +1763,7 @@ void generate_init_natives(void)
     script_set_native(NATIVE_ALL_OUT, native_all_out);
     script_set_native(NATIVE_ALL_GONE, native_all_gone);
     script_set_native(NATIVE_WANDER, native_wander);
+    script_set_native(NATIVE_WANDER_GOES_ON, native_wander_goes_on);
 }
 
 void generate_free_natives(void)
@@ -1754,5 +1773,6 @@ void generate_free_natives(void)
     script_set_native(NATIVE_ALL_OUT, NULL);
     script_set_native(NATIVE_ALL_GONE, NULL);
     script_set_native(NATIVE_WANDER, NULL);
+    script_set_native(NATIVE_WANDER_GOES_ON, NULL);
     generate_leave_scene();
 }

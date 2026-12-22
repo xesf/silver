@@ -24,7 +24,8 @@
  *   TICK pick N         the heroes' choice ('+' line): portrait N taken
  *                       or dropped, -1 OK (it waits for the choice)
  *   TICK heal           the heroes' hit and magic points back to their most
- *   TICK clear [MOST]   with a foe, the hero fights until none has come
+ *   TICK clear [MOST]   with a foe, the hero fights (shooting one it has
+ *                       no way to, if it can) until none has come
  *                       for 300 ticks (at most MOST, 6000 without); the
  *                       orders after it wait as long
  *   TICK guard          from then on, a hero below half its hit points

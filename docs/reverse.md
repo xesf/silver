@@ -1473,6 +1473,40 @@ particles are not done.
   +0x8C holds {ticks left, hundredths, level, two of its look, which}:
   strength 0xB4 (`potion_strength` `0x00525BB0`, 40 hundredths more),
   armour 0xB6, protection 0xBE; +0x18 bit 0x20 while one works.
+- The area spells that circle (`src/orbital.c`): `magic_earth_ring`
+  `0x00516424` and `magic_lightning_ring` `0x0051738C` make an object of
+  areattak.c that `orbital_tick` `0x00516B88` runs for 700 ticks and
+  `orbital_free` `0x00516F1C` ends. Three rocks (projectile 38,
+  `psys_rock_orbital` `0x00517A70`: 140 out, 6 degrees a tick) until they
+  have struck 9 times; two balls (`orbital_turn` `0x00517260`: 140 out,
+  4 degrees a tick) that each strike with projectile 42 the first foe
+  outward (`orbital_foe_ahead` `0x00516A0C`: within 28 degrees and 700)
+  every 100 ticks, 20 times at most. The rocks' size and that one strikes
+  a foe once a turn are ours.
+- Behaviour 4 `ai_swap_weapons` (`0x0040DCB0`, ai_strat.c): one with
+  a weapon for afar (the pie's nodes 2 or 3, `pie_first_in_node`
+  `0x004517EC`) and a sword (node 7) shoots (behaviour 9) and, with its
+  target nearer than its statistics' +0x94, changes to the sword and
+  fights (7), and back beyond +0x98. Behaviour 11 `ai_bored`
+  (`0x0049CC80`, ai_bored.c): standing 240 to 719 ticks, by a chance of
+  30 in 100 it plays general animation 57, 58 or 59 (part +0x7C's +0xE4
+  to +0xEC). Behaviour 3 `ai_summon` (`0x004B1210`): it calls a
+  generator's waves, animation 0x5B; read, not done.
+- Engine functions 39 `char_knock_down` (`0x004E4344`: it falls,
+  general animation 0x17, lies 80 ticks, `0x004E449C`, and gets up,
+  0x18), 50 `ai_go_for_hero` (`0x004961E0`: a normal attack on the
+  selected hero), 96 `char_unequip_item` (`0x005058C8`), 104
+  `char_keep_equipped` and 125 `char_equip_kept` (`0x00505344`,
+  `0x00505588`: the item numbers at part +0x70's +0x3BC to +0x3C8), 133
+  `enemies_kill_start` (`0x005309B0`; its event `0x005309F8` names itself
+  "maintain_gib_all_enemy_chars"), 177 `enemies_stop` (`0x0048C250`), 180
+  `particles_end` (`0x00434A0C`), 226 `char_queue_move_ahead`
+  (`0x00432A20`), 234 `char_kill` (`0x00530B58`), 240 `lightning_to_char`
+  (`0x0050C784`) and 291 `wander_goes_on` (`0x00510278`: 0 from states 7
+  and 4). Read, not done: 0 and 157 (a lift of GOINGDWN), 59
+  (`0x0053BB60`: a character's +0x98 and +0xA8 cleared), 107
+  (`0x004F6310`: an item's +0x16C bits cleared), 158 (a light), 217, 241
+  and 254 (`0x00503158`: it puts its weapon away).
 - The missiles: a bow looses (`char_shoot_tick` `0x004D0EC0`) and a
   thrown weapon leaves (`char_throw_tick` `0x004D217C`) at the fire
   frame of general animation 0x2F "bowshoot" or 0x7F "throw", or 0x3C to
@@ -1803,9 +1837,11 @@ that walked its AI list to the end goes on (`0x00511710`).
   near it or 0x23 above it; `char_drop_tick` (`0x004E19E8`) falls by
   the velocity at movement +0x58 plus the gravity at `0x004C2E0C`.
   271 `path_set_mode` (`0x00488E64`: movement +0x40 +8). Behaviour 9
-  `ai_melee` (`0x004AFD50`): its record +0x10 block (AI +0x684) holds
-  its own words; state 1 waits for a target, 13 chooses, 4 strikes in
-  reach (`0x004B0D34`, a routine by weapon kind), 10 walks to the target
+  `ai_shoot` (`0x004AFD50`, ai_missl.c): the shooters'. Its record +0x10
+  block (AI +0x684) holds its own words, parameters 5 and 6 its perches
+  and their count; state 1 waits for a target, 13 chooses, 4 shoots in
+  reach (`0x004B0D34`, a routine by weapon kind), 6 leaves who comes too
+  near (`0x004B0B58`), 11 and 12 go to a perch, 10 walks to the target
   (`0x0047B834`), 15 leaves by the way out at movement +0x348
   (`0x00484AD8`, `0x00484E00`). `door_enemy_threat` (`0x004BA578`)
   counts an enemy running behaviour 9 (AI +0x678) as a threat. The walk

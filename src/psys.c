@@ -141,6 +141,10 @@ static const struct emitter {
     { 0x0046FEF0u, DRAW_SPRITE, DISC, 0, 0, { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f }, 0.0f, 0.0f, 100.0f, 0.0f, 0.0f, 1.0f, 32, 0, 40, 1, 2, 0, 200, 100.0f, 0.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 13, 0, -1, BLEND_ALPHA, 80, 0 },
     { 0x004700D0u, DRAW_SPRITE, DISC, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, 1.0f, 16, 0, -1, 1, 3, 0, 200, 10.0f, 0.0f, 70.0f, 70.0f, 10.0f, 0.0f, 0.0f, 20, 8, 20, 8, 0, 0, 0 },
     { 0x00470340u, DRAW_SPRITE, DISC, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, 1.0f, 16, 0, -1, 1, 3, 0, 200, 10.0f, 0.0f, 70.0f, 70.0f, 10.0f, 0.0f, 0.0f, 20, 7, 20, 7, 0, 0, 0 },
+    /* Lives as long as the ring (its shot's +0xEC); its size, the shot's
+     * +0xF0 in the original, is ours. */
+    { 0x00517A70u, DRAW_SPRITE, POINT, 0, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 700, 0, -1, 1, 1, 0, 1, 60.0f, 0.0f, 60.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 4, 0, -1, OPAQUE, 0, 0 },
+    { 0x0051AF74u, DRAW_SPRITE, POINT, 0, 0, { 0.0f, 0.0f, 0.0f }, { 2.0f, 2.0f, 2.0f }, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 15, 5, -1, 1, 2, 0, 100, 80.0f, 0.0f, 30.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 9, 0, -1, BLEND_ALPHA, 64, 0 },
 };
 #define EMITTER_COUNT ((int)(sizeof(EMITTERS) / sizeof(EMITTERS[0])))
 

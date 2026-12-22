@@ -90,13 +90,15 @@
 #define BEHAVIOUR_FIGHT 2               /* its routine is engine function 83's variant */
 #define FULL_TURN_DEGREES 360
 #define PART_70_HIT_LAST 0x144          /* who hit it last (0x004D8CCC) */
+#define BEHAVIOUR_SWAP 4                /* changes weapon by the distance (0x0040DCB0) */
+#define BEHAVIOUR_BORED 11              /* fidgets (0x0049CC80) */
 #define BEHAVIOUR_COMBAT 7              /* fights the target behaviour 0 chose */
 #define BEHAVIOUR_WAYPOINTS 10          /* walks or flies between waypoints */
 #define BEHAVIOUR_LIST 13               /* plays the script's action list */
 #define BEHAVIOUR_8 8                   /* a flier's attack (0x0049F86C) */
-#define BEHAVIOUR_9 9                   /* closes in on its target and strikes (0x004AFD50) */
-#define MELEE_WAIT 1                    /* behaviour 9's states: no target yet */
-#define MELEE_CHOOSE 13                 /* with one, it chooses how to fight it */
+#define BEHAVIOUR_9 9                   /* shoots its target (0x004AFD50, ai_missl.c) */
+#define SHOOT_WAIT 1                    /* behaviour 9's states: no target yet */
+#define SHOOT_CHOOSE 13                 /* with one, it chooses how to fight it */
 #define SWOOP_WAIT 1                    /* behaviour 8's states: no target yet */
 #define SWOOP_FLY 2                     /* it flies near the target */
 #define SWOOP_STRIKE 3                  /* there it attacks */
@@ -209,6 +211,7 @@ enum {
 #define WAYPOINTS_MAX 20
 
 /* Engine functions. */
+#define NATIVE_MOVE_AHEAD 226           /* 0x00432A20 */
 #define NATIVE_PAUSE 1                  /* 0x00491810 */
 #define NATIVE_SENSES 136               /* 0x00499C9C */
 #define NATIVE_RESUME 2                 /* 0x004919F0 */
@@ -705,20 +708,36 @@ static int action_set_level(u32 object, u32 action)
  * by its angle, not part +0x7C's facing vector. */
 #define MOVE_AHEAD 10000.0f
 #define DEGREES_A_RADIAN_AI 57.29577951308232f
-static int action_move(u32 object, u32 action)
+static void move_ahead(u32 object, int move)
 {
     struct object_view v;
     int index = object_index(object);
     float at[3];
 
     if (index < 0 || !object_view(index, &v)) {
-        return 1;
+        return;
     }
     at[0] = v.position[0] + sinf(v.angle / DEGREES_A_RADIAN_AI) * MOVE_AHEAD;
     at[1] = v.position[1];
     at[2] = v.position[2] + cosf(v.angle / DEGREES_A_RADIAN_AI) * MOVE_AHEAD;
-    combat_move_any(index, (int)arg(action, 1), at);
+    combat_move_any(index, move, at);
+}
+
+static int action_move(u32 object, u32 action)
+{
+    move_ahead(object, (int)arg(action, 1));
     return 1;
+}
+
+/* silver.exe 0x00432A20: f226(character, move, how far ahead). */
+static s32 native_move_ahead(s32 object, s32 move, s32 far, s32 d)
+{
+    (void)far;
+    (void)d;
+    if (object != 0) {
+        move_ahead((u32)object, (int)move);
+    }
+    return 0;
 }
 
 static int action_move_tick(u32 object, u32 action)
@@ -4163,19 +4182,18 @@ static void behaviour_group(u32 object)
     }
 }
 
-/* silver.exe 0x004AFD50: behaviour 9, a fighter that closes in on its
- * target (AI +0x9E4; the character that hits it, part +0x70 +4, becomes
- * it) and strikes. Every run sets AI +0x40 (no later behaviour); state
- * 1 waits for a target, clearing +0x40 while there is none; 13 chooses:
- * a strike in reach (0x004B0D34, state 4, the weapon kind's strike
- * routine 0x004CE528, 0x004D16B4, 0x004CE0F0 or 0x004D1EA0), else a
- * walk to the target (state 10, 0x0047B834); with movement +0x348 set
- * it first takes a way out (state 15, 0x00484AD8, 0x00484E00). Ours:
- * from 13 our combat fights the target (combat.c); one that cannot
- * reach it from a perch jumps down as engine function 41 does (there,
- * as behaviour 7 runs first). The original's
- * states 2 to 15 and its parameters are not followed. */
-static void behaviour_melee(u32 object)
+/* silver.exe 0x004AFD50 (ai_missl.c): behaviour 9, who shoots: a bow, a
+ * wand, magic or what is thrown (state 4, by the weapon's kind:
+ * 0x004CE528, 0x004D16B4, 0x004CE0F0, 0x004D1EA0) at its target (AI
+ * +0x9E4; the character that hits it, part +0x70 +4, becomes it), from
+ * its perches: parameter 5 their points, 6 how many. Every run sets AI
+ * +0x40 (no later behaviour); state 1 waits for a target, clearing
+ * +0x40 while there is none. An enemy on it holds the doors
+ * (0x004BA578). Ours: our combat shoots (combat.c) from where it is.
+ * Not done: the walk to a better perch or away from who comes near
+ * (states 6, 11, 12: 0x004B0B58, 0x004B0A74), and the way out of state
+ * 15 (movement +0x348). */
+static void behaviour_shoot(u32 object)
 {
     u32 record = record_of(object, BEHAVIOUR_9), block = block_of(object);
     u32 part = rd(object + OBJECT_PART_70), state = rd(record + REC_STATE);
@@ -4193,20 +4211,20 @@ static void behaviour_melee(u32 object)
     switch (state) {
     case 0:
         take_pending(record);
-        wr(record + REC_STATE, MELEE_WAIT);
+        wr(record + REC_STATE, SHOOT_WAIT);
         break;
-    case MELEE_WAIT:
+    case SHOOT_WAIT:
         if (target != 0 && object_index(target) >= 0) {
             combat_fight(self, object_index(target));
-            wr(record + REC_STATE, MELEE_CHOOSE);
+            wr(record + REC_STATE, SHOOT_CHOOSE);
         } else {
             wr(block + AI_BREAK, 0);
         }
         break;
-    case MELEE_CHOOSE:
+    case SHOOT_CHOOSE:
         if (target == 0 || object_index(target) < 0 || combat_dying(object_index(target))) {
             combat_stop(self);
-            wr(record + REC_STATE, MELEE_WAIT);
+            wr(record + REC_STATE, SHOOT_WAIT);
         } else if (!combat_fighting(self)) {
             combat_fight(self, object_index(target));
         }
@@ -4275,6 +4293,147 @@ static void behaviour_swoop(u32 object)
     }
 }
 
+/* silver.exe 0x0040DCB0 (ai_strat.c): behaviour 4, one with a weapon
+ * for afar and one for close by: farther than its statistics' +0x98 it
+ * shoots (behaviour 9), nearer than +0x94 it draws the other and fights
+ * (7). Parameters 3 and 4 set the two. Ours changes the weapon at once
+ * (pie_ready), without the original's states 5 and 7, which wait. */
+#define SWAP_CHOOSE 1
+#define SWAP_AFAR 2
+#define SWAP_CLOSE 3
+#define SWAP_FAR (REC_PARAMS + 0x0C)
+#define SWAP_NEAR (REC_PARAMS + 0x10)
+#define STATS_SWAP_NEAR 0x94
+#define STATS_SWAP_FAR 0x98
+static void swap_to(u32 object, u32 item, int on, int off)
+{
+    if (item != 0) {
+        pie_ready(object, item);
+    }
+    combat_stop(object_index(object));
+    wr(record_of(object, off) + REC_RUNNING, 0);
+    wr(record_of(object, on) + REC_RUNNING, 1);
+}
+
+static void behaviour_swap(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_SWAP), st = rd(object + OBJECT_STATS), target;
+    u32 state = rd(record + REC_STATE), afar;
+    int self = object_index(object), them;
+    struct object_view v, t;
+    float dx, dz, d;
+
+    if (state == STATE_STOPPING) {
+        record_clear(record);
+        return;
+    }
+    if (state == 0) {
+        take_pending(record);
+        if (st != 0 && rd(record + SWAP_NEAR) != 0) {
+            wr(st + STATS_SWAP_NEAR, rd(record + SWAP_NEAR));
+        }
+        if (st != 0 && rd(record + SWAP_FAR) != 0) {
+            wr(st + STATS_SWAP_FAR, rd(record + SWAP_FAR));
+        }
+        wr(record + REC_STATE, SWAP_CHOOSE);
+        return;
+    }
+    afar = pie_first_in_node(object, PIE_INV_ORBS);
+    if (afar == 0) {
+        afar = pie_first_in_node(object, PIE_RANGED);
+    }
+    if (state == SWAP_CHOOSE) {
+        if (rd(record_of(object, BEHAVIOUR_COMBAT) + REC_RUNNING) == 0
+            || rd(record_of(object, BEHAVIOUR_9) + REC_RUNNING) == 0) {
+            return;
+        }
+        if (afar == 0) {
+            slv_log("No Ranged Weapon\n");
+            wr(record_of(object, BEHAVIOUR_9) + REC_RUNNING, 0);
+            record_clear(record);
+            return;
+        }
+        swap_to(object, afar, BEHAVIOUR_9, BEHAVIOUR_COMBAT);
+        wr(record + REC_STATE, SWAP_AFAR);
+        return;
+    }
+    target = rd(block_of(object) + AI_TARGET);
+    them = target != 0 ? object_index(target) : -1;
+    if (them < 0 || st == 0 || combat_busy(self) || !object_view(self, &v) || !object_view(them, &t)) {
+        return;
+    }
+    dx = t.position[0] - v.position[0];
+    dz = t.position[2] - v.position[2];
+    d = sqrtf(dx * dx + dz * dz);
+    if (state == SWAP_AFAR && d < (float)(s32)rd(st + STATS_SWAP_NEAR)) {
+        swap_to(object, pie_first_in_node(object, PIE_SWORDS), BEHAVIOUR_COMBAT, BEHAVIOUR_9);
+        wr(record + REC_STATE, SWAP_CLOSE);
+    } else if (state == SWAP_CLOSE && afar != 0 && d > (float)(s32)rd(st + STATS_SWAP_FAR)) {
+        swap_to(object, afar, BEHAVIOUR_9, BEHAVIOUR_COMBAT);
+        wr(record + REC_STATE, SWAP_AFAR);
+    }
+}
+
+/* silver.exe 0x0049CC80 (ai_bored.c): behaviour 11, one that stands a
+ * while plays one of three animations at times. The numbers are part
+ * +0x7C's +0xE4 to +0xEC, which 0x0040E8E7 sets for a hero: ours takes
+ * them for all. */
+#define BORED_CHANCE 30
+#define BORED_WAIT 360
+#define BORED_SPREAD 120
+#define BORED_FIRST 57                  /* general animations 57 to 59 */
+#define BORED_ANIMS 3
+#define BORED_START 1
+#define BORED_STANDS 2
+#define BORED_PLAYS 3
+#define REC11_WAIT (REC_PARAMS + 0x10)
+#define STATE_BORED 9
+static void behaviour_bored(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_BORED), state = rd(record + REC_STATE), left;
+    int self = object_index(object);
+
+    if (state == STATE_STOPPING) {
+        record_clear(record);
+        return;
+    }
+    if (control_mode() != CONTROL_USER || combat_dying(self)) {
+        return;
+    }
+    switch (state) {
+    case 0:
+        take_pending(record);
+        wr(record + REC_STATE, BORED_START);
+        break;
+    case BORED_START:
+        wr(record + REC11_WAIT, (u32)(clock_random_range(0, 4 * BORED_SPREAD) - BORED_SPREAD + BORED_WAIT));
+        wr(record + REC_STATE, BORED_STANDS);
+        break;
+    case BORED_STANDS:
+        if (rd(object + OBJECT_STATE) != OBJECT_STANDING) {
+            break;
+        }
+        left = rd(record + REC11_WAIT) - 1;
+        wr(record + REC11_WAIT, left);
+        if (left != 0) {
+            break;
+        }
+        wr(record + REC_STATE, BORED_START);
+        if (clock_random_range(0, 101) <= BORED_CHANCE && !combat_fighting(self) && !combat_busy(self)
+            && combat_play_general(self, BORED_FIRST + (int)clock_random_range(0, BORED_ANIMS), STATE_BORED)) {
+            wr(record + REC_STATE, BORED_PLAYS);
+        }
+        break;
+    case BORED_PLAYS:
+        if (rd(object + OBJECT_STATE) == OBJECT_STANDING) {
+            wr(record + REC_STATE, BORED_START);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 /* The routines (0x005637A4): 0 0x0049A1E4, 1 0x0049C1C4, 2 0x0048DB54,
  * 3 0x004B1210, 4 0x0040DCB0, 5 0x004A85A0, 6 0x00495A60,
  * 7 0x00495D40, 8 0x0049F86C, 9 0x004AFD50, 10 0x0049B3F0,
@@ -4297,7 +4456,11 @@ static void run_behaviour(u32 object, int fn)
     } else if (fn == BEHAVIOUR_8) {
         behaviour_swoop(object);
     } else if (fn == BEHAVIOUR_9) {
-        behaviour_melee(object);
+        behaviour_shoot(object);
+    } else if (fn == BEHAVIOUR_SWAP) {
+        behaviour_swap(object);
+    } else if (fn == BEHAVIOUR_BORED) {
+        behaviour_bored(object);
     } else {
         behaviour_missing(object);
     }
@@ -4849,6 +5012,7 @@ static const struct {
     int id;
     script_native_fn fn;
 } NATIVES[] = {
+    { NATIVE_MOVE_AHEAD, native_move_ahead },
     { NATIVE_PAUSE, native_pause },
     { NATIVE_SENSES, native_senses },
     { NATIVE_RESUME, native_resume },

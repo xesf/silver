@@ -483,23 +483,13 @@
 190500 fight
 190900 heal
 191000 where
-191050 clear
-191100 door A
-193100 fight
-193500 fight
-193900 heal
-194000 where
-194050 clear
-194100 door B
-196100 fight
-196500 fight
-196900 heal
-197000 where
-197100 fight
-197500 fight
-197900 heal
-198000 where
-198050 clear
+# The imp on the shelf shoots and holds the doors: the one that jumps
+# down drops its catapult, which reaches it.
+191050 clear 3000
+191060 pickup catapult
+191900 clear 3000
+191910 pickup catapult
+193000 clear
 198100 door A
 200100 fight
 200500 fight
@@ -511,294 +501,255 @@
 203500 fight
 203900 heal
 204000 where
-204050 clear
-204100 door A
-206100 fight
-206400 heal
-206600 fight
-206900 heal
+204100 fight
+204500 fight
+204900 heal
+205000 where
+205050 clear
+205100 door A
 207100 fight
-207400 heal
-207600 fight
+207500 fight
 207900 heal
-208100 fight
-208400 heal
-208600 fight
-208900 heal
-209100 where
-209200 fight
-209600 fight
-210000 heal
-210100 where
-210150 clear
-210200 door B
-212200 fight
-212600 fight
-213000 heal
-213100 where
-213150 clear
-213200 door A
-215200 fight
+208000 where
+208050 clear
+208100 door B
+210100 fight
+210500 fight
+210900 heal
+211000 where
+211050 clear
+211100 door A
+213100 fight
+213400 heal
+213600 fight
+213900 heal
+214100 fight
+214400 heal
+214600 fight
+214900 heal
+215100 fight
+215400 heal
 215600 fight
-216000 heal
+215900 heal
 216100 where
 216200 fight
-216600 heal
-216800 fight
-217200 heal
-217400 fight
-217800 heal
-218000 fight
-218200 where
-219200 where
-219250 clear
-219300 door B
-222200 where
+216600 fight
+217000 heal
+217100 where
+217150 clear
+217200 door B
+219200 fight
+219600 fight
+220000 heal
+220100 where
+220150 clear
+220200 door A
+222200 fight
+222600 fight
+223000 heal
+223100 where
+223200 fight
+223600 heal
+223800 fight
+224200 heal
+224400 fight
+224800 heal
+225000 fight
 225200 where
-226200 fight
-226500 heal
-226700 fight
-227000 heal
-227200 fight
-227500 heal
-227700 fight
-228000 heal
-228200 fight
-228500 heal
-228700 fight
-229000 heal
-229200 fight
-229500 heal
-229700 fight
-230000 heal
-230200 fight
-230500 heal
-230700 fight
-231000 heal
-231200 where
-231250 clear
-231300 door A
-234200 where
-234200 where
-234300 use TREASURE
-236000 where
-236100 pickup
-237000 where
-239000 where
-239100 walk 1218 21 5700
-241000 where
+226200 where
+226250 clear
+226300 door B
+229200 where
+232200 where
+233200 fight
+233500 heal
+233700 fight
+234000 heal
+234200 fight
+234500 heal
+234700 fight
+235000 heal
+235200 fight
+235500 heal
+235700 fight
+236000 heal
+236200 fight
+236500 heal
+236700 fight
+237000 heal
+237200 fight
+237500 heal
+237700 fight
+238000 heal
+238200 where
+238250 clear
+238300 door A
+241200 where
+241200 where
+241300 use TREASURE
+243000 where
+243100 pickup
 244000 where
-247000 where
-250000 where
-253000 where
-253100 walk -2100 1007 -1500
-255000 where
-256500 fight
-257000 heal
-257500 fight
-258000 heal
-258500 where
-258550 clear
-258600 door C
+246000 where
+246100 walk 1218 21 5700
+248000 where
+251000 where
+254000 where
+257000 where
 260000 where
-260100 fight
-260400 heal
-260600 fight
-260900 heal
-261100 fight
-261400 heal
-261600 fight
-261900 heal
-262100 fight
-262400 heal
-262600 fight
-262900 heal
-263100 fight
-263400 heal
-263600 fight
-263900 heal
-264100 fight
-264400 heal
-264600 fight
-264900 heal
-265100 fight
-265400 heal
-265600 fight
-265900 heal
-266100 fight
-266400 heal
-266600 fight
-266900 heal
-267100 where
-267150 clear
-267200 door A
-269200 fight
-269500 heal
-269700 fight
-270000 heal
-270200 fight
-270500 heal
-270700 fight
-271000 heal
-271200 fight
-271500 heal
-271700 fight
-272000 heal
-272200 fight
-272500 heal
-272700 fight
-273000 heal
-273200 fight
+260100 walk -2100 1007 -1500
+262000 where
+263500 fight
+264000 heal
+264500 fight
+265000 heal
+265500 where
+265550 clear
+265600 door C
+267000 where
+267100 fight
+267400 heal
+267600 fight
+267900 heal
+268100 fight
+268400 heal
+268600 fight
+268900 heal
+269100 fight
+269400 heal
+269600 fight
+269900 heal
+270100 fight
+270400 heal
+270600 fight
+270900 heal
+271100 fight
+271400 heal
+271600 fight
+271900 heal
+272100 fight
+272400 heal
+272600 fight
+272900 heal
+273100 fight
 273400 heal
-273700 fight
+273600 fight
 273900 heal
-274200 fight
-274400 heal
-274700 fight
-274900 heal
-275200 fight
-275400 heal
-275700 fight
-275900 heal
-276200 where
-276250 clear
-276300 door B
-278200 where
-278300 walk -1400 5955 -700
-280000 where
-282000 where
-285000 where
-285100 walk -1700 -481 1150
+274100 where
+274150 clear
+274200 door A
+276200 fight
+276500 heal
+276700 fight
+277000 heal
+277200 fight
+277500 heal
+277700 fight
+278000 heal
+278200 fight
+278500 heal
+278700 fight
+279000 heal
+279200 fight
+279500 heal
+279700 fight
+280000 heal
+280200 fight
+280400 heal
+280700 fight
+280900 heal
+281200 fight
+281400 heal
+281700 fight
+281900 heal
+282200 fight
+282400 heal
+282700 fight
+282900 heal
+283200 where
+283250 clear
+283300 door B
+285200 where
+285300 walk -1400 5955 -700
 287000 where
 289000 where
-289100 door B
-291000 where
+292000 where
+292100 walk -1700 -481 1150
 294000 where
-294100 fight
-294400 heal
-294600 fight
-294900 heal
-294950 clear
-295000 door A
-297000 where
-297100 fight
-297300 heal
-297400 fight
-297600 heal
-297700 fight
-297900 heal
-298000 fight
-298200 heal
-298300 fight
-298500 heal
-298600 fight
-298800 heal
-298900 fight
-299100 heal
-299200 fight
-299400 heal
-299500 fight
-299700 heal
-299800 fight
-300000 heal
-300100 fight
-300300 heal
-300400 fight
-300600 heal
-300700 fight
-300900 heal
-301000 fight
-301200 heal
-301300 fight
-301500 heal
+296000 where
+296100 door B
+298000 where
+301000 where
+301100 fight
+301400 heal
 301600 fight
-301800 heal
-301900 fight
-302100 heal
-302200 fight
-302400 heal
-302500 fight
-302700 heal
-302800 fight
-303000 heal
-303100 fight
-303300 heal
-303400 fight
-303600 heal
-303700 fight
-303900 heal
-304000 fight
-304200 heal
-304300 fight
-304500 heal
-304600 fight
-304800 heal
-304900 fight
-305100 heal
-305200 fight
-305400 heal
-305500 fight
-305700 heal
-305800 fight
-306000 heal
-306100 where
-306150 clear
-306200 door B
-306400 fight
-306550 heal
-306650 fight
-306800 heal
-306900 fight
-307050 heal
-307150 fight
+301900 heal
+301950 clear
+302000 door A
+304000 where
+304100 fight
+304300 heal
+304400 fight
+304600 heal
+304700 fight
+304900 heal
+305000 fight
+305200 heal
+305300 fight
+305500 heal
+305600 fight
+305800 heal
+305900 fight
+306100 heal
+306200 fight
+306400 heal
+306500 fight
+306700 heal
+306800 fight
+307000 heal
+307100 fight
 307300 heal
 307400 fight
-307550 heal
-307650 fight
-307800 heal
-307900 fight
-308050 heal
-308150 fight
-308300 heal
-308400 fight
-308550 heal
-308650 fight
+307600 heal
+307700 fight
+307900 heal
+308000 fight
+308200 heal
+308300 fight
+308500 heal
+308600 fight
 308800 heal
 308900 fight
-309050 heal
-309150 fight
-309300 heal
-309400 fight
-309550 heal
-309650 fight
-309800 heal
-309900 fight
-310050 heal
-310150 fight
+309100 heal
+309200 fight
+309400 heal
+309500 fight
+309700 heal
+309800 fight
+310000 heal
+310100 fight
 310300 heal
 310400 fight
-310550 heal
-310650 fight
-310800 heal
-310900 fight
-311050 heal
-311150 fight
-311300 heal
-311400 fight
-311550 heal
-311650 fight
+310600 heal
+310700 fight
+310900 heal
+311000 fight
+311200 heal
+311300 fight
+311500 heal
+311600 fight
 311800 heal
 311900 fight
-312050 heal
-312150 fight
-312300 heal
-312400 where
-312450 clear
-312500 door C
-312900 fight
-313050 heal
-313150 fight
-313300 heal
+312100 heal
+312200 fight
+312400 heal
+312500 fight
+312700 heal
+312800 fight
+313000 heal
+313100 where
+313150 clear
+313200 door B
 313400 fight
 313550 heal
 313650 fight
@@ -847,10 +798,9 @@
 319050 heal
 319150 fight
 319300 heal
-319400 fight
-319550 heal
-319650 fight
-319800 heal
+319400 where
+319450 clear
+319500 door C
 319900 fight
 320050 heal
 320150 fight
@@ -875,65 +825,65 @@
 322550 heal
 322650 fight
 322800 heal
-322900 where
-322950 clear
-323000 door B
-323100 fight
-323250 heal
-323350 fight
-323500 heal
-323600 fight
-323750 heal
-323850 fight
-324000 heal
-324100 fight
-324250 heal
-324350 fight
-324500 heal
-324600 fight
-324750 heal
-324850 fight
-325000 heal
-325100 fight
-325250 heal
-325350 fight
-325500 heal
-325600 fight
-325750 heal
-325850 fight
-326000 heal
-326100 fight
-326250 heal
-326350 fight
-326500 heal
-326600 fight
-326750 heal
-326850 fight
-327000 heal
-327100 fight
-327250 heal
-327350 fight
-327500 heal
-327600 fight
-327750 heal
-327850 fight
-328000 heal
-328100 fight
-328250 heal
-328350 fight
-328500 heal
-328600 fight
-328750 heal
-328850 fight
-329000 heal
-329100 fight
-329250 heal
-329350 fight
-329500 heal
-329600 fight
-329750 heal
-329850 fight
-330000 heal
+322900 fight
+323050 heal
+323150 fight
+323300 heal
+323400 fight
+323550 heal
+323650 fight
+323800 heal
+323900 fight
+324050 heal
+324150 fight
+324300 heal
+324400 fight
+324550 heal
+324650 fight
+324800 heal
+324900 fight
+325050 heal
+325150 fight
+325300 heal
+325400 fight
+325550 heal
+325650 fight
+325800 heal
+325900 fight
+326050 heal
+326150 fight
+326300 heal
+326400 fight
+326550 heal
+326650 fight
+326800 heal
+326900 fight
+327050 heal
+327150 fight
+327300 heal
+327400 fight
+327550 heal
+327650 fight
+327800 heal
+327900 fight
+328050 heal
+328150 fight
+328300 heal
+328400 fight
+328550 heal
+328650 fight
+328800 heal
+328900 fight
+329050 heal
+329150 fight
+329300 heal
+329400 fight
+329550 heal
+329650 fight
+329800 heal
+329900 where
+329950 clear
+330000 door B
 330100 fight
 330250 heal
 330350 fight
@@ -958,272 +908,272 @@
 332750 heal
 332850 fight
 333000 heal
-333100 where
-333150 clear
-333200 door A
-335300 fight
-335450 heal
-335550 fight
-335700 heal
-335800 fight
-335950 heal
-336050 fight
-336200 heal
-336300 fight
-336450 heal
-336550 fight
-336700 heal
-336800 fight
-336950 heal
-337050 fight
-337200 heal
-337300 fight
-337450 heal
-337550 fight
-337700 heal
-337800 where
-337810 ring
-337820 choose 3
-337830 choose 0
-337900 fight
-338050 heal
-338150 fight
-338300 heal
-338400 fight
-338550 heal
-338650 fight
-338800 heal
-338900 fight
-339050 heal
-339150 fight
-339300 heal
-339400 fight
-339550 heal
-339650 fight
-346000 where
-346100 spot 18
-352000 where
-355000 where
-360000 where
-360100 door A
-363000 where
-363100 fight
-363250 heal
-363350 fight
-363500 heal
-363600 fight
-363750 heal
-363850 fight
-364000 heal
-364100 fight
-364250 heal
-364350 fight
-364500 heal
-364600 fight
-364750 heal
-364850 fight
-365000 heal
-365100 fight
-365250 heal
-365350 fight
-365500 heal
-365600 fight
-365750 heal
-365850 fight
-366000 heal
-366100 where
-366150 clear
-366200 door B
-368100 where
-368200 fight
-368350 heal
-368450 fight
-368600 heal
-368700 fight
-368850 heal
-368950 fight
-369100 heal
-369200 fight
-369350 heal
-369450 fight
-369600 heal
-369700 fight
-369850 heal
-369950 fight
-370100 heal
-370200 fight
-370350 heal
-370450 fight
-370600 heal
-370700 fight
-370850 heal
-370950 fight
-371100 heal
-371200 fight
-371350 heal
-371450 fight
-371600 heal
-371700 fight
-371850 heal
-371950 fight
-372100 heal
-372200 where
-372250 clear
-372300 door B
-375000 where
-375100 walk -2200 -943 -300
-376000 fight
-376150 heal
-376250 fight
-376400 heal
-376500 fight
-376650 heal
-376750 fight
-376900 heal
-377000 fight
-377150 heal
-377250 fight
-377400 heal
-377500 fight
-377650 heal
-377750 fight
-377900 heal
-378000 fight
-378150 heal
-378250 fight
-378400 heal
-378500 fight
-378650 heal
-378750 fight
-378900 heal
-379000 fight
-379150 heal
-379250 fight
-379400 heal
-379500 fight
-379650 heal
-379750 fight
-379900 heal
-380000 fight
-380150 heal
-380250 fight
-380400 heal
-380500 fight
-380650 heal
-380750 fight
-380900 heal
-381000 fight
-381150 heal
-381250 fight
-381400 heal
-381500 fight
-381650 heal
-381750 fight
-381900 heal
+333100 fight
+333250 heal
+333350 fight
+333500 heal
+333600 fight
+333750 heal
+333850 fight
+334000 heal
+334100 fight
+334250 heal
+334350 fight
+334500 heal
+334600 fight
+334750 heal
+334850 fight
+335000 heal
+335100 fight
+335250 heal
+335350 fight
+335500 heal
+335600 fight
+335750 heal
+335850 fight
+336000 heal
+336100 fight
+336250 heal
+336350 fight
+336500 heal
+336600 fight
+336750 heal
+336850 fight
+337000 heal
+337100 fight
+337250 heal
+337350 fight
+337500 heal
+337600 fight
+337750 heal
+337850 fight
+338000 heal
+338100 fight
+338250 heal
+338350 fight
+338500 heal
+338600 fight
+338750 heal
+338850 fight
+339000 heal
+339100 fight
+339250 heal
+339350 fight
+339500 heal
+339600 fight
+339750 heal
+339850 fight
+340000 heal
+340100 where
+340150 clear
+340200 door A
+342300 fight
+342450 heal
+342550 fight
+342700 heal
+342800 fight
+342950 heal
+343050 fight
+343200 heal
+343300 fight
+343450 heal
+343550 fight
+343700 heal
+343800 fight
+343950 heal
+344050 fight
+344200 heal
+344300 fight
+344450 heal
+344550 fight
+344700 heal
+344800 where
+344810 ring
+344820 choose 3
+344830 choose 0
+344900 fight
+345050 heal
+345150 fight
+345300 heal
+345400 fight
+345550 heal
+345650 fight
+345800 heal
+345900 fight
+346050 heal
+346150 fight
+346300 heal
+346400 fight
+346550 heal
+346650 fight
+353000 where
+353100 spot 18
+359000 where
+362000 where
+367000 where
+367100 door A
+370000 where
+370100 fight
+370250 heal
+370350 fight
+370500 heal
+370600 fight
+370750 heal
+370850 fight
+371000 heal
+371100 fight
+371250 heal
+371350 fight
+371500 heal
+371600 fight
+371750 heal
+371850 fight
+372000 heal
+372100 fight
+372250 heal
+372350 fight
+372500 heal
+372600 fight
+372750 heal
+372850 fight
+373000 heal
+373100 where
+373150 clear
+373200 door B
+375100 where
+375200 fight
+375350 heal
+375450 fight
+375600 heal
+375700 fight
+375850 heal
+375950 fight
+376100 heal
+376200 fight
+376350 heal
+376450 fight
+376600 heal
+376700 fight
+376850 heal
+376950 fight
+377100 heal
+377200 fight
+377350 heal
+377450 fight
+377600 heal
+377700 fight
+377850 heal
+377950 fight
+378100 heal
+378200 fight
+378350 heal
+378450 fight
+378600 heal
+378700 fight
+378850 heal
+378950 fight
+379100 heal
+379200 where
+379250 clear
+379300 door B
 382000 where
-382100 where
-382150 clear
-382200 door A
-384600 where
-384700 door D
-387100 fight
-387250 heal
-387350 fight
-387500 heal
-387600 fight
-387750 heal
-387850 fight
-388000 heal
-388100 fight
-388250 heal
-388350 fight
-388500 heal
-388600 where
-391100 fight
-391250 heal
-391350 fight
-391500 heal
-391600 fight
-391750 heal
-391850 fight
-392000 heal
-392100 fight
-392250 heal
-392350 fight
-392500 heal
-392600 where
+382100 walk -2200 -943 -300
+383000 fight
+383150 heal
+383250 fight
+383400 heal
+383500 fight
+383650 heal
+383750 fight
+383900 heal
+384000 fight
+384150 heal
+384250 fight
+384400 heal
+384500 fight
+384650 heal
+384750 fight
+384900 heal
+385000 fight
+385150 heal
+385250 fight
+385400 heal
+385500 fight
+385650 heal
+385750 fight
+385900 heal
+386000 fight
+386150 heal
+386250 fight
+386400 heal
+386500 fight
+386650 heal
+386750 fight
+386900 heal
+387000 fight
+387150 heal
+387250 fight
+387400 heal
+387500 fight
+387650 heal
+387750 fight
+387900 heal
+388000 fight
+388150 heal
+388250 fight
+388400 heal
+388500 fight
+388650 heal
+388750 fight
+388900 heal
+389000 where
+389100 where
+389150 clear
+389200 door A
+391600 where
+391700 door D
+394100 fight
+394250 heal
+394350 fight
+394500 heal
+394600 fight
+394750 heal
+394850 fight
+395000 heal
 395100 fight
 395250 heal
 395350 fight
 395500 heal
-395600 fight
-395750 heal
-395850 fight
-396000 heal
-396100 fight
-396250 heal
-396350 fight
-396500 heal
-396600 where
-396650 clear
-396700 door B
-399100 where
-399200 fight
-399350 heal
-399450 fight
-399600 heal
-399700 fight
-399850 heal
-399950 fight
-400100 heal
-400200 fight
-400350 heal
-400450 fight
-400600 heal
-400700 fight
-400850 heal
-400950 fight
-401100 heal
-401200 fight
-401350 heal
-401450 fight
-401600 heal
-401700 fight
-401850 heal
-401950 fight
-402100 heal
-402200 fight
-402350 heal
-402450 fight
-402600 heal
-402700 fight
-402850 heal
-402950 fight
-403100 heal
-403200 fight
-403350 heal
-403450 fight
-403600 heal
-403700 fight
-403850 heal
-403950 fight
-404100 heal
-404200 fight
-404350 heal
-404450 fight
-404600 heal
-404700 fight
-404850 heal
-404950 fight
-405100 heal
-405200 fight
-405350 heal
-405450 fight
-405600 heal
-405700 fight
-405850 heal
-405950 fight
-406100 heal
+395600 where
+398100 fight
+398250 heal
+398350 fight
+398500 heal
+398600 fight
+398750 heal
+398850 fight
+399000 heal
+399100 fight
+399250 heal
+399350 fight
+399500 heal
+399600 where
+402100 fight
+402250 heal
+402350 fight
+402500 heal
+402600 fight
+402750 heal
+402850 fight
+403000 heal
+403100 fight
+403250 heal
+403350 fight
+403500 heal
+403600 where
+403650 clear
+403700 door B
+406100 where
 406200 fight
 406350 heal
 406450 fight
@@ -1256,9 +1206,26 @@
 409850 heal
 409950 fight
 410100 heal
-410200 where
-410250 clear
-410300 door C
+410200 fight
+410350 heal
+410450 fight
+410600 heal
+410700 fight
+410850 heal
+410950 fight
+411100 heal
+411200 fight
+411350 heal
+411450 fight
+411600 heal
+411700 fight
+411850 heal
+411950 fight
+412100 heal
+412200 fight
+412350 heal
+412450 fight
+412600 heal
 412700 fight
 412850 heal
 412950 fight
@@ -1271,49 +1238,49 @@
 413850 heal
 413950 fight
 414100 heal
-414200 where
-414300 where
-414350 clear
-414400 door B
-416800 fight
-416950 heal
-417050 fight
-417200 heal
-417300 fight
-417450 heal
-417550 fight
-417700 heal
-417800 fight
-417950 heal
-418050 fight
-418200 heal
-418300 fight
-418450 heal
-418550 fight
-418700 heal
-418800 fight
-418950 heal
-419050 fight
-419200 heal
-419300 fight
-419450 heal
-419550 fight
-419700 heal
-419800 fight
-419950 heal
-420050 fight
-420200 heal
-420300 fight
-420450 heal
-420550 fight
-420700 heal
-420800 where
-420850 clear
-420900 door B
-423300 fight
-423450 heal
-423550 fight
-423700 heal
+414200 fight
+414350 heal
+414450 fight
+414600 heal
+414700 fight
+414850 heal
+414950 fight
+415100 heal
+415200 fight
+415350 heal
+415450 fight
+415600 heal
+415700 fight
+415850 heal
+415950 fight
+416100 heal
+416200 fight
+416350 heal
+416450 fight
+416600 heal
+416700 fight
+416850 heal
+416950 fight
+417100 heal
+417200 where
+417250 clear
+417300 door C
+419700 fight
+419850 heal
+419950 fight
+420100 heal
+420200 fight
+420350 heal
+420450 fight
+420600 heal
+420700 fight
+420850 heal
+420950 fight
+421100 heal
+421200 where
+421300 where
+421350 clear
+421400 door B
 423800 fight
 423950 heal
 424050 fight
@@ -1342,13 +1309,13 @@
 426950 heal
 427050 fight
 427200 heal
-427300 where
-427350 clear
-427400 door D
-429800 fight
-429950 heal
-430050 fight
-430200 heal
+427300 fight
+427450 heal
+427550 fight
+427700 heal
+427800 where
+427850 clear
+427900 door B
 430300 fight
 430450 heal
 430550 fight
@@ -1361,70 +1328,70 @@
 431450 heal
 431550 fight
 431700 heal
-431800 where
-431900 fight
-432050 heal
-432150 fight
-432300 heal
-432400 fight
-432550 heal
-432650 fight
-432800 heal
-432900 fight
-433050 heal
-433150 fight
-433300 heal
-433400 fight
-433550 heal
-433650 fight
-433800 heal
-433900 fight
-434050 heal
-434150 fight
-434300 heal
-434400 fight
-434550 heal
-434650 fight
-434800 heal
-434900 fight
-435050 heal
-435150 fight
-435300 heal
-435400 fight
-435550 heal
-435650 fight
-435800 heal
-435900 fight
-436050 heal
-436150 fight
-436300 heal
-436400 fight
-436550 heal
-436650 fight
-436800 heal
-436900 fight
-437050 heal
-437150 fight
-437300 heal
-437400 fight
-437550 heal
-437650 fight
-437800 heal
-437900 fight
-438050 heal
-438150 fight
-438300 heal
-438400 fight
-438550 heal
-438650 fight
-438800 heal
+431800 fight
+431950 heal
+432050 fight
+432200 heal
+432300 fight
+432450 heal
+432550 fight
+432700 heal
+432800 fight
+432950 heal
+433050 fight
+433200 heal
+433300 fight
+433450 heal
+433550 fight
+433700 heal
+433800 fight
+433950 heal
+434050 fight
+434200 heal
+434300 where
+434350 clear
+434400 door D
+436800 fight
+436950 heal
+437050 fight
+437200 heal
+437300 fight
+437450 heal
+437550 fight
+437700 heal
+437800 fight
+437950 heal
+438050 fight
+438200 heal
+438300 fight
+438450 heal
+438550 fight
+438700 heal
+438800 where
 438900 fight
 439050 heal
 439150 fight
 439300 heal
-439400 where
-439450 clear
-439500 door B
+439400 fight
+439550 heal
+439650 fight
+439800 heal
+439900 fight
+440050 heal
+440150 fight
+440300 heal
+440400 fight
+440550 heal
+440650 fight
+440800 heal
+440900 fight
+441050 heal
+441150 fight
+441300 heal
+441400 fight
+441550 heal
+441650 fight
+441800 heal
 441900 fight
 442050 heal
 442150 fight
@@ -1445,173 +1412,172 @@
 444050 heal
 444150 fight
 444300 heal
-444400 where
-444500 fight
-444650 heal
-444750 fight
-444900 heal
-445000 fight
-445150 heal
-445250 fight
-445400 heal
-445500 fight
-445650 heal
-445750 fight
-445900 heal
-446000 fight
-446150 heal
-446250 fight
-446400 heal
-446500 fight
-446650 heal
-446750 fight
-446900 heal
-447000 fight
-447150 heal
-447250 fight
-447400 heal
-447500 fight
-447650 heal
-447750 fight
-447900 heal
-448000 fight
-448150 heal
-448250 fight
-448400 heal
-448500 fight
-448650 heal
-448750 fight
-448900 heal
-449000 fight
-449150 heal
-449250 fight
-449400 heal
-449500 fight
-449650 heal
-449750 fight
-449900 heal
-450000 fight
-450150 heal
-450250 fight
-450400 heal
-450500 fight
-450650 heal
-450750 fight
-450900 heal
-451000 fight
-451150 heal
-451250 fight
-451400 heal
+444400 fight
+444550 heal
+444650 fight
+444800 heal
+444900 fight
+445050 heal
+445150 fight
+445300 heal
+445400 fight
+445550 heal
+445650 fight
+445800 heal
+445900 fight
+446050 heal
+446150 fight
+446300 heal
+446400 where
+446450 clear
+446500 door B
+448900 fight
+449050 heal
+449150 fight
+449300 heal
+449400 fight
+449550 heal
+449650 fight
+449800 heal
+449900 fight
+450050 heal
+450150 fight
+450300 heal
+450400 fight
+450550 heal
+450650 fight
+450800 heal
+450900 fight
+451050 heal
+451150 fight
+451300 heal
+451400 where
 451500 fight
 451650 heal
 451750 fight
 451900 heal
-452000 where
-452050 clear
-452100 door B
-456000 where
-462000 where
-470000 where
-476000 where
-476100 use BUZUKI
-476200 answer 1
-480000 where
-486000 where
-486100 where
-486200 door C
-486450 heal
-486700 heal
-486950 heal
-487200 heal
-487450 heal
-487700 heal
-487950 heal
-488200 heal
-488450 heal
-488600 where
-488650 clear
-488700 door C
-488950 heal
-489200 heal
-489450 heal
-489700 heal
-489950 heal
-490200 heal
-490450 heal
-490700 heal
-490950 heal
-491100 fight
-491250 heal
-491350 fight
-491500 heal
-491600 where
-491650 clear
-491700 door A
-491950 heal
-492200 heal
-492450 heal
-492700 heal
-492950 heal
-493200 heal
+452000 fight
+452150 heal
+452250 fight
+452400 heal
+452500 fight
+452650 heal
+452750 fight
+452900 heal
+453000 fight
+453150 heal
+453250 fight
+453400 heal
+453500 fight
+453650 heal
+453750 fight
+453900 heal
+454000 fight
+454150 heal
+454250 fight
+454400 heal
+454500 fight
+454650 heal
+454750 fight
+454900 heal
+455000 fight
+455150 heal
+455250 fight
+455400 heal
+455500 fight
+455650 heal
+455750 fight
+455900 heal
+456000 fight
+456150 heal
+456250 fight
+456400 heal
+456500 fight
+456650 heal
+456750 fight
+456900 heal
+457000 fight
+457150 heal
+457250 fight
+457400 heal
+457500 fight
+457650 heal
+457750 fight
+457900 heal
+458000 fight
+458150 heal
+458250 fight
+458400 heal
+458500 fight
+458650 heal
+458750 fight
+458900 heal
+459000 where
+459050 clear
+459100 door B
+463000 where
+469000 where
+477000 where
+483000 where
+483100 use BUZUKI
+483200 answer 1
+487000 where
+493000 where
+493100 where
+493200 door C
 493450 heal
 493700 heal
 493950 heal
-494100 fight
-494250 heal
-494350 fight
-494500 heal
-494600 where
-494650 clear
-494700 door C
+494200 heal
+494450 heal
+494700 heal
 494950 heal
 495200 heal
 495450 heal
-495700 heal
+495600 where
+495650 clear
+495700 door C
 495950 heal
 496200 heal
 496450 heal
 496700 heal
 496950 heal
-497100 fight
-497250 heal
-497350 fight
-497500 heal
-497600 where
-497650 clear
-497700 door B
+497200 heal
+497450 heal
+497700 heal
 497950 heal
-498200 heal
-498450 heal
-498700 heal
+498100 fight
+498250 heal
+498350 fight
+498500 heal
+498600 where
+498650 clear
+498700 door A
 498950 heal
 499200 heal
 499450 heal
 499700 heal
 499950 heal
-500100 fight
-500250 heal
-500350 fight
-500500 heal
-500600 where
-500650 clear
-500700 door A
+500200 heal
+500450 heal
+500700 heal
 500950 heal
-501200 heal
-501450 heal
-501700 heal
+501100 fight
+501250 heal
+501350 fight
+501500 heal
+501600 where
+501650 clear
+501700 door C
 501950 heal
 502200 heal
 502450 heal
 502700 heal
 502950 heal
-503100 fight
-503250 heal
-503350 fight
-503500 heal
-503600 fight
-503750 heal
-503850 fight
-504000 heal
+503200 heal
+503450 heal
+503700 heal
+503950 heal
 504100 fight
 504250 heal
 504350 fight
@@ -1632,74 +1598,66 @@
 507250 heal
 507350 fight
 507500 heal
-507600 fight
-507750 heal
-507850 fight
-508000 heal
-508100 fight
-508250 heal
-508350 fight
-508500 heal
-508600 where
-508650 clear
-508700 door D
+507600 where
+507650 clear
+507700 door A
+507950 heal
+508200 heal
+508450 heal
+508700 heal
 508950 heal
 509200 heal
 509450 heal
 509700 heal
 509950 heal
-510200 heal
-510450 heal
-510700 heal
-510950 heal
+510100 fight
+510250 heal
+510350 fight
+510500 heal
+510600 fight
+510750 heal
+510850 fight
+511000 heal
 511100 fight
 511250 heal
 511350 fight
 511500 heal
-511600 fight
-511750 heal
-511850 fight
-512000 heal
-512100 fight
-512250 heal
-512350 fight
-512500 heal
-512600 fight
-512750 heal
-512850 fight
-513000 heal
-513100 where
-513150 clear
-513200 door B
+511600 where
+511650 clear
+511700 door B
+511950 heal
+512200 heal
+512450 heal
+512700 heal
+512950 heal
+513200 heal
 513450 heal
 513700 heal
 513950 heal
-514200 heal
-514450 heal
-514700 heal
-514950 heal
-515200 heal
-515450 heal
-515600 fight
-515750 heal
-515850 fight
-516000 heal
-516100 fight
-516250 heal
-516350 fight
-516500 heal
-516600 fight
-516750 heal
-516850 fight
-517000 heal
-517100 fight
-517250 heal
-517350 fight
-517500 heal
-517600 fight
-517750 heal
-517850 fight
-518000 heal
+514100 fight
+514250 heal
+514350 fight
+514500 heal
+514600 fight
+514750 heal
+514850 fight
+515000 heal
+515100 fight
+515250 heal
+515350 fight
+515500 heal
+515600 where
+515650 clear
+515700 door D
+515950 heal
+516200 heal
+516450 heal
+516700 heal
+516950 heal
+517200 heal
+517450 heal
+517700 heal
+517950 heal
 518100 fight
 518250 heal
 518350 fight
@@ -1712,11 +1670,13 @@
 519250 heal
 519350 fight
 519500 heal
-519600 where
-519650 clear
-519700 door C
-519950 heal
-520200 heal
+519600 fight
+519750 heal
+519850 fight
+520000 heal
+520100 where
+520150 clear
+520200 door B
 520450 heal
 520700 heal
 520950 heal
@@ -1724,10 +1684,8 @@
 521450 heal
 521700 heal
 521950 heal
-522100 fight
-522250 heal
-522350 fight
-522500 heal
+522200 heal
+522450 heal
 522600 fight
 522750 heal
 522850 fight
@@ -1736,66 +1694,66 @@
 523250 heal
 523350 fight
 523500 heal
-523600 where
-523650 clear
-523700 door B
-523950 heal
-524200 heal
-524450 heal
-524700 heal
-524950 heal
-525200 heal
-525450 heal
-525700 heal
-525950 heal
+523600 fight
+523750 heal
+523850 fight
+524000 heal
+524100 fight
+524250 heal
+524350 fight
+524500 heal
+524600 fight
+524750 heal
+524850 fight
+525000 heal
+525100 fight
+525250 heal
+525350 fight
+525500 heal
+525600 fight
+525750 heal
+525850 fight
+526000 heal
 526100 fight
 526250 heal
 526350 fight
 526500 heal
-526600 fight
-526750 heal
-526850 fight
-527000 heal
-527100 fight
-527250 heal
-527350 fight
-527500 heal
-527600 fight
-527750 heal
-527850 fight
-528000 heal
-528100 fight
-528250 heal
-528350 fight
-528500 heal
-528600 fight
-528750 heal
-528850 fight
-529000 heal
-529100 where
-529150 clear
-529200 door B
-529450 heal
-529700 heal
-529950 heal
-530200 heal
-530450 heal
-530700 heal
+526600 where
+526650 clear
+526700 door C
+526950 heal
+527200 heal
+527450 heal
+527700 heal
+527950 heal
+528200 heal
+528450 heal
+528700 heal
+528950 heal
+529100 fight
+529250 heal
+529350 fight
+529500 heal
+529600 fight
+529750 heal
+529850 fight
+530000 heal
+530100 fight
+530250 heal
+530350 fight
+530500 heal
+530600 where
+530650 clear
+530700 door B
 530950 heal
 531200 heal
 531450 heal
-531600 fight
-531750 heal
-531850 fight
-532000 heal
-532100 fight
-532250 heal
-532350 fight
-532500 heal
-532600 fight
-532750 heal
-532850 fight
-533000 heal
+531700 heal
+531950 heal
+532200 heal
+532450 heal
+532700 heal
+532950 heal
 533100 fight
 533250 heal
 533350 fight
@@ -1808,30 +1766,30 @@
 534250 heal
 534350 fight
 534500 heal
-534600 where
-534650 clear
-534700 door D
-534950 heal
-535200 heal
-535450 heal
-535700 heal
-535950 heal
-536200 heal
+534600 fight
+534750 heal
+534850 fight
+535000 heal
+535100 fight
+535250 heal
+535350 fight
+535500 heal
+535600 fight
+535750 heal
+535850 fight
+536000 heal
+536100 where
+536150 clear
+536200 door B
 536450 heal
 536700 heal
 536950 heal
-537100 fight
-537250 heal
-537350 fight
-537500 heal
-537600 fight
-537750 heal
-537850 fight
-538000 heal
-538100 fight
-538250 heal
-538350 fight
-538500 heal
+537200 heal
+537450 heal
+537700 heal
+537950 heal
+538200 heal
+538450 heal
 538600 fight
 538750 heal
 538850 fight
@@ -1844,30 +1802,30 @@
 539750 heal
 539850 fight
 540000 heal
-540100 where
-540150 clear
-540200 door B
-540450 heal
-540700 heal
-540950 heal
-541200 heal
-541450 heal
-541700 heal
+540100 fight
+540250 heal
+540350 fight
+540500 heal
+540600 fight
+540750 heal
+540850 fight
+541000 heal
+541100 fight
+541250 heal
+541350 fight
+541500 heal
+541600 where
+541650 clear
+541700 door D
 541950 heal
 542200 heal
 542450 heal
-542600 fight
-542750 heal
-542850 fight
-543000 heal
-543100 fight
-543250 heal
-543350 fight
-543500 heal
-543600 fight
-543750 heal
-543850 fight
-544000 heal
+542700 heal
+542950 heal
+543200 heal
+543450 heal
+543700 heal
+543950 heal
 544100 fight
 544250 heal
 544350 fight
@@ -1888,11 +1846,13 @@
 546250 heal
 546350 fight
 546500 heal
-546600 where
-546650 clear
-546700 door B
-546950 heal
-547200 heal
+546600 fight
+546750 heal
+546850 fight
+547000 heal
+547100 where
+547150 clear
+547200 door B
 547450 heal
 547700 heal
 547950 heal
@@ -1900,10 +1860,8 @@
 548450 heal
 548700 heal
 548950 heal
-549100 fight
-549250 heal
-549350 fight
-549500 heal
+549200 heal
+549450 heal
 549600 fight
 549750 heal
 549850 fight
@@ -1912,180 +1870,192 @@
 550250 heal
 550350 fight
 550500 heal
-550600 where
-550650 clear
-550700 door A
-550950 heal
-551200 heal
-551450 heal
-551700 heal
-551950 heal
-552200 heal
-552450 heal
-552700 heal
-552950 heal
-553100 where
-553100 clear
-553150 door A
-555800 fight
+550600 fight
+550750 heal
+550850 fight
+551000 heal
+551100 fight
+551250 heal
+551350 fight
+551500 heal
+551600 fight
+551750 heal
+551850 fight
+552000 heal
+552100 fight
+552250 heal
+552350 fight
+552500 heal
+552600 fight
+552750 heal
+552850 fight
+553000 heal
+553100 fight
+553250 heal
+553350 fight
+553500 heal
+553600 where
+553650 clear
+553700 door B
+553950 heal
+554200 heal
+554450 heal
+554700 heal
+554950 heal
+555200 heal
+555450 heal
+555700 heal
 555950 heal
-556050 fight
-556200 heal
-556300 where
-556350 clear
-556400 door B
-556650 heal
-556900 heal
-557150 heal
-557400 heal
-557650 heal
-557900 heal
-558150 heal
-558400 heal
-558650 heal
-558800 where
-560800 pickup
-562600 where
-562700 use TREASURE
-565600 pickup
-566600 pickup
-567600 pickup
-568600 pickup
+556100 fight
+556250 heal
+556350 fight
+556500 heal
+556600 fight
+556750 heal
+556850 fight
+557000 heal
+557100 fight
+557250 heal
+557350 fight
+557500 heal
+557600 where
+557650 clear
+557700 door A
+557950 heal
+558200 heal
+558450 heal
+558700 heal
+558950 heal
+559200 heal
+559450 heal
+559700 heal
+559950 heal
+560100 where
+560100 clear
+560150 door A
+562800 fight
+562950 heal
+563050 fight
+563200 heal
+563300 where
+563350 clear
+563400 door B
+563650 heal
+563900 heal
+564150 heal
+564400 heal
+564650 heal
+564900 heal
+565150 heal
+565400 heal
+565650 heal
+565800 where
+567800 pickup
 569600 where
-569700 door A
-572600 fight
-572750 heal
-572850 fight
-573000 heal
-573100 fight
-573250 heal
-573350 fight
-573500 heal
-573600 fight
-573750 heal
-573850 fight
-574000 heal
-574100 where
-574150 clear
-574200 door A
-574450 heal
-574700 heal
-574950 heal
-575200 heal
-575450 heal
-575700 heal
-575950 heal
-576200 heal
-576450 heal
-576600 fight
-576750 heal
-576850 fight
-577000 heal
-577100 where
-577150 clear
-577200 door B
-577450 heal
-577700 heal
-577950 heal
-578200 heal
-578450 heal
-578700 heal
-578950 heal
-579200 heal
-579450 heal
+569700 use TREASURE
+572600 pickup
+573600 pickup
+574600 pickup
+575600 pickup
+# The story gave back the wand he held (engine functions 104, 125).
+576600 ready daveswrd
+576600 where
+576700 door A
 579600 fight
 579750 heal
 579850 fight
 580000 heal
-580100 where
-580150 clear
-580200 door A
-580450 heal
-580700 heal
-580950 heal
-581200 heal
+580100 fight
+580250 heal
+580350 fight
+580500 heal
+580600 fight
+580750 heal
+580850 fight
+581000 heal
+581100 where
+581150 clear
+581200 door A
 581450 heal
 581700 heal
 581950 heal
 582200 heal
 582450 heal
-582600 fight
-582750 heal
-582850 fight
-583000 heal
-583100 where
-583150 clear
-583200 door C
+582700 heal
+582950 heal
+583200 heal
 583450 heal
-583700 heal
-583950 heal
-584200 heal
+583600 fight
+583750 heal
+583850 fight
+584000 heal
+584100 where
+584150 clear
+584200 door B
 584450 heal
 584700 heal
 584950 heal
 585200 heal
 585450 heal
-585600 fight
-585750 heal
-585850 fight
-586000 heal
-586100 where
-586150 clear
-586200 door A
+585700 heal
+585950 heal
+586200 heal
 586450 heal
-586700 heal
-586950 heal
-587200 heal
+586600 fight
+586750 heal
+586850 fight
+587000 heal
+587100 where
+587150 clear
+587200 door A
 587450 heal
 587700 heal
 587950 heal
 588200 heal
 588450 heal
-588600 fight
-588750 heal
-588850 fight
-589000 heal
-589100 where
-589150 clear
-589200 door A
+588700 heal
+588950 heal
+589200 heal
 589450 heal
-589700 heal
-589950 heal
-590200 heal
+589600 fight
+589750 heal
+589850 fight
+590000 heal
+590100 where
+590150 clear
+590200 door C
 590450 heal
 590700 heal
 590950 heal
 591200 heal
 591450 heal
-591600 fight
-591750 heal
-591850 fight
-592000 heal
-592100 where
-592150 clear
-592200 door A
+591700 heal
+591950 heal
+592200 heal
 592450 heal
-592700 heal
-592950 heal
-593200 heal
+592600 fight
+592750 heal
+592850 fight
+593000 heal
+593100 where
+593150 clear
+593200 door A
 593450 heal
 593700 heal
 593950 heal
 594200 heal
 594450 heal
-594600 fight
-594750 heal
-594850 fight
-595000 heal
-595100 fight
-595250 heal
-595350 fight
-595500 heal
-595600 where
-595650 clear
-595700 door B
-595950 heal
-596200 heal
+594700 heal
+594950 heal
+595200 heal
+595450 heal
+595600 fight
+595750 heal
+595850 fight
+596000 heal
+596100 where
+596150 clear
+596200 door A
 596450 heal
 596700 heal
 596950 heal
@@ -2093,15 +2063,15 @@
 597450 heal
 597700 heal
 597950 heal
-598100 fight
-598250 heal
-598350 fight
-598500 heal
-598600 where
-598650 clear
-598700 door A
-598950 heal
-599200 heal
+598200 heal
+598450 heal
+598600 fight
+598750 heal
+598850 fight
+599000 heal
+599100 where
+599150 clear
+599200 door A
 599450 heal
 599700 heal
 599950 heal
@@ -2109,163 +2079,163 @@
 600450 heal
 600700 heal
 600950 heal
-601100 fight
-601250 heal
-601350 fight
-601500 heal
-601600 where
-601650 clear
-601700 door A
-601950 heal
-602200 heal
-602450 heal
-602700 heal
+601200 heal
+601450 heal
+601600 fight
+601750 heal
+601850 fight
+602000 heal
+602100 fight
+602250 heal
+602350 fight
+602500 heal
+602600 where
+602650 clear
+602700 door B
 602950 heal
 603200 heal
 603450 heal
 603700 heal
 603950 heal
-604100 fight
-604250 heal
-604350 fight
-604500 heal
-604600 where
-604650 clear
-604700 door A
+604200 heal
+604450 heal
+604700 heal
 604950 heal
-605200 heal
-605450 heal
-605700 heal
+605100 fight
+605250 heal
+605350 fight
+605500 heal
+605600 where
+605650 clear
+605700 door A
 605950 heal
 606200 heal
 606450 heal
 606700 heal
 606950 heal
-607100 fight
-607250 heal
-607350 fight
-607500 heal
-607600 where
-607650 clear
-607700 door B
+607200 heal
+607450 heal
+607700 heal
 607950 heal
-608200 heal
-608450 heal
-608700 heal
+608100 fight
+608250 heal
+608350 fight
+608500 heal
+608600 where
+608650 clear
+608700 door A
 608950 heal
 609200 heal
 609450 heal
 609700 heal
 609950 heal
-610100 fight
-610250 heal
-610350 fight
-610500 heal
-610600 where
-610650 clear
-610700 door A
+610200 heal
+610450 heal
+610700 heal
 610950 heal
-611200 heal
-611450 heal
-611700 heal
+611100 fight
+611250 heal
+611350 fight
+611500 heal
+611600 where
+611650 clear
+611700 door A
 611950 heal
 612200 heal
 612450 heal
 612700 heal
 612950 heal
-613100 fight
-613250 heal
-613350 fight
-613500 heal
-613600 where
-613650 clear
-613700 door B
+613200 heal
+613450 heal
+613700 heal
 613950 heal
-614200 heal
-614450 heal
-614700 heal
+614100 fight
+614250 heal
+614350 fight
+614500 heal
+614600 where
+614650 clear
+614700 door B
 614950 heal
 615200 heal
 615450 heal
 615700 heal
 615950 heal
-616100 fight
-616250 heal
-616350 fight
-616500 heal
-616600 where
-616650 clear
-616700 door C
+616200 heal
+616450 heal
+616700 heal
 616950 heal
-617200 heal
-617450 heal
-617700 heal
+617100 fight
+617250 heal
+617350 fight
+617500 heal
+617600 where
+617650 clear
+617700 door A
 617950 heal
 618200 heal
 618450 heal
 618700 heal
 618950 heal
-619100 fight
-619250 heal
-619350 fight
-619500 heal
-619600 where
-619650 clear
-619700 door A
+619200 heal
+619450 heal
+619700 heal
 619950 heal
-620200 heal
-620450 heal
-620700 heal
+620100 fight
+620250 heal
+620350 fight
+620500 heal
+620600 where
+620650 clear
+620700 door B
 620950 heal
 621200 heal
 621450 heal
 621700 heal
 621950 heal
-622100 fight
-622250 heal
-622350 fight
-622500 heal
-622600 where
-622650 clear
-622700 door B
+622200 heal
+622450 heal
+622700 heal
 622950 heal
-623200 heal
-623450 heal
-623700 heal
+623100 fight
+623250 heal
+623350 fight
+623500 heal
+623600 where
+623650 clear
+623700 door C
 623950 heal
 624200 heal
 624450 heal
 624700 heal
 624950 heal
-625100 fight
-625250 heal
-625350 fight
-625500 heal
-625600 where
-625650 clear
-625700 door A
+625200 heal
+625450 heal
+625700 heal
 625950 heal
-626200 heal
-626450 heal
-626700 heal
+626100 fight
+626250 heal
+626350 fight
+626500 heal
+626600 where
+626650 clear
+626700 door A
 626950 heal
 627200 heal
 627450 heal
 627700 heal
 627950 heal
-628100 fight
-628250 heal
-628350 fight
-628500 heal
-628600 fight
-628750 heal
-628850 fight
-629000 heal
-629100 where
-629150 clear
-629200 door C
-629450 heal
-629700 heal
+628200 heal
+628450 heal
+628700 heal
+628950 heal
+629100 fight
+629250 heal
+629350 fight
+629500 heal
+629600 where
+629650 clear
+629700 door B
 629950 heal
 630200 heal
 630450 heal
@@ -2273,34 +2243,24 @@
 630950 heal
 631200 heal
 631450 heal
-631600 fight
-631750 heal
-631850 fight
-632000 heal
+631700 heal
+631950 heal
 632100 fight
 632250 heal
 632350 fight
 632500 heal
-632600 fight
-632750 heal
-632850 fight
-633000 heal
-633100 fight
-633250 heal
-633350 fight
-633500 heal
-633600 fight
-633750 heal
-633850 fight
-634000 heal
-634100 fight
-634250 heal
-634350 fight
-634500 heal
-634600 fight
-634750 heal
-634850 fight
-635000 heal
+632600 where
+632650 clear
+632700 door A
+632950 heal
+633200 heal
+633450 heal
+633700 heal
+633950 heal
+634200 heal
+634450 heal
+634700 heal
+634950 heal
 635100 fight
 635250 heal
 635350 fight
@@ -2309,34 +2269,34 @@
 635750 heal
 635850 fight
 636000 heal
-636100 fight
-636250 heal
-636350 fight
-636500 heal
-636600 fight
-636750 heal
-636850 fight
-637000 heal
-637100 fight
-637250 heal
-637350 fight
-637500 heal
-637600 fight
-637750 heal
-637850 fight
-638000 heal
-638100 where
-638150 clear
-638200 door D
+636100 where
+636150 clear
+636200 door C
+636450 heal
+636700 heal
+636950 heal
+637200 heal
+637450 heal
+637700 heal
+637950 heal
+638200 heal
 638450 heal
-638700 heal
-638950 heal
-639200 heal
-639450 heal
-639700 heal
-639950 heal
-640200 heal
-640450 heal
+638600 fight
+638750 heal
+638850 fight
+639000 heal
+639100 fight
+639250 heal
+639350 fight
+639500 heal
+639600 fight
+639750 heal
+639850 fight
+640000 heal
+640100 fight
+640250 heal
+640350 fight
+640500 heal
 640600 fight
 640750 heal
 640850 fight
@@ -2373,30 +2333,30 @@
 644750 heal
 644850 fight
 645000 heal
-645100 fight
-645250 heal
-645350 fight
-645500 heal
-645600 fight
-645750 heal
-645850 fight
-646000 heal
-646100 fight
-646250 heal
-646350 fight
-646500 heal
-646600 where
-646650 clear
-646700 door B
+645100 where
+645150 clear
+645200 door D
+645450 heal
+645700 heal
+645950 heal
+646200 heal
+646450 heal
+646700 heal
 646950 heal
 647200 heal
 647450 heal
-647700 heal
-647950 heal
-648200 heal
-648450 heal
-648700 heal
-648950 heal
+647600 fight
+647750 heal
+647850 fight
+648000 heal
+648100 fight
+648250 heal
+648350 fight
+648500 heal
+648600 fight
+648750 heal
+648850 fight
+649000 heal
 649100 fight
 649250 heal
 649350 fight
@@ -2433,92 +2393,104 @@
 653250 heal
 653350 fight
 653500 heal
-653600 fight
-653750 heal
-653850 fight
-654000 heal
-654100 fight
-654250 heal
-654350 fight
-654500 heal
-654600 fight
-654750 heal
-654850 fight
-655000 heal
-655100 fight
-655250 heal
-655350 fight
-655500 heal
-655600 fight
-655750 heal
-655850 fight
-656000 heal
-656100 where
-656150 clear
-656200 door B
-656450 heal
-656700 heal
-656950 heal
-657200 heal
-657450 heal
-657700 heal
-657950 heal
-658200 heal
-658450 heal
-658600 walk 3200 1 -7000
-661600 where
-661700 fight
-661850 heal
-661950 fight
-662100 heal
-662200 fight
-662350 heal
-662450 fight
-662600 heal
-662700 fight
-662850 heal
-662950 fight
-663100 heal
-663200 fight
-663350 heal
-663450 fight
-663600 heal
-663700 fight
-663850 heal
-663950 fight
-664100 heal
-664200 fight
-664350 heal
-664450 fight
-664600 heal
-664700 fight
-664850 heal
-664950 fight
-665100 heal
-665200 fight
-665350 heal
-665450 fight
-665600 heal
-665700 fight
-665850 heal
-665950 fight
-666100 heal
-666200 fight
-666350 heal
-666450 fight
-666600 heal
-666700 fight
-666850 heal
-666950 fight
-667100 heal
-667200 fight
-667350 heal
-667450 fight
-667600 heal
-667700 where
-667750 clear
-667800 door B
-670600 where
+653600 where
+653650 clear
+653700 door B
+653950 heal
+654200 heal
+654450 heal
+654700 heal
+654950 heal
+655200 heal
+655450 heal
+655700 heal
+655950 heal
+656100 fight
+656250 heal
+656350 fight
+656500 heal
+656600 fight
+656750 heal
+656850 fight
+657000 heal
+657100 fight
+657250 heal
+657350 fight
+657500 heal
+657600 fight
+657750 heal
+657850 fight
+658000 heal
+658100 fight
+658250 heal
+658350 fight
+658500 heal
+658600 fight
+658750 heal
+658850 fight
+659000 heal
+659100 fight
+659250 heal
+659350 fight
+659500 heal
+659600 fight
+659750 heal
+659850 fight
+660000 heal
+660100 fight
+660250 heal
+660350 fight
+660500 heal
+660600 fight
+660750 heal
+660850 fight
+661000 heal
+661100 fight
+661250 heal
+661350 fight
+661500 heal
+661600 fight
+661750 heal
+661850 fight
+662000 heal
+662100 fight
+662250 heal
+662350 fight
+662500 heal
+662600 fight
+662750 heal
+662850 fight
+663000 heal
+663100 where
+663150 clear
+663200 door B
+663450 heal
+663700 heal
+663950 heal
+664200 heal
+664450 heal
+664700 heal
+664950 heal
+665200 heal
+665450 heal
+665600 walk 3200 1 -7000
+668600 where
+668700 fight
+668850 heal
+668950 fight
+669100 heal
+669200 fight
+669350 heal
+669450 fight
+669600 heal
+669700 fight
+669850 heal
+669950 fight
+670100 heal
+670200 fight
+670350 heal
+670450 fight
+670600 heal
 670700 fight
 670850 heal
 670950 fight
@@ -2551,30 +2523,10 @@
 674350 heal
 674450 fight
 674600 heal
-674700 fight
-674850 heal
-674950 fight
-675100 heal
-675200 fight
-675350 heal
-675450 fight
-675600 heal
-675700 fight
-675850 heal
-675950 fight
-676100 heal
-676200 fight
-676350 heal
-676450 fight
-676600 heal
-676700 fight
-676850 heal
-676950 fight
-677100 heal
-677200 fight
-677350 heal
-677450 fight
-677600 heal
+674700 where
+674750 clear
+674800 door B
+677600 where
 677700 fight
 677850 heal
 677950 fight
@@ -2659,63 +2611,77 @@
 687850 heal
 687950 fight
 688100 heal
-688200 where
-688250 clear
-688300 door B
-692000 where
-692100 pickup
-696000 where
-700000 fight
-700150 heal
-700250 fight
-700400 heal
-700500 where
-700550 clear
-700600 door A
-700850 heal
-701100 heal
-701350 heal
-701600 heal
-701850 heal
-702100 heal
-702350 heal
-702600 heal
-702850 heal
-703000 fight
-703150 heal
-703250 fight
-703400 heal
-703500 fight
-703650 heal
-703750 fight
-703900 heal
-704000 where
-704050 clear
-704100 door A
-704350 heal
-704600 heal
-704850 heal
-705100 heal
-705350 heal
-705600 heal
-705850 heal
-706100 heal
-706350 heal
-706500 fight
-706650 heal
-706750 fight
-706900 heal
+688200 fight
+688350 heal
+688450 fight
+688600 heal
+688700 fight
+688850 heal
+688950 fight
+689100 heal
+689200 fight
+689350 heal
+689450 fight
+689600 heal
+689700 fight
+689850 heal
+689950 fight
+690100 heal
+690200 fight
+690350 heal
+690450 fight
+690600 heal
+690700 fight
+690850 heal
+690950 fight
+691100 heal
+691200 fight
+691350 heal
+691450 fight
+691600 heal
+691700 fight
+691850 heal
+691950 fight
+692100 heal
+692200 fight
+692350 heal
+692450 fight
+692600 heal
+692700 fight
+692850 heal
+692950 fight
+693100 heal
+693200 fight
+693350 heal
+693450 fight
+693600 heal
+693700 fight
+693850 heal
+693950 fight
+694100 heal
+694200 fight
+694350 heal
+694450 fight
+694600 heal
+694700 fight
+694850 heal
+694950 fight
+695100 heal
+695200 where
+695250 clear
+695300 door B
+699000 where
+699100 pickup
+703000 where
 707000 fight
 707150 heal
 707250 fight
 707400 heal
-707500 fight
-707650 heal
-707750 fight
-707900 heal
-708000 where
-708050 clear
-708100 door A
+707500 where
+707550 clear
+707600 door A
+707850 heal
+708100 heal
 708350 heal
 708600 heal
 708850 heal
@@ -2723,95 +2689,97 @@
 709350 heal
 709600 heal
 709850 heal
-710100 heal
-710350 heal
+710000 fight
+710150 heal
+710250 fight
+710400 heal
 710500 fight
 710650 heal
 710750 fight
 710900 heal
-711000 fight
-711150 heal
-711250 fight
-711400 heal
-711500 fight
-711650 heal
-711750 fight
-711900 heal
-712000 fight
-712150 heal
-712250 fight
-712400 heal
-712500 where
-712550 clear
-712600 door A
+711000 where
+711050 clear
+711100 door A
+711350 heal
+711600 heal
+711850 heal
+712100 heal
+712350 heal
+712600 heal
 712850 heal
 713100 heal
 713350 heal
-713600 heal
-713850 heal
-714100 heal
-714350 heal
-714600 heal
-714850 heal
-715000 fight
-715150 heal
-715250 fight
-715400 heal
-715500 fight
-715650 heal
-715750 fight
-715900 heal
-716000 fight
-716150 heal
-716250 fight
-716400 heal
-716500 fight
-716650 heal
-716750 fight
-716900 heal
-717000 where
-717050 clear
-717100 door A
+713500 fight
+713650 heal
+713750 fight
+713900 heal
+714000 fight
+714150 heal
+714250 fight
+714400 heal
+714500 fight
+714650 heal
+714750 fight
+714900 heal
+715000 where
+715050 clear
+715100 door A
+715350 heal
+715600 heal
+715850 heal
+716100 heal
+716350 heal
+716600 heal
+716850 heal
+717100 heal
 717350 heal
-717600 heal
-717850 heal
-718100 heal
-718350 heal
-718600 heal
-718850 heal
-719100 heal
-719350 heal
-719500 fight
-719650 heal
-719750 fight
-719900 heal
-720000 fight
-720150 heal
-720250 fight
-720400 heal
-720500 fight
-720650 heal
-720750 fight
-720900 heal
-721000 where
-721050 clear
-721100 door A
+717500 fight
+717650 heal
+717750 fight
+717900 heal
+718000 fight
+718150 heal
+718250 fight
+718400 heal
+718500 fight
+718650 heal
+718750 fight
+718900 heal
+719000 fight
+719150 heal
+719250 fight
+719400 heal
+719500 where
+719550 clear
+719600 door A
+719850 heal
+720100 heal
+720350 heal
+720600 heal
+720850 heal
+721100 heal
 721350 heal
 721600 heal
 721850 heal
-722100 heal
-722350 heal
-722600 heal
-722850 heal
-723100 heal
-723350 heal
+722000 fight
+722150 heal
+722250 fight
+722400 heal
+722500 fight
+722650 heal
+722750 fight
+722900 heal
+723000 fight
+723150 heal
+723250 fight
+723400 heal
 723500 fight
 723650 heal
 723750 fight
 723900 heal
 724000 where
 724050 clear
-724100 door B
+724100 door A
 724350 heal
 724600 heal
 724850 heal
@@ -2825,90 +2793,90 @@
 726650 heal
 726750 fight
 726900 heal
-727000 where
-727050 clear
-727100 door C
-727350 heal
-727600 heal
-727850 heal
-728100 heal
+727000 fight
+727150 heal
+727250 fight
+727400 heal
+727500 fight
+727650 heal
+727750 fight
+727900 heal
+728000 where
+728050 clear
+728100 door A
 728350 heal
 728600 heal
 728850 heal
 729100 heal
 729350 heal
-729500 fight
-729650 heal
-729750 fight
-729900 heal
-730000 where
-730050 clear
-730100 door C
+729600 heal
+729850 heal
+730100 heal
 730350 heal
-730600 heal
-730850 heal
-731100 heal
+730500 fight
+730650 heal
+730750 fight
+730900 heal
+731000 where
+731050 clear
+731100 door B
 731350 heal
 731600 heal
 731850 heal
 732100 heal
 732350 heal
-732500 fight
-732650 heal
-732750 fight
-732900 heal
-733000 where
-733050 clear
-733100 door B
+732600 heal
+732850 heal
+733100 heal
 733350 heal
-733600 heal
-733850 heal
-734100 heal
+733500 fight
+733650 heal
+733750 fight
+733900 heal
+734000 where
+734050 clear
+734100 door C
 734350 heal
 734600 heal
 734850 heal
 735100 heal
 735350 heal
-735500 fight
-735650 heal
-735750 fight
-735900 heal
-736000 where
-736050 clear
-736100 door A
+735600 heal
+735850 heal
+736100 heal
 736350 heal
-736600 heal
-736850 heal
-737100 heal
+736500 fight
+736650 heal
+736750 fight
+736900 heal
+737000 where
+737050 clear
+737100 door C
 737350 heal
 737600 heal
 737850 heal
 738100 heal
 738350 heal
-738500 fight
-738650 heal
-738750 fight
-738900 heal
-739000 where
-739050 clear
-739100 door B
+738600 heal
+738850 heal
+739100 heal
 739350 heal
-739600 heal
-739850 heal
-740100 heal
+739500 fight
+739650 heal
+739750 fight
+739900 heal
+740000 where
+740050 clear
+740100 door B
 740350 heal
 740600 heal
 740850 heal
 741100 heal
 741350 heal
-741500 fight
-741650 heal
-741750 fight
-741900 heal
-742000 fight
-742150 heal
-742250 fight
-742400 heal
+741600 heal
+741850 heal
+742100 heal
+742350 heal
 742500 fight
 742650 heal
 742750 fight
@@ -2925,183 +2893,185 @@
 744850 heal
 745100 heal
 745350 heal
-745500 where
+745500 fight
+745650 heal
+745750 fight
+745900 heal
+746000 where
+746050 clear
+746100 door B
+746350 heal
+746600 heal
+746850 heal
+747100 heal
+747350 heal
+747600 heal
+747850 heal
+748100 heal
+748350 heal
+748500 fight
+748650 heal
+748750 fight
+748900 heal
+749000 fight
+749150 heal
+749250 fight
+749400 heal
+749500 fight
+749650 heal
+749750 fight
+749900 heal
 750000 where
-750100 use PROF_VEL
-755000 where
-760000 fight
-760150 heal
-760250 fight
-760400 heal
-760500 where
-760550 clear
-760600 door A
-760850 heal
-761100 heal
-761350 heal
-761600 heal
-761850 heal
-762100 heal
-762350 heal
-762600 heal
-762850 heal
-763000 fight
-763150 heal
-763250 fight
-763400 heal
-763500 where
-763550 clear
-763600 door B
-763850 heal
-764100 heal
-764350 heal
-764600 heal
-764850 heal
-765100 heal
-765350 heal
-765600 heal
-765850 heal
-766000 fight
-766150 heal
-766250 fight
-766400 heal
-766500 where
-766550 clear
-766600 door A
-766850 heal
-767100 heal
-767350 heal
-767600 heal
+750050 clear
+750100 door A
+750350 heal
+750600 heal
+750850 heal
+751100 heal
+751350 heal
+751600 heal
+751850 heal
+752100 heal
+752350 heal
+752500 where
+757000 where
+757100 use PROF_VEL
+762000 where
+767000 fight
+767150 heal
+767250 fight
+767400 heal
+767500 where
+767550 clear
+767600 door A
 767850 heal
 768100 heal
 768350 heal
 768600 heal
 768850 heal
-769000 fight
-769150 heal
-769250 fight
-769400 heal
-769500 where
-769550 clear
-769600 door B
+769100 heal
+769350 heal
+769600 heal
 769850 heal
-770100 heal
-770350 heal
-770600 heal
+770000 fight
+770150 heal
+770250 fight
+770400 heal
+770500 where
+770550 clear
+770600 door B
 770850 heal
 771100 heal
 771350 heal
 771600 heal
 771850 heal
-772000 fight
-772150 heal
-772250 fight
-772400 heal
-772500 where
-772550 clear
-772600 door A
+772100 heal
+772350 heal
+772600 heal
 772850 heal
-773100 heal
-773350 heal
-773600 heal
+773000 fight
+773150 heal
+773250 fight
+773400 heal
+773500 where
+773550 clear
+773600 door A
 773850 heal
 774100 heal
 774350 heal
 774600 heal
 774850 heal
-775000 fight
-775150 heal
-775250 fight
-775400 heal
-775500 where
-775550 clear
-775600 door C
+775100 heal
+775350 heal
+775600 heal
 775850 heal
-776100 heal
-776350 heal
-776600 heal
+776000 fight
+776150 heal
+776250 fight
+776400 heal
+776500 where
+776550 clear
+776600 door B
 776850 heal
 777100 heal
 777350 heal
 777600 heal
 777850 heal
-778000 fight
-778150 heal
-778250 fight
-778400 heal
-778500 where
-778550 clear
-778600 door B
+778100 heal
+778350 heal
+778600 heal
 778850 heal
-779100 heal
-779350 heal
-779600 heal
+779000 fight
+779150 heal
+779250 fight
+779400 heal
+779500 where
+779550 clear
+779600 door A
 779850 heal
 780100 heal
 780350 heal
 780600 heal
 780850 heal
-781000 fight
-781150 heal
-781250 fight
-781400 heal
-781500 where
-781550 clear
-781600 door A
+781100 heal
+781350 heal
+781600 heal
 781850 heal
-782100 heal
-782350 heal
-782600 heal
+782000 fight
+782150 heal
+782250 fight
+782400 heal
+782500 where
+782550 clear
+782600 door C
 782850 heal
 783100 heal
 783350 heal
 783600 heal
 783850 heal
-784000 fight
-784150 heal
-784250 fight
-784400 heal
-784500 where
-784550 clear
-784600 door B
+784100 heal
+784350 heal
+784600 heal
 784850 heal
-785100 heal
-785350 heal
-785600 heal
+785000 fight
+785150 heal
+785250 fight
+785400 heal
+785500 where
+785550 clear
+785600 door B
 785850 heal
 786100 heal
 786350 heal
 786600 heal
 786850 heal
-787000 fight
-787150 heal
-787250 fight
-787400 heal
-787500 where
-787550 clear
-787600 door D
+787100 heal
+787350 heal
+787600 heal
 787850 heal
-788100 heal
-788350 heal
-788600 heal
+788000 fight
+788150 heal
+788250 fight
+788400 heal
+788500 where
+788550 clear
+788600 door A
 788850 heal
 789100 heal
 789350 heal
 789600 heal
 789850 heal
-790000 fight
-790150 heal
-790250 fight
-790400 heal
-790500 fight
-790650 heal
-790750 fight
-790900 heal
-791000 where
-791050 clear
-791100 door B
-791350 heal
-791600 heal
+790100 heal
+790350 heal
+790600 heal
+790850 heal
+791000 fight
+791150 heal
+791250 fight
+791400 heal
+791500 where
+791550 clear
+791600 door B
 791850 heal
 792100 heal
 792350 heal
@@ -3109,21 +3079,17 @@
 792850 heal
 793100 heal
 793350 heal
-793500 fight
-793650 heal
-793750 fight
-793900 heal
+793600 heal
+793850 heal
 794000 fight
 794150 heal
 794250 fight
 794400 heal
-794500 fight
-794650 heal
-794750 fight
-794900 heal
-795000 where
-795050 clear
-795100 door C
+794500 where
+794550 clear
+794600 door D
+794850 heal
+795100 heal
 795350 heal
 795600 heal
 795850 heal
@@ -3131,8 +3097,10 @@
 796350 heal
 796600 heal
 796850 heal
-797100 heal
-797350 heal
+797000 fight
+797150 heal
+797250 fight
+797400 heal
 797500 fight
 797650 heal
 797750 fight
@@ -3157,11 +3125,13 @@
 801150 heal
 801250 fight
 801400 heal
-801500 where
-801550 clear
-801600 door B
-801850 heal
-802100 heal
+801500 fight
+801650 heal
+801750 fight
+801900 heal
+802000 where
+802050 clear
+802100 door C
 802350 heal
 802600 heal
 802850 heal
@@ -3169,17 +3139,15 @@
 803350 heal
 803600 heal
 803850 heal
-804000 fight
-804150 heal
-804250 fight
-804400 heal
+804100 heal
+804350 heal
 804500 fight
 804650 heal
 804750 fight
 804900 heal
 805000 where
 805050 clear
-805100 door C
+805100 door B
 805350 heal
 805600 heal
 805850 heal
@@ -3199,7 +3167,7 @@
 808400 heal
 808500 where
 808550 clear
-808600 door A
+808600 door B
 808850 heal
 809100 heal
 809350 heal
@@ -3219,7 +3187,7 @@
 811900 heal
 812000 where
 812050 clear
-812100 door A
+812100 door C
 812350 heal
 812600 heal
 812850 heal
@@ -3233,11 +3201,13 @@
 814650 heal
 814750 fight
 814900 heal
-815000 where
-815050 clear
-815100 door C
-815350 heal
-815600 heal
+815000 fight
+815150 heal
+815250 fight
+815400 heal
+815500 where
+815550 clear
+815600 door A
 815850 heal
 816100 heal
 816350 heal
@@ -3245,51 +3215,51 @@
 816850 heal
 817100 heal
 817350 heal
-817500 fight
-817650 heal
-817750 fight
-817900 heal
-818000 where
-818050 clear
-818100 door A
-818350 heal
-818600 heal
-818850 heal
-819100 heal
+817600 heal
+817850 heal
+818000 fight
+818150 heal
+818250 fight
+818400 heal
+818500 fight
+818650 heal
+818750 fight
+818900 heal
+819000 where
+819050 clear
+819100 door A
 819350 heal
 819600 heal
 819850 heal
 820100 heal
 820350 heal
-820500 fight
-820650 heal
-820750 fight
-820900 heal
-821000 where
-821050 clear
-821100 door A
+820600 heal
+820850 heal
+821100 heal
 821350 heal
-821600 heal
-821850 heal
-822100 heal
+821500 fight
+821650 heal
+821750 fight
+821900 heal
+822000 where
+822050 clear
+822100 door C
 822350 heal
 822600 heal
 822850 heal
 823100 heal
 823350 heal
-823500 fight
-823650 heal
-823750 fight
-823900 heal
-824000 fight
-824150 heal
-824250 fight
-824400 heal
-824500 where
-824550 clear
-824600 door A
-824850 heal
-825100 heal
+823600 heal
+823850 heal
+824100 heal
+824350 heal
+824500 fight
+824650 heal
+824750 fight
+824900 heal
+825000 where
+825050 clear
+825100 door A
 825350 heal
 825600 heal
 825850 heal
@@ -3297,17 +3267,15 @@
 826350 heal
 826600 heal
 826850 heal
-827000 fight
-827150 heal
-827250 fight
-827400 heal
+827100 heal
+827350 heal
 827500 fight
 827650 heal
 827750 fight
 827900 heal
 828000 where
 828050 clear
-828100 door B
+828100 door A
 828350 heal
 828600 heal
 828850 heal
@@ -3321,11 +3289,13 @@
 830650 heal
 830750 fight
 830900 heal
-831000 where
-831050 clear
-831100 door A
-831350 heal
-831600 heal
+831000 fight
+831150 heal
+831250 fight
+831400 heal
+831500 where
+831550 clear
+831600 door A
 831850 heal
 832100 heal
 832350 heal
@@ -3333,239 +3303,248 @@
 832850 heal
 833100 heal
 833350 heal
-833500 fight
-833650 heal
-833750 fight
-833900 heal
-834000 where
-834050 clear
-834100 door A
-834350 heal
-834600 heal
-834850 heal
-835100 heal
+833600 heal
+833850 heal
+834000 fight
+834150 heal
+834250 fight
+834400 heal
+834500 fight
+834650 heal
+834750 fight
+834900 heal
+835000 where
+835050 clear
+835100 door B
 835350 heal
 835600 heal
 835850 heal
 836100 heal
 836350 heal
-836500 fight
-836650 heal
-836750 fight
-836900 heal
-837000 where
-837050 clear
-837100 door A
+836600 heal
+836850 heal
+837100 heal
 837350 heal
-837600 heal
-837850 heal
-838100 heal
+837500 fight
+837650 heal
+837750 fight
+837900 heal
+838000 where
+838050 clear
+838100 door A
 838350 heal
 838600 heal
 838850 heal
 839100 heal
 839350 heal
-839500 fight
-839650 heal
-839750 fight
-839900 heal
-840000 where
-840050 clear
-840100 door B
+839600 heal
+839850 heal
+840100 heal
 840350 heal
-840600 heal
-840850 heal
-841100 heal
+840500 fight
+840650 heal
+840750 fight
+840900 heal
+841000 where
+841050 clear
+841100 door A
 841350 heal
 841600 heal
 841850 heal
 842100 heal
 842350 heal
-842500 fight
-842650 heal
-842750 fight
-842900 heal
-843000 where
-843050 clear
-843100 door A
+842600 heal
+842850 heal
+843100 heal
 843350 heal
-843600 heal
-843850 heal
-844100 heal
+843500 fight
+843650 heal
+843750 fight
+843900 heal
+844000 where
+844050 clear
+844100 door A
 844350 heal
 844600 heal
 844850 heal
 845100 heal
 845350 heal
-845500 fight
-845650 heal
-845750 fight
-845900 heal
-846000 where
-846050 clear
-846100 door A
+845600 heal
+845850 heal
+846100 heal
 846350 heal
-846600 heal
-846850 heal
-847100 heal
+846500 fight
+846650 heal
+846750 fight
+846900 heal
+847000 where
+847050 clear
+847100 door B
 847350 heal
 847600 heal
 847850 heal
 848100 heal
 848350 heal
-848500 fight
-848650 heal
-848750 fight
-848900 heal
-849000 where
-849050 clear
-849100 door B
+848600 heal
+848850 heal
+849100 heal
 849350 heal
-849600 heal
-849850 heal
-850100 heal
+849500 fight
+849650 heal
+849750 fight
+849900 heal
+850000 where
+850050 clear
+850100 door A
 850350 heal
 850600 heal
 850850 heal
 851100 heal
 851350 heal
-851500 fight
-851650 heal
-851750 fight
-851900 heal
-852000 where
-852050 clear
-852100 door A
+851600 heal
+851850 heal
+852100 heal
 852350 heal
-852600 heal
-852850 heal
-853100 heal
+852500 fight
+852650 heal
+852750 fight
+852900 heal
+853000 where
+853050 clear
+853100 door A
 853350 heal
 853600 heal
 853850 heal
 854100 heal
 854350 heal
-854500 fight
-854650 heal
-854750 fight
-854900 heal
-855000 where
-855050 clear
-855100 door B
+854600 heal
+854850 heal
+855100 heal
 855350 heal
-855600 heal
-855850 heal
-856100 heal
+855500 fight
+855650 heal
+855750 fight
+855900 heal
+856000 where
+856050 clear
+856100 door B
 856350 heal
 856600 heal
 856850 heal
 857100 heal
 857350 heal
-857500 fight
-857650 heal
-857750 fight
-857900 heal
-858000 where
-858050 clear
-858100 door B
+857600 heal
+857850 heal
+858100 heal
 858350 heal
-858600 heal
-858850 heal
-859100 heal
+858500 fight
+858650 heal
+858750 fight
+858900 heal
+859000 where
+859050 clear
+859100 door A
 859350 heal
 859600 heal
 859850 heal
 860100 heal
 860350 heal
-860500 fight
-860650 heal
-860750 fight
-860900 heal
-861000 where
-861050 clear
-861100 door B
+860600 heal
+860850 heal
+861100 heal
 861350 heal
-861600 heal
-861850 heal
-862100 heal
+861500 fight
+861650 heal
+861750 fight
+861900 heal
+862000 where
+862050 clear
+862100 door B
 862350 heal
 862600 heal
 862850 heal
 863100 heal
 863350 heal
-863500 fight
-863650 heal
-863750 fight
-863900 heal
-864000 fight
-864150 heal
-864250 fight
-864400 heal
+863600 heal
+863850 heal
+864100 heal
+864350 heal
 864500 fight
 864650 heal
 864750 fight
 864900 heal
-865000 fight
-865150 heal
-865250 fight
-865400 heal
-865500 fight
-865650 heal
-865750 fight
-865900 heal
-866000 fight
-866150 heal
-866250 fight
-866400 heal
-866500 fight
-866650 heal
-866750 fight
-866900 heal
-867000 fight
-867150 heal
-867250 fight
-867400 heal
+865000 where
+865050 clear
+865100 door B
+865350 heal
+865600 heal
+865850 heal
+866100 heal
+866350 heal
+866600 heal
+866850 heal
+867100 heal
+867350 heal
 867500 fight
 867650 heal
 867750 fight
 867900 heal
-868000 fight
-868150 heal
-868250 fight
-868400 heal
-868500 fight
-868650 heal
-868750 fight
-868900 heal
-869000 fight
-869150 heal
-869250 fight
-869400 heal
-869500 fight
-869650 heal
-869750 fight
-869900 heal
-870000 fight
-870150 heal
-870250 fight
-870400 heal
+868000 where
+868050 clear
+868100 door B
+868350 heal
+868600 heal
+868850 heal
+869100 heal
+869350 heal
+869600 heal
+869850 heal
+870100 heal
+870350 heal
 870500 fight
 870650 heal
 870750 fight
 870900 heal
-871000 where
-871050 clear
-871100 door A
-871350 heal
-871600 heal
-871850 heal
-872100 heal
-872350 heal
-872600 heal
-872850 heal
-873100 heal
-873350 heal
-875800 use MAYOR
+871000 fight
+871150 heal
+871250 fight
+871400 heal
+871500 fight
+871650 heal
+871750 fight
+871900 heal
+872000 fight
+872150 heal
+872250 fight
+872400 heal
+872500 fight
+872650 heal
+872750 fight
+872900 heal
+873000 fight
+873150 heal
+873250 fight
+873400 heal
+873500 fight
+873650 heal
+873750 fight
+873900 heal
+874000 fight
+874150 heal
+874250 fight
+874400 heal
+874500 fight
+874650 heal
+874750 fight
+874900 heal
+875000 fight
+875150 heal
+875250 fight
+875400 heal
+875500 fight
+875650 heal
+875750 fight
+875900 heal
 876000 fight
 876150 heal
 876250 fight
@@ -3582,46 +3561,19 @@
 877650 heal
 877750 fight
 877900 heal
-878000 fight
-878150 heal
-878250 fight
-878400 heal
-878500 fight
-878650 heal
-878750 fight
-878900 heal
-879000 fight
-879150 heal
-879250 fight
-879400 heal
-879500 fight
-879650 heal
-879750 fight
-879900 heal
-880000 fight
-880150 heal
-880250 fight
-880400 heal
-880500 fight
-880650 heal
-880750 fight
-880900 heal
-881000 fight
-881150 heal
-881250 fight
-881400 heal
-881500 fight
-881650 heal
-881750 fight
-881900 heal
-882000 fight
-882150 heal
-882250 fight
-882400 heal
-882500 fight
-882650 heal
-882750 fight
-882900 heal
+878000 where
+878050 clear
+878100 door A
+878350 heal
+878600 heal
+878850 heal
+879100 heal
+879350 heal
+879600 heal
+879850 heal
+880100 heal
+880350 heal
+882800 use MAYOR
 883000 fight
 883150 heal
 883250 fight
@@ -3646,245 +3598,263 @@
 885650 heal
 885750 fight
 885900 heal
-886000 where
-886100 pickup
+886000 fight
+886150 heal
+886250 fight
+886400 heal
+886500 fight
+886650 heal
+886750 fight
+886900 heal
+887000 fight
+887150 heal
+887250 fight
+887400 heal
+887500 fight
+887650 heal
+887750 fight
+887900 heal
 888000 fight
 888150 heal
 888250 fight
 888400 heal
-888500 where
-888550 clear
-888600 door B
-888850 heal
-889100 heal
-889350 heal
-889600 heal
-889850 heal
-890100 heal
-890350 heal
-890600 heal
-890850 heal
+888500 fight
+888650 heal
+888750 fight
+888900 heal
+889000 fight
+889150 heal
+889250 fight
+889400 heal
+889500 fight
+889650 heal
+889750 fight
+889900 heal
+890000 fight
+890150 heal
+890250 fight
+890400 heal
+890500 fight
+890650 heal
+890750 fight
+890900 heal
 891000 fight
 891150 heal
 891250 fight
 891400 heal
-891500 where
-891550 clear
-891600 door B
-891850 heal
-892100 heal
-892350 heal
-892600 heal
-892850 heal
-893100 heal
-893350 heal
-893600 heal
-893850 heal
-894000 fight
-894150 heal
-894250 fight
-894400 heal
-894500 where
-894550 clear
-894600 door A
-894850 heal
-895100 heal
-895350 heal
-895600 heal
+891500 fight
+891650 heal
+891750 fight
+891900 heal
+892000 fight
+892150 heal
+892250 fight
+892400 heal
+892500 fight
+892650 heal
+892750 fight
+892900 heal
+893000 where
+893100 pickup
+895000 fight
+895150 heal
+895250 fight
+895400 heal
+895500 where
+895550 clear
+895600 door B
 895850 heal
 896100 heal
 896350 heal
 896600 heal
 896850 heal
-897000 fight
-897150 heal
-897250 fight
-897400 heal
-897500 where
-897550 clear
-897600 door A
+897100 heal
+897350 heal
+897600 heal
 897850 heal
-898100 heal
-898350 heal
-898600 heal
+898000 fight
+898150 heal
+898250 fight
+898400 heal
+898500 where
+898550 clear
+898600 door B
 898850 heal
 899100 heal
 899350 heal
 899600 heal
 899850 heal
-900000 fight
-900150 heal
-900250 fight
-900400 heal
-900500 where
-900550 clear
-900600 door C
+900100 heal
+900350 heal
+900600 heal
 900850 heal
-901100 heal
-901350 heal
-901600 heal
+901000 fight
+901150 heal
+901250 fight
+901400 heal
+901500 where
+901550 clear
+901600 door A
 901850 heal
 902100 heal
 902350 heal
 902600 heal
 902850 heal
-903000 fight
-903150 heal
-903250 fight
-903400 heal
-903500 where
-903550 clear
-903600 door B
+903100 heal
+903350 heal
+903600 heal
 903850 heal
-904100 heal
-904350 heal
-904600 heal
+904000 fight
+904150 heal
+904250 fight
+904400 heal
+904500 where
+904550 clear
+904600 door A
 904850 heal
 905100 heal
 905350 heal
 905600 heal
 905850 heal
-906000 fight
-906150 heal
-906250 fight
-906400 heal
-906500 where
-906550 clear
-906600 door A
+906100 heal
+906350 heal
+906600 heal
 906850 heal
-907100 heal
-907350 heal
-907600 heal
+907000 fight
+907150 heal
+907250 fight
+907400 heal
+907500 where
+907550 clear
+907600 door C
 907850 heal
 908100 heal
 908350 heal
 908600 heal
 908850 heal
-909000 fight
-909150 heal
-909250 fight
-909400 heal
-909500 where
-909550 clear
-909600 door A
+909100 heal
+909350 heal
+909600 heal
 909850 heal
-910100 heal
-910350 heal
-910600 heal
+910000 fight
+910150 heal
+910250 fight
+910400 heal
+910500 where
+910550 clear
+910600 door B
 910850 heal
 911100 heal
 911350 heal
 911600 heal
 911850 heal
-912000 fight
-912150 heal
-912250 fight
-912400 heal
-912500 where
-912550 clear
-912600 door C
+912100 heal
+912350 heal
+912600 heal
 912850 heal
-913100 heal
-913350 heal
-913600 heal
+913000 fight
+913150 heal
+913250 fight
+913400 heal
+913500 where
+913550 clear
+913600 door A
 913850 heal
 914100 heal
 914350 heal
 914600 heal
 914850 heal
-915000 fight
-915150 heal
-915250 fight
-915400 heal
-915500 where
-915550 clear
-915600 door B
+915100 heal
+915350 heal
+915600 heal
 915850 heal
-916100 heal
-916350 heal
-916600 heal
+916000 fight
+916150 heal
+916250 fight
+916400 heal
+916500 where
+916550 clear
+916600 door A
 916850 heal
 917100 heal
 917350 heal
 917600 heal
 917850 heal
-918000 fight
-918150 heal
-918250 fight
-918400 heal
-918500 where
-918550 clear
-918600 door A
+918100 heal
+918350 heal
+918600 heal
 918850 heal
-919100 heal
-919350 heal
-919600 heal
+919000 fight
+919150 heal
+919250 fight
+919400 heal
+919500 where
+919550 clear
+919600 door C
 919850 heal
 920100 heal
 920350 heal
 920600 heal
 920850 heal
-921000 fight
-921150 heal
-921250 fight
-921400 heal
-921500 where
-921550 clear
-921600 door B
+921100 heal
+921350 heal
+921600 heal
 921850 heal
-922100 heal
-922350 heal
-922600 heal
+922000 fight
+922150 heal
+922250 fight
+922400 heal
+922500 where
+922550 clear
+922600 door B
 922850 heal
 923100 heal
 923350 heal
 923600 heal
 923850 heal
-924000 fight
-924150 heal
-924250 fight
-924400 heal
-924500 where
-924550 clear
-924600 door C
+924100 heal
+924350 heal
+924600 heal
 924850 heal
-925100 heal
-925350 heal
-925600 heal
+925000 fight
+925150 heal
+925250 fight
+925400 heal
+925500 where
+925550 clear
+925600 door A
 925850 heal
 926100 heal
 926350 heal
 926600 heal
 926850 heal
-927000 fight
-927150 heal
-927250 fight
-927400 heal
-927500 where
-927550 clear
-927600 door A
+927100 heal
+927350 heal
+927600 heal
 927850 heal
-928100 heal
-928350 heal
-928600 heal
+928000 fight
+928150 heal
+928250 fight
+928400 heal
+928500 where
+928550 clear
+928600 door B
 928850 heal
 929100 heal
 929350 heal
 929600 heal
 929850 heal
-930000 fight
-930150 heal
-930250 fight
-930400 heal
-930500 fight
-930650 heal
-930750 fight
-930900 heal
-931000 where
-931050 clear
-931100 door B
-931350 heal
-931600 heal
+930100 heal
+930350 heal
+930600 heal
+930850 heal
+931000 fight
+931150 heal
+931250 fight
+931400 heal
+931500 where
+931550 clear
+931600 door C
 931850 heal
 932100 heal
 932350 heal
@@ -3892,17 +3862,15 @@
 932850 heal
 933100 heal
 933350 heal
-933500 fight
-933650 heal
-933750 fight
-933900 heal
+933600 heal
+933850 heal
 934000 fight
 934150 heal
 934250 fight
 934400 heal
 934500 where
 934550 clear
-934600 door B
+934600 door A
 934850 heal
 935100 heal
 935350 heal
@@ -3920,128 +3888,120 @@
 937650 heal
 937750 fight
 937900 heal
-938000 fight
-938150 heal
-938250 fight
-938400 heal
-938500 fight
-938650 heal
-938750 fight
-938900 heal
-939000 fight
-939150 heal
-939250 fight
-939400 heal
-939500 fight
-939650 heal
-939750 fight
-939900 heal
-940000 fight
-940150 heal
-940250 fight
-940400 heal
-940500 pickup
-942000 pickup
-943500 pickup
-945000 where
-945100 door B
-945350 heal
-945600 heal
-945850 heal
-946100 heal
-946350 heal
-946600 heal
-946850 heal
-947100 heal
-947350 heal
-947500 fight
-947650 heal
-947750 fight
-947900 heal
-948000 fight
-948150 heal
-948250 fight
-948400 heal
-948500 fight
-948650 heal
-948750 fight
-948900 heal
-949000 fight
-949150 heal
-949250 fight
-949400 heal
-949500 fight
-949650 heal
-949750 fight
-949900 heal
-950000 fight
-950150 heal
-950250 fight
-950400 heal
-950500 fight
-950650 heal
-950750 fight
-950900 heal
-951000 where
-951050 clear
-951100 door A
-951350 heal
-951600 heal
-951850 heal
-952100 heal
+938000 where
+938050 clear
+938100 door B
+938350 heal
+938600 heal
+938850 heal
+939100 heal
+939350 heal
+939600 heal
+939850 heal
+940100 heal
+940350 heal
+940500 fight
+940650 heal
+940750 fight
+940900 heal
+941000 fight
+941150 heal
+941250 fight
+941400 heal
+941500 where
+941550 clear
+941600 door B
+941850 heal
+942100 heal
+942350 heal
+942600 heal
+942850 heal
+943100 heal
+943350 heal
+943600 heal
+943850 heal
+944000 fight
+944150 heal
+944250 fight
+944400 heal
+944500 fight
+944650 heal
+944750 fight
+944900 heal
+945000 fight
+945150 heal
+945250 fight
+945400 heal
+945500 fight
+945650 heal
+945750 fight
+945900 heal
+946000 fight
+946150 heal
+946250 fight
+946400 heal
+946500 fight
+946650 heal
+946750 fight
+946900 heal
+947000 fight
+947150 heal
+947250 fight
+947400 heal
+947500 pickup
+949000 pickup
+950500 pickup
+952000 where
+952100 door B
 952350 heal
 952600 heal
 952850 heal
 953100 heal
 953350 heal
-953500 fight
-953650 heal
-953750 fight
-953900 heal
-954000 fight
-954150 heal
-954250 fight
-954400 heal
+953600 heal
+953850 heal
+954100 heal
+954350 heal
 954500 fight
 954650 heal
 954750 fight
 954900 heal
-955000 where
-955050 clear
-955100 door B
-955350 heal
-955600 heal
-955850 heal
-956100 heal
-956350 heal
-956600 heal
-956850 heal
-957100 heal
-957350 heal
+955000 fight
+955150 heal
+955250 fight
+955400 heal
+955500 fight
+955650 heal
+955750 fight
+955900 heal
+956000 fight
+956150 heal
+956250 fight
+956400 heal
+956500 fight
+956650 heal
+956750 fight
+956900 heal
+957000 fight
+957150 heal
+957250 fight
+957400 heal
 957500 fight
 957650 heal
 957750 fight
 957900 heal
-958000 fight
-958150 heal
-958250 fight
-958400 heal
-958500 fight
-958650 heal
-958750 fight
-958900 heal
-959000 fight
-959150 heal
-959250 fight
-959400 heal
-959500 fight
-959650 heal
-959750 fight
-959900 heal
-960000 fight
-960150 heal
-960250 fight
-960400 heal
+958000 where
+958050 clear
+958100 door A
+958350 heal
+958600 heal
+958850 heal
+959100 heal
+959350 heal
+959600 heal
+959850 heal
+960100 heal
+960350 heal
 960500 fight
 960650 heal
 960750 fight
@@ -4054,13 +4014,11 @@
 961650 heal
 961750 fight
 961900 heal
-962000 fight
-962150 heal
-962250 fight
-962400 heal
-962500 where
-962550 clear
-962600 door C
+962000 where
+962050 clear
+962100 door B
+962350 heal
+962600 heal
 962850 heal
 963100 heal
 963350 heal
@@ -4068,8 +4026,10 @@
 963850 heal
 964100 heal
 964350 heal
-964600 heal
-964850 heal
+964500 fight
+964650 heal
+964750 fight
+964900 heal
 965000 fight
 965150 heal
 965250 fight
@@ -4090,50 +4050,59 @@
 967150 heal
 967250 fight
 967400 heal
-967500 where
-967550 clear
-967600 door A
-967850 heal
-968100 heal
-968350 heal
-968600 heal
-968850 heal
-969100 heal
-969350 heal
-969600 heal
+967500 fight
+967650 heal
+967750 fight
+967900 heal
+968000 fight
+968150 heal
+968250 fight
+968400 heal
+968500 fight
+968650 heal
+968750 fight
+968900 heal
+969000 fight
+969150 heal
+969250 fight
+969400 heal
+969500 where
+969550 clear
+969600 door C
 969850 heal
-970000 fight
-970150 heal
-970250 fight
-970400 heal
-970500 fight
-970650 heal
-970750 fight
-970900 heal
-971000 fight
-971150 heal
-971250 fight
-971400 heal
+970100 heal
+970350 heal
+970600 heal
+970850 heal
+971100 heal
+971350 heal
+971600 heal
 971850 heal
-972100 heal
-972350 heal
-972600 heal
-972850 heal
-973100 heal
-973350 heal
-973600 heal
-973850 heal
+972000 fight
+972150 heal
+972250 fight
+972400 heal
+972500 fight
+972650 heal
+972750 fight
+972900 heal
+973000 fight
+973150 heal
+973250 fight
+973400 heal
+973500 fight
+973650 heal
+973750 fight
+973900 heal
 974000 fight
 974150 heal
 974250 fight
 974400 heal
-974500 fight
-974650 heal
-974750 fight
-974900 heal
-975000 where
-975050 clear
-975100 door A
+974500 where
+974550 clear
+974600 door A
+974850 heal
+975100 heal
 975350 heal
 975600 heal
 975850 heal
@@ -4141,53 +4110,52 @@
 976350 heal
 976600 heal
 976850 heal
-977100 heal
-977350 heal
-977500 where
-977700 use OLDVILL
-980000 answer 1
-986500 use CAPTAIN
-988000 answer 1
-989500 fight
-989650 heal
-989750 fight
-989900 heal
-990000 fight
-990150 heal
-990250 fight
-990400 heal
-990500 where
-990550 clear
-990600 door A
-990850 heal
-991100 heal
-991350 heal
-991600 heal
-991850 heal
-992100 heal
-992350 heal
-992600 heal
-992850 heal
-993000 fight
-993150 heal
-993250 fight
-993400 heal
-993500 fight
-993650 heal
-993750 fight
-993900 heal
-994000 where
-994050 clear
-994100 door B
-994350 heal
-994600 heal
-994850 heal
-995100 heal
-995350 heal
-995600 heal
-995850 heal
-996100 heal
-996350 heal
+977000 fight
+977150 heal
+977250 fight
+977400 heal
+977500 fight
+977650 heal
+977750 fight
+977900 heal
+978000 fight
+978150 heal
+978250 fight
+978400 heal
+978850 heal
+979100 heal
+979350 heal
+979600 heal
+979850 heal
+980100 heal
+980350 heal
+980600 heal
+980850 heal
+981000 fight
+981150 heal
+981250 fight
+981400 heal
+981500 fight
+981650 heal
+981750 fight
+981900 heal
+982000 where
+982050 clear
+982100 door A
+982350 heal
+982600 heal
+982850 heal
+983100 heal
+983350 heal
+983600 heal
+983850 heal
+984100 heal
+984350 heal
+984500 where
+984700 use OLDVILL
+987000 answer 1
+993500 use CAPTAIN
+995000 answer 1
 996500 fight
 996650 heal
 996750 fight
@@ -4196,13 +4164,11 @@
 997150 heal
 997250 fight
 997400 heal
-997500 fight
-997650 heal
-997750 fight
-997900 heal
-998000 where
-998050 clear
-998100 door B
+997500 where
+997550 clear
+997600 door A
+997850 heal
+998100 heal
 998350 heal
 998600 heal
 998850 heal
@@ -4210,43 +4176,43 @@
 999350 heal
 999600 heal
 999850 heal
-1000100 heal
-1000350 heal
+1000000 fight
+1000150 heal
+1000250 fight
+1000400 heal
 1000500 fight
 1000650 heal
 1000750 fight
 1000900 heal
-1001000 fight
-1001150 heal
-1001250 fight
-1001400 heal
-1001500 fight
-1001650 heal
-1001750 fight
-1001900 heal
-1002000 where
-1002050 clear
-1002100 door B
+1001000 where
+1001050 clear
+1001100 door B
+1001350 heal
+1001600 heal
+1001850 heal
+1002100 heal
 1002350 heal
 1002600 heal
 1002850 heal
 1003100 heal
 1003350 heal
-1003600 heal
-1003850 heal
-1004100 heal
-1004350 heal
+1003500 fight
+1003650 heal
+1003750 fight
+1003900 heal
+1004000 fight
+1004150 heal
+1004250 fight
+1004400 heal
 1004500 fight
 1004650 heal
 1004750 fight
 1004900 heal
-1005000 fight
-1005150 heal
-1005250 fight
-1005400 heal
-1005500 where
-1005550 clear
-1005600 door A
+1005000 where
+1005050 clear
+1005100 door B
+1005350 heal
+1005600 heal
 1005850 heal
 1006100 heal
 1006350 heal
@@ -4254,8 +4220,10 @@
 1006850 heal
 1007100 heal
 1007350 heal
-1007600 heal
-1007850 heal
+1007500 fight
+1007650 heal
+1007750 fight
+1007900 heal
 1008000 fight
 1008150 heal
 1008250 fight
@@ -4306,7 +4274,7 @@
 1015900 heal
 1016000 where
 1016050 clear
-1016100 door A
+1016100 door B
 1016350 heal
 1016600 heal
 1016850 heal
@@ -4326,7 +4294,7 @@
 1019400 heal
 1019500 where
 1019550 clear
-1019600 door B
+1019600 door A
 1019850 heal
 1020100 heal
 1020350 heal
@@ -4346,7 +4314,7 @@
 1022900 heal
 1023000 where
 1023050 clear
-1023100 door D
+1023100 door A
 1023350 heal
 1023600 heal
 1023850 heal
@@ -4386,7 +4354,7 @@
 1029900 heal
 1030000 where
 1030050 clear
-1030100 door C
+1030100 door D
 1030350 heal
 1030600 heal
 1030850 heal
@@ -4426,7 +4394,7 @@
 1036900 heal
 1037000 where
 1037050 clear
-1037100 door B
+1037100 door C
 1037350 heal
 1037600 heal
 1037850 heal
@@ -4446,7 +4414,7 @@
 1040400 heal
 1040500 where
 1040550 clear
-1040600 door C
+1040600 door B
 1040850 heal
 1041100 heal
 1041350 heal
@@ -4466,7 +4434,7 @@
 1043900 heal
 1044000 where
 1044050 clear
-1044100 door A
+1044100 door B
 1044350 heal
 1044600 heal
 1044850 heal
@@ -4476,62 +4444,54 @@
 1045850 heal
 1046100 heal
 1046350 heal
-# TownGate's bell, the code 3 2 1: a ring 47 to 91 ticks after the last,
-# the next digit's first 59 to 106 after the digit's last ring stops.
-1046700 spot 18
-1046798 spot 18
-1046860 spot 18
-1046977 spot 18
-1047039 spot 18
-1047156 spot 18
-1048000 fight
-1048150 heal
-1048250 fight
-1048400 heal
-1048500 fight
-1048650 heal
-1048750 fight
-1048900 heal
-1049000 where
-1049050 clear
-1049100 door B
+1046500 fight
+1046650 heal
+1046750 fight
+1046900 heal
+1047000 fight
+1047150 heal
+1047250 fight
+1047400 heal
+1047500 where
+1047550 clear
+1047600 door C
+1047850 heal
+1048100 heal
+1048350 heal
+1048600 heal
+1048850 heal
+1049100 heal
 1049350 heal
 1049600 heal
 1049850 heal
-1050100 heal
-1050350 heal
-1050600 heal
-1050850 heal
-1051100 heal
+1050000 fight
+1050150 heal
+1050250 fight
+1050400 heal
+1050500 fight
+1050650 heal
+1050750 fight
+1050900 heal
+1051000 where
+1051050 clear
+1051100 door A
 1051350 heal
-1051500 fight
-1051650 heal
-1051750 fight
-1051900 heal
-1052000 fight
-1052150 heal
-1052250 fight
-1052400 heal
-1052500 fight
-1052650 heal
-1052750 fight
-1052900 heal
-1053000 fight
-1053150 heal
-1053250 fight
-1053400 heal
-1053500 fight
-1053650 heal
-1053750 fight
-1053900 heal
-1054000 fight
-1054150 heal
-1054250 fight
-1054400 heal
-1054500 fight
-1054650 heal
-1054750 fight
-1054900 heal
+1051600 heal
+1051850 heal
+1052100 heal
+1052350 heal
+1052600 heal
+1052850 heal
+1053100 heal
+1053350 heal
+# TownGate's bell, the code 3 2 1: a ring 47 to 91 ticks after the last,
+# the next digit's first 59 to 106 after the digit's last ring stops.
+1053700 spot 18
+1053798 spot 18
+1053860 spot 18
+1053977 spot 18
+1054039 spot 18
+1054156 spot 18
 1055000 fight
 1055150 heal
 1055250 fight
@@ -4540,26 +4500,18 @@
 1055650 heal
 1055750 fight
 1055900 heal
-1056000 fight
-1056150 heal
-1056250 fight
-1056400 heal
-1056500 fight
-1056650 heal
-1056750 fight
-1056900 heal
-1057000 fight
-1057150 heal
-1057250 fight
-1057400 heal
-1057500 fight
-1057650 heal
-1057750 fight
-1057900 heal
-1058000 fight
-1058150 heal
-1058250 fight
-1058400 heal
+1056000 where
+1056050 clear
+1056100 door B
+1056350 heal
+1056600 heal
+1056850 heal
+1057100 heal
+1057350 heal
+1057600 heal
+1057850 heal
+1058100 heal
+1058350 heal
 1058500 fight
 1058650 heal
 1058750 fight
@@ -4576,19 +4528,50 @@
 1060150 heal
 1060250 fight
 1060400 heal
-1060500 pickup
-1062000 pickup
-1063500 where
-1063600 door A
-1063850 heal
-1064100 heal
-1064350 heal
-1064600 heal
-1064850 heal
-1065100 heal
-1065350 heal
-1065600 heal
-1065850 heal
+1060500 fight
+1060650 heal
+1060750 fight
+1060900 heal
+1061000 fight
+1061150 heal
+1061250 fight
+1061400 heal
+1061500 fight
+1061650 heal
+1061750 fight
+1061900 heal
+1062000 fight
+1062150 heal
+1062250 fight
+1062400 heal
+1062500 fight
+1062650 heal
+1062750 fight
+1062900 heal
+1063000 fight
+1063150 heal
+1063250 fight
+1063400 heal
+1063500 fight
+1063650 heal
+1063750 fight
+1063900 heal
+1064000 fight
+1064150 heal
+1064250 fight
+1064400 heal
+1064500 fight
+1064650 heal
+1064750 fight
+1064900 heal
+1065000 fight
+1065150 heal
+1065250 fight
+1065400 heal
+1065500 fight
+1065650 heal
+1065750 fight
+1065900 heal
 1066000 fight
 1066150 heal
 1066250 fight
@@ -4601,54 +4584,43 @@
 1067150 heal
 1067250 fight
 1067400 heal
-1067500 fight
-1067650 heal
-1067750 fight
-1067900 heal
-1068000 fight
-1068150 heal
-1068250 fight
-1068400 heal
-1068500 fight
-1068650 heal
-1068750 fight
-1068900 heal
-1069000 fight
-1069150 heal
-1069250 fight
-1069400 heal
-1069500 fight
-1069650 heal
-1069750 fight
-1069900 heal
-1070000 fight
-1070150 heal
-1070250 fight
-1070400 heal
-1070500 fight
-1070650 heal
-1070750 fight
-1070900 heal
-1071000 fight
-1071150 heal
-1071250 fight
-1071400 heal
-1071500 fight
-1071650 heal
-1071750 fight
-1071900 heal
-1072000 pickup
-1073500 where
-1073600 door C
-1073850 heal
-1074100 heal
-1074350 heal
-1074600 heal
-1074850 heal
-1075100 heal
-1075350 heal
-1075600 heal
-1075850 heal
+1067500 pickup
+1069000 pickup
+1070500 where
+1070600 door A
+1070850 heal
+1071100 heal
+1071350 heal
+1071600 heal
+1071850 heal
+1072100 heal
+1072350 heal
+1072600 heal
+1072850 heal
+1073000 fight
+1073150 heal
+1073250 fight
+1073400 heal
+1073500 fight
+1073650 heal
+1073750 fight
+1073900 heal
+1074000 fight
+1074150 heal
+1074250 fight
+1074400 heal
+1074500 fight
+1074650 heal
+1074750 fight
+1074900 heal
+1075000 fight
+1075150 heal
+1075250 fight
+1075400 heal
+1075500 fight
+1075650 heal
+1075750 fight
+1075900 heal
 1076000 fight
 1076150 heal
 1076250 fight
@@ -4661,192 +4633,88 @@
 1077150 heal
 1077250 fight
 1077400 heal
-1077500 where
-1077550 clear
-1077600 door B
-1077850 heal
-1078100 heal
-1078350 heal
-1078600 heal
-1078850 heal
-1079100 heal
-1079350 heal
-1079600 heal
-1079850 heal
-1080000 fight
-1080150 heal
-1080250 fight
-1080400 heal
-1080500 fight
-1080650 heal
-1080750 fight
-1080900 heal
-1081000 fight
-1081150 heal
-1081250 fight
-1081400 heal
-1081500 where
-1081550 clear
-1081600 door B
+1077500 fight
+1077650 heal
+1077750 fight
+1077900 heal
+1078000 fight
+1078150 heal
+1078250 fight
+1078400 heal
+1078500 fight
+1078650 heal
+1078750 fight
+1078900 heal
+1079000 pickup
+1080500 where
+1080600 door C
+1080850 heal
+1081100 heal
+1081350 heal
+1081600 heal
 1081850 heal
 1082100 heal
 1082350 heal
 1082600 heal
 1082850 heal
-1083100 heal
-1083350 heal
-1083600 heal
-1083850 heal
-1084000 use BOATMAN
-1086500 answer 1
-1092000 spot 18
-1096000 where
-1097000 where
-1098000 where
-1099000 where
-1100000 where
-1101000 where
-1102000 where
-1102300 fight
-1102450 heal
-1102350 heal
-1102400 heal
-1102500 heal
-1102550 fight
-1102700 heal
-1102600 heal
-1102650 heal
-1102750 heal
-1102800 fight
-1102950 heal
-1102850 heal
-1102900 heal
-1103000 heal
-1103050 fight
-1103200 heal
-1103100 heal
-1103150 heal
-1103250 heal
-1103300 fight
-1103450 heal
-1103350 heal
-1103400 heal
-1103500 heal
-1103550 fight
-1103700 heal
-1103600 heal
-1103650 heal
-1103750 heal
-1103800 fight
-1103950 heal
-1103850 heal
-1103900 heal
-1104000 heal
-1104050 fight
-1104200 heal
-1104100 heal
-1104150 heal
-1104250 heal
-1104300 fight
-1104450 heal
-1104350 heal
-1104400 heal
-1104500 heal
-1104550 fight
-1104700 heal
-1104600 heal
-1104650 heal
-1104750 heal
-1104800 fight
-1104950 heal
-1104850 heal
-1104900 heal
-1105000 heal
-1105050 fight
-1105200 heal
-1105100 heal
-1105150 heal
-1105250 heal
-1105300 fight
-1105450 heal
-1105350 heal
-1105400 heal
-1105500 heal
-1105550 fight
-1105700 heal
-1105600 heal
-1105650 heal
-1105750 heal
-1105800 fight
-1105950 heal
-1105850 heal
-1105900 heal
-1106000 heal
-1106050 fight
-1106200 heal
-1106100 heal
-1106150 heal
-1106250 heal
-1106300 fight
-1106450 heal
-1106350 heal
-1106400 heal
-1106500 heal
-1106550 fight
-1106700 heal
-1106600 heal
-1106650 heal
-1106750 heal
-1106800 fight
-1106950 heal
-1106850 heal
-1106900 heal
-1107000 heal
-1107050 fight
-1107200 heal
-1107100 heal
-1107150 heal
-1107250 heal
-1107300 fight
-1107450 heal
-1107350 heal
-1107400 heal
-1107500 heal
-1107550 fight
-1107700 heal
-1107600 heal
-1107650 heal
-1107750 heal
-1107800 fight
-1107950 heal
-1107850 heal
-1107900 heal
-1108000 heal
-1108050 fight
-1108200 heal
-1108100 heal
-1108150 heal
-1108250 heal
-1108300 fight
-1108450 heal
-1108350 heal
-1108400 heal
-1108500 heal
-1108550 fight
-1108700 heal
-1108600 heal
-1108650 heal
-1108750 heal
-1108800 fight
-1108950 heal
-1108850 heal
-1108900 heal
-1109000 heal
-1109050 fight
-1109200 heal
-1109100 heal
-1109150 heal
-1109250 heal
+1083000 fight
+1083150 heal
+1083250 fight
+1083400 heal
+1083500 fight
+1083650 heal
+1083750 fight
+1083900 heal
+1084000 fight
+1084150 heal
+1084250 fight
+1084400 heal
+1084500 where
+1084550 clear
+1084600 door B
+1084850 heal
+1085100 heal
+1085350 heal
+1085600 heal
+1085850 heal
+1086100 heal
+1086350 heal
+1086600 heal
+1086850 heal
+1087000 fight
+1087150 heal
+1087250 fight
+1087400 heal
+1087500 fight
+1087650 heal
+1087750 fight
+1087900 heal
+1088000 fight
+1088150 heal
+1088250 fight
+1088400 heal
+1088500 where
+1088550 clear
+1088600 door B
+1088850 heal
+1089100 heal
+1089350 heal
+1089600 heal
+1089850 heal
+1090100 heal
+1090350 heal
+1090600 heal
+1090850 heal
+1091000 use BOATMAN
+1093500 answer 1
+1099000 spot 18
+1103000 where
+1104000 where
+1105000 where
+1106000 where
+1107000 where
+1108000 where
+1109000 where
 1109300 fight
 1109450 heal
 1109350 heal
@@ -4857,112 +4725,180 @@
 1109600 heal
 1109650 heal
 1109750 heal
-1109800 where
-1109850 clear
-1109900 door B
-1111800 where
-1111900 door A
-1118150 heal
-1118400 heal
-1118650 heal
-1118900 heal
-1119150 heal
-1119400 heal
-1119650 heal
-1119900 heal
-1120150 heal
-1120300 fight
-1120450 heal
-1120350 heal
-1120400 heal
-1120500 heal
-1120550 fight
-1120700 heal
-1120600 heal
-1120650 heal
-1120750 heal
-1120800 fight
-1120950 heal
-1120850 heal
-1120900 heal
-1121000 heal
-1121050 fight
-1121200 heal
-1121100 heal
-1121150 heal
-1121250 heal
-1121300 fight
-1121450 heal
-1121350 heal
-1121400 heal
-1121500 heal
-1121550 fight
-1121700 heal
-1121600 heal
-1121650 heal
-1121750 heal
-1121800 fight
-1121950 heal
-1121850 heal
-1121900 heal
-1122000 heal
-1122050 fight
-1122200 heal
-1122100 heal
-1122150 heal
-1122250 heal
-1122300 fight
-1122450 heal
-1122350 heal
-1122400 heal
-1122500 heal
-1122550 fight
-1122700 heal
-1122600 heal
-1122650 heal
-1122750 heal
-1122800 fight
-1122950 heal
-1122850 heal
-1122900 heal
-1123000 heal
-1123050 fight
-1123200 heal
-1123100 heal
-1123150 heal
-1123250 heal
-1123300 fight
-1123450 heal
-1123350 heal
-1123400 heal
-1123500 heal
-1123550 fight
-1123700 heal
-1123600 heal
-1123650 heal
-1123750 heal
-1123800 fight
-1123950 heal
-1123850 heal
-1123900 heal
-1124000 heal
-1124050 fight
-1124200 heal
-1124100 heal
-1124150 heal
-1124250 heal
-1124300 pickup
-1125800 where
-1125900 door C
+1109800 fight
+1109950 heal
+1109850 heal
+1109900 heal
+1110000 heal
+1110050 fight
+1110200 heal
+1110100 heal
+1110150 heal
+1110250 heal
+1110300 fight
+1110450 heal
+1110350 heal
+1110400 heal
+1110500 heal
+1110550 fight
+1110700 heal
+1110600 heal
+1110650 heal
+1110750 heal
+1110800 fight
+1110950 heal
+1110850 heal
+1110900 heal
+1111000 heal
+1111050 fight
+1111200 heal
+1111100 heal
+1111150 heal
+1111250 heal
+1111300 fight
+1111450 heal
+1111350 heal
+1111400 heal
+1111500 heal
+1111550 fight
+1111700 heal
+1111600 heal
+1111650 heal
+1111750 heal
+1111800 fight
+1111950 heal
+1111850 heal
+1111900 heal
+1112000 heal
+1112050 fight
+1112200 heal
+1112100 heal
+1112150 heal
+1112250 heal
+1112300 fight
+1112450 heal
+1112350 heal
+1112400 heal
+1112500 heal
+1112550 fight
+1112700 heal
+1112600 heal
+1112650 heal
+1112750 heal
+1112800 fight
+1112950 heal
+1112850 heal
+1112900 heal
+1113000 heal
+1113050 fight
+1113200 heal
+1113100 heal
+1113150 heal
+1113250 heal
+1113300 fight
+1113450 heal
+1113350 heal
+1113400 heal
+1113500 heal
+1113550 fight
+1113700 heal
+1113600 heal
+1113650 heal
+1113750 heal
+1113800 fight
+1113950 heal
+1113850 heal
+1113900 heal
+1114000 heal
+1114050 fight
+1114200 heal
+1114100 heal
+1114150 heal
+1114250 heal
+1114300 fight
+1114450 heal
+1114350 heal
+1114400 heal
+1114500 heal
+1114550 fight
+1114700 heal
+1114600 heal
+1114650 heal
+1114750 heal
+1114800 fight
+1114950 heal
+1114850 heal
+1114900 heal
+1115000 heal
+1115050 fight
+1115200 heal
+1115100 heal
+1115150 heal
+1115250 heal
+1115300 fight
+1115450 heal
+1115350 heal
+1115400 heal
+1115500 heal
+1115550 fight
+1115700 heal
+1115600 heal
+1115650 heal
+1115750 heal
+1115800 fight
+1115950 heal
+1115850 heal
+1115900 heal
+1116000 heal
+1116050 fight
+1116200 heal
+1116100 heal
+1116150 heal
+1116250 heal
+1116300 fight
+1116450 heal
+1116350 heal
+1116400 heal
+1116500 heal
+1116550 fight
+1116700 heal
+1116600 heal
+1116650 heal
+1116750 heal
+1116800 where
+1116850 clear
+1116900 door B
+1118800 where
+1118900 door A
+1125150 heal
+1125400 heal
+1125650 heal
+1125900 heal
 1126150 heal
 1126400 heal
 1126650 heal
 1126900 heal
 1127150 heal
+1127300 fight
+1127450 heal
+1127350 heal
 1127400 heal
+1127500 heal
+1127550 fight
+1127700 heal
+1127600 heal
 1127650 heal
+1127750 heal
+1127800 fight
+1127950 heal
+1127850 heal
 1127900 heal
+1128000 heal
+1128050 fight
+1128200 heal
+1128100 heal
 1128150 heal
+1128250 heal
 1128300 fight
 1128450 heal
 1128350 heal
@@ -5023,86 +4959,18 @@
 1131100 heal
 1131150 heal
 1131250 heal
-1131300 fight
-1131450 heal
-1131350 heal
-1131400 heal
-1131500 heal
-1131550 fight
-1131700 heal
-1131600 heal
-1131650 heal
-1131750 heal
-1131800 fight
-1131950 heal
-1131850 heal
-1131900 heal
-1132000 heal
-1132050 fight
-1132200 heal
-1132100 heal
-1132150 heal
-1132250 heal
-1132300 fight
-1132450 heal
-1132350 heal
-1132400 heal
-1132500 heal
-1132550 fight
-1132700 heal
-1132600 heal
-1132650 heal
-1132750 heal
-1132800 fight
-1132950 heal
-1132850 heal
-1132900 heal
-1133000 heal
-1133050 fight
-1133200 heal
-1133100 heal
+1131300 pickup
+1132800 where
+1132900 door C
 1133150 heal
-1133250 heal
-1133300 fight
-1133450 heal
-1133350 heal
 1133400 heal
-1133500 heal
-1133550 fight
-1133700 heal
-1133600 heal
 1133650 heal
-1133750 heal
-1133800 fight
-1133950 heal
-1133850 heal
 1133900 heal
-1134000 heal
-1134050 fight
-1134200 heal
-1134100 heal
 1134150 heal
-1134250 heal
-1134300 fight
-1134450 heal
-1134350 heal
 1134400 heal
-1134500 heal
-1134550 fight
-1134700 heal
-1134600 heal
 1134650 heal
-1134750 heal
-1134800 fight
-1134950 heal
-1134850 heal
 1134900 heal
-1135000 heal
-1135050 fight
-1135200 heal
-1135100 heal
 1135150 heal
-1135250 heal
 1135300 fight
 1135450 heal
 1135350 heal
@@ -5263,102 +5131,158 @@
 1143100 heal
 1143150 heal
 1143250 heal
-1143300 pickup
-1144800 where
-1144900 door C
+1143300 fight
+1143450 heal
+1143350 heal
+1143400 heal
+1143500 heal
+1143550 fight
+1143700 heal
+1143600 heal
+1143650 heal
+1143750 heal
+1143800 fight
+1143950 heal
+1143850 heal
+1143900 heal
+1144000 heal
+1144050 fight
+1144200 heal
+1144100 heal
+1144150 heal
+1144250 heal
+1144300 fight
+1144450 heal
+1144350 heal
+1144400 heal
+1144500 heal
+1144550 fight
+1144700 heal
+1144600 heal
+1144650 heal
+1144750 heal
+1144800 fight
+1144950 heal
+1144850 heal
+1144900 heal
+1145000 heal
+1145050 fight
+1145200 heal
+1145100 heal
 1145150 heal
+1145250 heal
+1145300 fight
+1145450 heal
+1145350 heal
 1145400 heal
+1145500 heal
+1145550 fight
+1145700 heal
+1145600 heal
 1145650 heal
+1145750 heal
+1145800 fight
+1145950 heal
+1145850 heal
 1145900 heal
+1146000 heal
+1146050 fight
+1146200 heal
+1146100 heal
 1146150 heal
+1146250 heal
+1146300 fight
+1146450 heal
+1146350 heal
 1146400 heal
+1146500 heal
+1146550 fight
+1146700 heal
+1146600 heal
 1146650 heal
+1146750 heal
+1146800 fight
+1146950 heal
+1146850 heal
 1146900 heal
+1147000 heal
+1147050 fight
+1147200 heal
+1147100 heal
 1147150 heal
+1147250 heal
 1147300 fight
-1147350 heal
 1147450 heal
+1147350 heal
+1147400 heal
+1147500 heal
 1147550 fight
-1147600 heal
 1147700 heal
+1147600 heal
+1147650 heal
+1147750 heal
 1147800 fight
-1147850 heal
 1147950 heal
+1147850 heal
+1147900 heal
+1148000 heal
 1148050 fight
-1148100 heal
 1148200 heal
+1148100 heal
+1148150 heal
+1148250 heal
 1148300 fight
-1148350 heal
 1148450 heal
+1148350 heal
+1148400 heal
+1148500 heal
 1148550 fight
-1148600 heal
 1148700 heal
+1148600 heal
+1148650 heal
+1148750 heal
 1148800 fight
-1148850 heal
 1148950 heal
+1148850 heal
+1148900 heal
+1149000 heal
 1149050 fight
-1149100 heal
 1149200 heal
+1149100 heal
+1149150 heal
+1149250 heal
 1149300 fight
-1149350 heal
 1149450 heal
+1149350 heal
+1149400 heal
+1149500 heal
 1149550 fight
-1149600 heal
 1149700 heal
+1149600 heal
+1149650 heal
+1149750 heal
 1149800 fight
-1149850 heal
 1149950 heal
+1149850 heal
+1149900 heal
+1150000 heal
 1150050 fight
-1150100 heal
 1150200 heal
-1150300 fight
-1150350 heal
-1150450 heal
-1150550 fight
-1150600 heal
-1150700 heal
-1150800 fight
-1150850 heal
-1150950 heal
-1151050 fight
-1151100 heal
-1151200 heal
-1151300 fight
-1151350 heal
-1151450 heal
-1151550 fight
-1151600 heal
-1151700 heal
-1151800 fight
-1151850 heal
-1151950 heal
-1152050 fight
-1152100 heal
-1152200 heal
-1152300 fight
-1152350 heal
-1152450 heal
-1152550 fight
-1152600 heal
-1152700 heal
-1152800 fight
-1152850 heal
-1152950 heal
-1153050 fight
-1153100 heal
-1153200 heal
-1153300 fight
-1153350 heal
-1153450 heal
-1153550 fight
-1153600 heal
-1153700 heal
-1153800 fight
-1153850 heal
-1153950 heal
-1154050 fight
-1154100 heal
-1154200 heal
+1150100 heal
+1150150 heal
+1150250 heal
+1150300 pickup
+1151800 where
+1151900 door C
+1152150 heal
+1152400 heal
+1152650 heal
+1152900 heal
+1153150 heal
+1153400 heal
+1153650 heal
+1153900 heal
+1154150 heal
 1154300 fight
 1154350 heal
 1154450 heal
@@ -5515,155 +5439,208 @@
 1167050 fight
 1167100 heal
 1167200 heal
-1167300 pickup
-1169000 where
-1170500 door A
-1174000 door D
-1177000 walk -12900 -817 1200
-1177600 clear 4000
-1177700 ring
-1177800 choose 1
-1177900 choose 0
-1178100 attack 28
-1178400 attack 28
-1178700 attack 28
-1179000 attack 28
-1179300 attack 28
-1179600 attack 28
-1179650 heal
-1179900 attack 28
-1180200 attack 28
-1180500 attack 28
-1180800 attack 28
-1181100 attack 28
-1181400 attack 28
-1181700 attack 28
-1182000 attack 28
-1182050 heal
-1182300 attack 28
-1182600 attack 28
-1182900 attack 28
-1183200 attack 28
-1183500 attack 28
-1183800 attack 28
-1184100 attack 28
-1184400 attack 28
-1184450 heal
-1184700 attack 28
-1185000 attack 28
-1185300 attack 28
-1185600 attack 28
-1185900 attack 28
-1186200 attack 28
-1186500 attack 28
-1186800 attack 28
-1186850 heal
-1187100 attack 28
-1187400 attack 28
-1187700 attack 28
-1188000 attack 28
-1188300 attack 28
-1188600 attack 28
-1188900 attack 28
-1189200 attack 28
-1189250 heal
-1189500 attack 28
-1189800 attack 28
-1190100 attack 28
-1190400 attack 28
-1190700 attack 28
-1191000 attack 28
-1191300 attack 28
-1191600 attack 28
-1191650 heal
-1191900 attack 28
-1192200 attack 28
-1192500 attack 28
-1192800 attack 28
-1193100 attack 28
-1193400 attack 28
-1193700 attack 28
-1194000 attack 28
-1194050 heal
-1194300 attack 28
-1194600 attack 28
-1194900 attack 28
-1195200 attack 28
-1195500 attack 28
-1195800 attack 28
-1196100 attack 28
-1196400 attack 28
-1196450 heal
-1196700 attack 28
-1197000 attack 28
-1197300 attack 28
-1197600 attack 28
-1197900 attack 28
-1198200 attack 28
-1198500 attack 28
-1198800 attack 28
-1198850 heal
-1199100 attack 28
-1199400 attack 28
-1199700 attack 28
-1200000 attack 28
-1200100 where
-1203800 use TREASURE
-1204400 pickup samulet
-1205000 pickup moneybag
-1205500 where
-1207500 press map
-1207600 travel David's House
-1211400 where
-1211450 clear
-1211500 door B
-1214900 where
-1214950 clear
-1215000 door B
+1167300 fight
+1167350 heal
+1167450 heal
+1167550 fight
+1167600 heal
+1167700 heal
+1167800 fight
+1167850 heal
+1167950 heal
+1168050 fight
+1168100 heal
+1168200 heal
+1168300 fight
+1168350 heal
+1168450 heal
+1168550 fight
+1168600 heal
+1168700 heal
+1168800 fight
+1168850 heal
+1168950 heal
+1169050 fight
+1169100 heal
+1169200 heal
+1169300 fight
+1169350 heal
+1169450 heal
+1169550 fight
+1169600 heal
+1169700 heal
+1169800 fight
+1169850 heal
+1169950 heal
+1170050 fight
+1170100 heal
+1170200 heal
+1170300 fight
+1170350 heal
+1170450 heal
+1170550 fight
+1170600 heal
+1170700 heal
+1170800 fight
+1170850 heal
+1170950 heal
+1171050 fight
+1171100 heal
+1171200 heal
+1171300 fight
+1171350 heal
+1171450 heal
+1171550 fight
+1171600 heal
+1171700 heal
+1171800 fight
+1171850 heal
+1171950 heal
+1172050 fight
+1172100 heal
+1172200 heal
+1172300 fight
+1172350 heal
+1172450 heal
+1172550 fight
+1172600 heal
+1172700 heal
+1172800 fight
+1172850 heal
+1172950 heal
+1173050 fight
+1173100 heal
+1173200 heal
+1173300 fight
+1173350 heal
+1173450 heal
+1173550 fight
+1173600 heal
+1173700 heal
+1173800 fight
+1173850 heal
+1173950 heal
+1174050 fight
+1174100 heal
+1174200 heal
+1174300 pickup
+1176000 where
+1177500 door A
+1181000 door D
+1184000 walk -12900 -817 1200
+1184600 clear 4000
+1184700 ring
+1184800 choose 1
+1184900 choose 0
+1185100 attack 28
+1185400 attack 28
+1185700 attack 28
+1186000 attack 28
+1186300 attack 28
+1186600 attack 28
+1186650 heal
+1186900 attack 28
+1187200 attack 28
+1187500 attack 28
+1187800 attack 28
+1188100 attack 28
+1188400 attack 28
+1188700 attack 28
+1189000 attack 28
+1189050 heal
+1189300 attack 28
+1189600 attack 28
+1189900 attack 28
+1190200 attack 28
+1190500 attack 28
+1190800 attack 28
+1191100 attack 28
+1191400 attack 28
+1191450 heal
+1191700 attack 28
+1192000 attack 28
+1192300 attack 28
+1192600 attack 28
+1192900 attack 28
+1193200 attack 28
+1193500 attack 28
+1193800 attack 28
+1193850 heal
+1194100 attack 28
+1194400 attack 28
+1194700 attack 28
+1195000 attack 28
+1195300 attack 28
+1195600 attack 28
+1195900 attack 28
+1196200 attack 28
+1196250 heal
+1196500 attack 28
+1196800 attack 28
+1197100 attack 28
+1197400 attack 28
+1197700 attack 28
+1198000 attack 28
+1198300 attack 28
+1198600 attack 28
+1198650 heal
+1198900 attack 28
+1199200 attack 28
+1199500 attack 28
+1199800 attack 28
+1200100 attack 28
+1200400 attack 28
+1200700 attack 28
+1201000 attack 28
+1201050 heal
+1201300 attack 28
+1201600 attack 28
+1201900 attack 28
+1202200 attack 28
+1202500 attack 28
+1202800 attack 28
+1203100 attack 28
+1203400 attack 28
+1203450 heal
+1203700 attack 28
+1204000 attack 28
+1204300 attack 28
+1204600 attack 28
+1204900 attack 28
+1205200 attack 28
+1205500 attack 28
+1205800 attack 28
+1205850 heal
+1206100 attack 28
+1206400 attack 28
+1206700 attack 28
+1207000 attack 28
+1207100 where
+1210800 use TREASURE
+1211400 pickup samulet
+1212000 pickup moneybag
+1212500 where
+1214500 press map
+1214600 travel David's House
 1218400 where
 1218450 clear
-1218500 door A
+1218500 door B
 1221900 where
 1221950 clear
-1222000 door A
+1222000 door B
 1225400 where
 1225450 clear
 1225500 door A
-1227000 walk -200 1420 3300
-1227100 ring
-1227200 choose 1
-1227300 choose 1
-1227500 attack 28
-1227750 attack 28
-1228000 attack 28
-1228250 attack 28
-1228500 attack 28
-1228750 attack 28
-1229000 attack 28
-1229030 heal
-1229250 attack 28
-1229500 attack 28
-1229750 attack 28
-1230000 attack 28
-1230250 attack 28
-1230500 attack 28
-1230750 attack 28
-1231000 attack 28
-1231250 attack 28
-1231500 attack 28
-1231530 heal
-1231750 attack 28
-1232000 attack 28
-1232250 attack 28
-1232500 attack 28
-1232750 attack 28
-1233000 attack 28
-1233250 attack 28
-1233500 attack 28
-1233750 attack 28
-1234000 attack 28
-1234030 heal
-1234250 attack 28
+1228900 where
+1228950 clear
+1229000 door A
+1232400 where
+1232450 clear
+1232500 door A
+1234000 walk -200 1420 3300
+1234100 ring
+1234200 choose 1
+1234300 choose 1
 1234500 attack 28
 1234750 attack 28
 1235000 attack 28
@@ -5671,9 +5648,9 @@
 1235500 attack 28
 1235750 attack 28
 1236000 attack 28
+1236030 heal
 1236250 attack 28
 1236500 attack 28
-1236530 heal
 1236750 attack 28
 1237000 attack 28
 1237250 attack 28
@@ -5682,9 +5659,9 @@
 1238000 attack 28
 1238250 attack 28
 1238500 attack 28
+1238530 heal
 1238750 attack 28
 1239000 attack 28
-1239030 heal
 1239250 attack 28
 1239500 attack 28
 1239750 attack 28
@@ -5693,9 +5670,9 @@
 1240500 attack 28
 1240750 attack 28
 1241000 attack 28
+1241030 heal
 1241250 attack 28
 1241500 attack 28
-1241530 heal
 1241750 attack 28
 1242000 attack 28
 1242250 attack 28
@@ -5704,9 +5681,9 @@
 1243000 attack 28
 1243250 attack 28
 1243500 attack 28
+1243530 heal
 1243750 attack 28
 1244000 attack 28
-1244030 heal
 1244250 attack 28
 1244500 attack 28
 1244750 attack 28
@@ -5715,9 +5692,9 @@
 1245500 attack 28
 1245750 attack 28
 1246000 attack 28
+1246030 heal
 1246250 attack 28
 1246500 attack 28
-1246530 heal
 1246750 attack 28
 1247000 attack 28
 1247250 attack 28
@@ -5726,9 +5703,9 @@
 1248000 attack 28
 1248250 attack 28
 1248500 attack 28
+1248530 heal
 1248750 attack 28
 1249000 attack 28
-1249030 heal
 1249250 attack 28
 1249500 attack 28
 1249750 attack 28
@@ -5737,9 +5714,9 @@
 1250500 attack 28
 1250750 attack 28
 1251000 attack 28
+1251030 heal
 1251250 attack 28
 1251500 attack 28
-1251530 heal
 1251750 attack 28
 1252000 attack 28
 1252250 attack 28
@@ -5748,9 +5725,9 @@
 1253000 attack 28
 1253250 attack 28
 1253500 attack 28
+1253530 heal
 1253750 attack 28
 1254000 attack 28
-1254030 heal
 1254250 attack 28
 1254500 attack 28
 1254750 attack 28
@@ -5759,108 +5736,139 @@
 1255500 attack 28
 1255750 attack 28
 1256000 attack 28
+1256030 heal
 1256250 attack 28
 1256500 attack 28
-1256530 heal
-1256600 where
-1256700 clear 3000
-1256800 door A
-1260200 where
-1260300 door B
-1263500 clear 3000
-1263600 door B
-1267000 where
-1268200 clear 3000
-1268300 door C
-1271500 where
-1271600 clear 3000
-1271700 door A
-1275000 where
-1275100 clear 12000
-1275200 door A
-1286000 where
-1286100 pick 1
-1286200 pick -1
-1289000 where
-1289000 where
-1289100 door A
+1256750 attack 28
+1257000 attack 28
+1257250 attack 28
+1257500 attack 28
+1257750 attack 28
+1258000 attack 28
+1258250 attack 28
+1258500 attack 28
+1258530 heal
+1258750 attack 28
+1259000 attack 28
+1259250 attack 28
+1259500 attack 28
+1259750 attack 28
+1260000 attack 28
+1260250 attack 28
+1260500 attack 28
+1260750 attack 28
+1261000 attack 28
+1261030 heal
+1261250 attack 28
+1261500 attack 28
+1261750 attack 28
+1262000 attack 28
+1262250 attack 28
+1262500 attack 28
+1262750 attack 28
+1263000 attack 28
+1263250 attack 28
+1263500 attack 28
+1263530 heal
+1263600 where
+1263700 clear 3000
+1263800 door A
+1267200 where
+1267300 door B
+1270500 clear 3000
+1270600 door B
+1274000 where
+1275200 clear 3000
+1275300 door C
+1278500 where
+1278600 clear 3000
+1278700 door A
+1282000 where
+1282100 clear 12000
+1282200 door A
 1293000 where
-1293100 clear 10000
-1293200 door B
-1314100 where
-1314200 clear 6000
-1314300 door A
-1320500 where
-1320600 clear 8000
-1320700 door C
-1329000 where
-1329100 clear 20000
-1329200 door B
-1337500 where
-1337600 clear 8000
-1337700 door A
-1345000 where
-1354000 where
-1354100 door B
-1358000 where
-1362200 use MEDMONK
-1368000 door B
-1372500 press map
-1372600 travel Library Entrance
-1376000 where
-1378200 use WHITTLE
-1387000 where
-1389300 press map
-1389400 travel Monastery
-1393000 where
-1393100 clear 6000
-1393200 door A
-1399000 where
-1399100 clear 8000
-1399200 door C
-1407500 where
-1407600 clear 8000
-1407700 door B
-1416000 where
-1416100 clear 6000
-1416200 door A
-1422000 where
-1422100 door B
-1426000 where
-1428200 use MEDMONK
-1440000 where
-1442300 door A
-1448000 pickup keyd
-1452000 where
-1457000 door B
-1463500 press map
-1463600 travel David's House
-1466000 where
-1466100 clear 6000
-1466200 door B
-1472500 where
-1472600 clear 6000
-1472700 door C
-1479000 where
-1479100 clear 6000
-1479200 door A
-1485500 where
-1485600 clear 6000
-1485700 door B
-1492000 where
-1492100 clear 6000
-1492200 door A
-1498500 where
-1498600 clear 6000
-1498700 door A
-1505000 where
-1507100 pick -1
-1511000 where
-1511100 door A
-1516000 where
-1518500 use TREASURE 2
-1520500 pickup lightning
-1522000 pickup apple
-1522600 pickup bread
-1523200 pickup cheese
-1527000 where
+1293100 pick 1
+1293200 pick -1
+1296000 where
+1296000 where
+1296100 door A
+1300000 where
+1300100 clear 10000
+1300200 door B
+1321100 where
+1321200 clear 6000
+1321300 door A
+1327500 where
+1327600 clear 8000
+1327700 door C
+1336000 where
+1336100 clear 20000
+1336200 door B
+1344500 where
+1344600 clear 8000
+1344700 door A
+1352000 where
+1361000 where
+1361100 door B
+1365000 where
+1369200 use MEDMONK
+1375000 door B
+1379500 press map
+1379600 travel Library Entrance
+1383000 where
+1385200 use WHITTLE
+1394000 where
+1396300 press map
+1396400 travel Monastery
+1400000 where
+1400100 clear 6000
+1400200 door A
+1406000 where
+1406100 clear 8000
+1406200 door C
+1414500 where
+1414600 clear 8000
+1414700 door B
+1423000 where
+1423100 clear 6000
+1423200 door A
+1429000 where
+1429100 door B
+1433000 where
+1435200 use MEDMONK
+1447000 where
+1449300 door A
+1455000 pickup keyd
+1459000 where
+1464000 door B
+1470500 press map
+1470600 travel David's House
+1473000 where
+1473100 clear 6000
+1473200 door B
+1479500 where
+1479600 clear 6000
+1479700 door C
+1486000 where
+1486100 clear 6000
+1486200 door A
+1492500 where
+1492600 clear 6000
+1492700 door B
+1499000 where
+1499100 clear 6000
+1499200 door A
+1505500 where
+1505600 clear 6000
+1505700 door A
+1512000 where
+1514100 pick -1
+1518000 where
+1518100 door A
+1523000 where
+1525500 use TREASURE 2
+1527500 pickup lightning
+1529000 pickup apple
+1529600 pickup bread
+1530200 pickup cheese
+1534000 where

@@ -15,6 +15,7 @@
 #include "magic.h"
 #include "movement.h"
 #include "object.h"
+#include "orbital.h"
 #include "pie.h"
 #include "potion.h"
 #include "psys.h"
@@ -35,6 +36,16 @@
 #define NATIVE_PARRY 47            /* 0x004D6AA0 */
 #define NATIVE_END_FIGHTS 60            /* 0x0051512C (att_rnds.c) */
 #define NATIVE_DIE 67                   /* 0x00433C44 */
+#define NATIVE_KILL 234                 /* 0x00530B58 */
+#define NATIVE_KNOCK_DOWN 39            /* 0x004E4344 */
+#define NATIVE_GO_FOR_HERO 50           /* 0x004961E0 */
+#define NATIVE_KILL_ENEMIES 133         /* 0x005309B0 */
+#define NATIVE_STOP_ENEMIES 177         /* 0x0048C250 */
+#define GEN_KNOCKED_DOWN 0x17           /* f39's, then GEN_GETS_UP */
+#define GEN_GETS_UP 0x18
+#define KNOCKED_TICKS 80                /* 0x004E44EF: it lies there */
+#define KILL_EVERY 10                   /* 0x005309C8, ticks */
+#define KILL_FOR 600                    /* 0x005309BE: and on, once none is left */
 #define PART_70_0C 0x0C                 /* cleared with the target (0x00515405) */
 #define PART_70_608 0x608               /* cleared as its fights end (0x0051524E); not known */
 #define MOVE_MODE 0x104                 /* movement +0x104 */
@@ -137,6 +148,7 @@ static struct mover {
     u32 reels;                          /* ours: the tick from which a shot makes it reel again */
     int timed;                          /* time magic's ticks left */
     u32 timed_look;                     /* its particles */
+    int lies;                           /* knocked down (f39): the ticks left there, + 1 */
     int missile;                        /* a bow or a throw: its counter goes down as it leaves */
     int self;                           /* a cast about itself: its area spell + 1, or SELF_LIFE */
     int shield;                         /* the shield is up (state 24) */
@@ -557,7 +569,9 @@ static int magic_strike(int index, u32 orb, const float point[3], int target)
     return 1;
 }
 
+static int s_kill_for, s_kill_wait;    /* f133, native_kill_enemies */
 static int missile_held(int index);
+static void kill_enemies_tick(void);
 static int time_strike(int index, u32 orb);
 static int missile_strike(int index, int held, int target, const float point[3]);
 
@@ -804,17 +818,18 @@ int combat_special(int index, const float point[3])
 /* The area spells (0x00515DD8), by the orb and level: the animation
  * (0x00569B80), the effects started at its fire frame (0x00569BD4) and
  * the sound (0x00569C28). An effect is table << 8 | index of
- * fxscript.h's; 0 none. Not done: level 1 of lightning (0x0051738C) and
- * earth (0x00516424), made of parts of their own, and that some need a
- * high ceiling (0x00569CD0). */
+ * fxscript.h's; 0 none. Level 1 of lightning and earth circle the caster
+ * (orbital.h). Not done: that some need a high ceiling (0x00569CD0). */
 #define EFFECT(table, index) ((table) << 8 | (index))
 #define AREA_EFFECTS 3
 static const struct { int code, level, anim, sound, effects[AREA_EFFECTS]; } AREA_SPELLS[] = {
     { MAGIC_FIRE, 1, 0x83, 0x7C, { EFFECT(FXSCRIPT_TABLE_0, 0), 0, 0 } },
     { MAGIC_FIRE, 2, 0x83, 0x7D, { EFFECT(FXSCRIPT_TABLE_0, 1), 0, 0 } },
     { MAGIC_FIRE, 3, 0x8B, 0, { EFFECT(FXSCRIPT_TABLE_0, 2), 0, 0 } },
+    { MAGIC_LIGHTNING, 1, 0x8B, 0, { 0, 0, 0 } },
     { MAGIC_LIGHTNING, 2, 0x83, 0x8E, { EFFECT(FXSCRIPT_TABLE_1, 3), 0, 0 } },
     { MAGIC_LIGHTNING, 3, 0x8B, 0, { EFFECT(FXSCRIPT_TABLE_1, 0), 0, 0 } },
+    { MAGIC_EARTH, 1, 0x8B, 0, { 0, 0, 0 } },
     { MAGIC_EARTH, 2, 0x8B, 0x9C, { EFFECT(FXSCRIPT_TABLE_2, 0), 0, 0 } },
     { MAGIC_EARTH, 3, 0x83, 0, { EFFECT(FXSCRIPT_TABLE_2, 2), EFFECT(FXSCRIPT_TABLE_2, 3), EFFECT(FXSCRIPT_TABLE_2, 5) } },
     { MAGIC_ACID, 1, 0x8B, 0, { EFFECT(FXSCRIPT_TABLE_3, 2), 0, 0 } },
@@ -913,7 +928,9 @@ int combat_cast_self(int index)
                 anim = AREA_SPELLS[i].anim;
             }
         }
-        if (self == 0) {
+        if (orbital_about(index)) {     /* its +0x18 bit 0x40000000 */
+            self = 0;
+        } else if (self == 0) {
             slv_log("magic: the area spell of code 0x%x, level %d is not done\n", (unsigned)code, level);
         }
     }
@@ -1031,6 +1048,10 @@ static void self_fire(int index)
         if (e != 0) {
             fxscript_start(e >> 8, e & 0xFF, v.position, index);
         }
+    }
+    if (AREA_SPELLS[self - 1].level == 1 && (AREA_SPELLS[self - 1].code == MAGIC_LIGHTNING
+        || AREA_SPELLS[self - 1].code == MAGIC_EARTH)) {
+        orbital_start(AREA_SPELLS[self - 1].code == MAGIC_EARTH ? ORBITAL_ROCKS : ORBITAL_LIGHTNINGS, index);
     }
     if (AREA_SPELLS[self - 1].code == MAGIC_LIGHT) {
         for (i = 0; i < OBJECT_VIEW_MAX; i++) {
@@ -1516,10 +1537,6 @@ static int missile_held(int index)
     if (i == MISSILE_COUNT) {
         return -1;
     }
-    /* Behaviour 9 (ai_melee 0x004AFD50) comes to blows. */
-    if (ai_running_mask(address) & (1u << AI_BEHAVIOUR_MELEE)) {
-        return -1;
-    }
     counter = get(entry + ITEM_COUNTER);
     if (counter != 0 && (get(address + OBJECT_FLAGS) & OBJECT_FLAG_HERO) && (s32)get(counter + COUNTER_NOW) <= 0) {
         return -1;
@@ -1696,9 +1713,8 @@ static void fight(int index)
     dx = t.position[0] - v.position[0];
     dz = t.position[2] - v.position[2];
     if (dx * dx + dz * dz > FIGHT_REACH * FIGHT_REACH) {
-        if (!movement_walking(index) && !movement_walk_to(index, t.position)
-            && (ai_running_mask(object_address(index)) & (1u << AI_BEHAVIOUR_MELEE))) {
-            movement_drop(index);       /* ours: behaviour 9 off its perch (ai.c) */
+        if (!movement_walking(index)) {
+            movement_walk_to(index, t.position);
         }
         return;
     }
@@ -1762,6 +1778,7 @@ void combat_tick(void)
     int i;
 
     scrolls_recharge();
+    kill_enemies_tick();
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         struct mover *m = &s_moves[i];
         const struct anim *a;
@@ -1790,6 +1807,10 @@ void combat_tick(void)
                 object_remove(i);
                 continue;
             }
+            if (m->lies == KNOCKED_TICKS + 1) {
+                m->lies--;              /* down: it stays so, held at the last frame */
+                continue;
+            }
             if (m->down) {
                 play(i, GEN_UNC_PANT, 1, OBJECT_STATE_DOWN);
                 continue;
@@ -1800,6 +1821,9 @@ void combat_tick(void)
             }
             m->shield = 0;
             object_stand(i);
+        }
+        if (m->lies > 0 && m->lies <= KNOCKED_TICKS && !m->playing && --m->lies == 0) {
+            play(i, GEN_GETS_UP, 1, OBJECT_STATE_DOWN);
         }
         if (m->waits && !m->playing && !movement_walking(i)) {
             m->waits = 0;
@@ -1898,6 +1922,7 @@ void combat_forget(int index)
 
 void combat_leave_scene(void)
 {
+    s_kill_for = 0;
     memset(s_moves, 0, sizeof(s_moves));
 }
 
@@ -2140,8 +2165,122 @@ static s32 native_die(s32 object, s32 b, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x00530B58: f234(character, direction) kills it. Not done:
+ * the direction it is thrown. */
+static s32 native_kill(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_KILL);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (index >= 0) {
+        combat_kill(index);
+    }
+    return 0;
+}
+
+/* silver.exe 0x004E4344, its event 0x004E449C: f39(character) falls,
+ * lies there a while and gets up. */
+static s32 native_knock_down(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_KNOCK_DOWN);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (index >= 0 && !s_moves[index].dying && !s_moves[index].down
+        && play(index, GEN_KNOCKED_DOWN, 1, OBJECT_STATE_DOWN)) {
+        s_moves[index].lies = KNOCKED_TICKS + 1;
+    }
+    return 0;
+}
+
+/* silver.exe 0x004961E0 (ai_hand.c): f50(character) goes for the
+ * selected hero with a normal attack. */
+static s32 native_go_for_hero(s32 object, s32 b, s32 c, s32 d)
+{
+    int index = character(object, NATIVE_GO_FOR_HERO), hero = object_first_selected();
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (index >= 0 && hero >= 0) {
+        combat_fight(index, hero);
+    }
+    return 0;
+}
+
+/* silver.exe 0x005309B0, its event 0x005309F8
+ * ("maintain_gib_all_enemy_chars"): f133() kills each enemy that
+ * stands, one every 10 ticks, until none has been there for 600. */
+static s32 native_kill_enemies(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    s_kill_for = KILL_FOR;
+    s_kill_wait = KILL_EVERY;
+    return 0;
+}
+
+static void kill_enemies_tick(void)
+{
+    int i, there = 0;
+
+    if (s_kill_for <= 0) {
+        return;
+    }
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 address = object_address(i);
+
+        if (address == 0 || !(get(address + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) || s_moves[i].dying) {
+            continue;
+        }
+        s_kill_for = KILL_FOR;
+        if (get(address + OBJECT_STATE) != OBJECT_STANDING) {
+            there = 1;
+        } else {
+            if (--s_kill_wait <= 0) {
+                s_kill_wait = KILL_EVERY;
+                combat_kill(i);
+            }
+            return;
+        }
+    }
+    if (!there) {
+        s_kill_for--;
+        s_kill_wait = KILL_EVERY;
+    }
+}
+
+/* silver.exe 0x0048C250: f177(), every enemy leaves its fight. */
+static s32 native_stop_enemies(s32 a, s32 b, s32 c, s32 d)
+{
+    int i;
+
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    for (i = 0; i < OBJECT_VIEW_MAX; i++) {
+        u32 address = object_address(i);
+
+        if (address != 0 && (get(address + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY)) {
+            combat_stop(i);
+        }
+    }
+    return 0;
+}
+
 void combat_init_natives(void)
 {
+    script_set_native(NATIVE_KILL, native_kill);
+    script_set_native(NATIVE_KNOCK_DOWN, native_knock_down);
+    script_set_native(NATIVE_GO_FOR_HERO, native_go_for_hero);
+    script_set_native(NATIVE_KILL_ENEMIES, native_kill_enemies);
+    script_set_native(NATIVE_STOP_ENEMIES, native_stop_enemies);
     script_set_native(NATIVE_DIE, native_die);
     script_set_native(NATIVE_END_FIGHTS, native_end_fights);
     script_set_native(NATIVE_FIGHT, native_fight);

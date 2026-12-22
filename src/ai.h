@@ -79,7 +79,7 @@ int ai_fights_alone(u32 object);
  * and the character goes on. */
 int ai_death(u32 object);
 
-#define AI_BEHAVIOUR_MELEE 9        /* closes in and strikes (0x004AFD50) */
+#define AI_BEHAVIOUR_SHOOT 9        /* shoots from its perches (0x004AFD50) */
 
 /* A generator's character with a behaviour value (its token 6):
  * behaviour 1 set to `value`. */

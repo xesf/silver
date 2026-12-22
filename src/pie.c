@@ -162,6 +162,9 @@ static u32 s_items_made;
 #define DROP_UP 20.0f                   /* 0x00500579: the dropped item's velocity, straight up */
 #define NATIVE_READY 229                /* 0x00502C40 */
 #define NATIVE_UNEQUIP_ALL 97           /* 0x00504F54 */
+#define NATIVE_UNEQUIP 96               /* 0x005058C8 */
+#define NATIVE_KEEP_EQUIPPED 104        /* 0x00505344 */
+#define NATIVE_EQUIP_KEPT 125           /* 0x00505588 */
 #define NATIVE_EQUIPPED_ITEM 174        /* 0x00504128 */
 #define NATIVE_FREE_ITEM_OF 176         /* 0x00503294 */
 #define NATIVE_REMOVE_ITEM 181          /* 0x00451D44 */
@@ -610,6 +613,7 @@ static struct octant *octant_of(u32 item)
 
 /* Where in part +0x70 an item of this prof is equipped; 0 for none. */
 static void take_off(u32 owner, u32 item);
+static u32 free_item_of(u32 character, int index);
 
 static u32 equipped_slot(u32 prof, int equipping)
 {
@@ -902,7 +906,7 @@ static u32 char_add_item(u32 owner, int index, u32 state, int equip)
                     items_shown(index));
         } else {
             if (was != 0) {
-                slv_log("pie: taking off %s is not done\n", items_name(items_index(entry_of(was))));
+                take_off(owner, was);
             }
             char_equip(owner, item);
         }
@@ -1102,6 +1106,67 @@ static s32 native_unequip_all(s32 character, s32 b, s32 c, s32 d)
 
         if (item != 0) {
             take_off((u32)character, item);
+        }
+    }
+    return 0;
+}
+
+/* silver.exe 0x005058C8: f96(character, item), it takes the item off. */
+static s32 native_unequip(s32 character, s32 item, s32 c, s32 d)
+{
+    (void)c;
+    (void)d;
+    if (character != 0 && item != 0) {
+        take_off((u32)character, (u32)item);
+    }
+    return 0;
+}
+
+/* silver.exe 0x00505344 and 0x00505588: f104(character) keeps the item
+ * numbers of what it has equipped, f125(character) equips those it
+ * still has where nothing is, and forgets them. */
+static const struct { u32 slot, kept; } KEPT[] = {
+    { EQUIPPED_PROF_2_3, 0x3C0 }, { EQUIPPED_PROF_1, 0x3BC }, { EQUIPPED_PROF_5, 0x3C4 }, { EQUIPPED_PROF_4_6, 0x3C8 }
+};
+#define KEPT_COUNT ((int)(sizeof(KEPT) / sizeof(KEPT[0])))
+#define KEPT_NONE 0xFFFFFFFFu
+#define ENTRY_PROF 0x14
+#define PROF_BOTH_HANDS 2
+
+static s32 native_keep_equipped(s32 character, s32 b, s32 c, s32 d)
+{
+    u32 part = character != 0 ? get((u32)character + OBJECT_PART_70) : 0;
+    int i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    for (i = 0; part != 0 && i < KEPT_COUNT; i++) {
+        u32 item = get(part + KEPT[i].slot);
+
+        put(part + KEPT[i].kept, item != 0 ? (u32)items_index(entry_of(item)) : KEPT_NONE);
+    }
+    return 0;
+}
+
+static s32 native_equip_kept(s32 character, s32 b, s32 c, s32 d)
+{
+    u32 part = character != 0 ? get((u32)character + OBJECT_PART_70) : 0;
+    int i;
+
+    (void)b;
+    (void)c;
+    (void)d;
+    for (i = 0; part != 0 && i < KEPT_COUNT; i++) {
+        u32 index = get(part + KEPT[i].kept), held = get(part + EQUIPPED_PROF_2_3), item;
+
+        put(part + KEPT[i].kept, KEPT_NONE);
+        if (index >= ITEM_INDEX_MAX || get(part + KEPT[i].slot) != 0
+            || (KEPT[i].slot == EQUIPPED_PROF_1 && held != 0 && get(entry_of(held) + ENTRY_PROF) == PROF_BOTH_HANDS)) {
+            continue;
+        }
+        if ((item = free_item_of((u32)character, (int)index)) != 0) {
+            char_equip((u32)character, item);
         }
     }
     return 0;
@@ -1605,6 +1670,9 @@ void pie_free_all(void)
     script_set_native(NATIVE_USE_ITEM, NULL);
     script_set_native(NATIVE_READY, NULL);
     script_set_native(NATIVE_UNEQUIP_ALL, NULL);
+    script_set_native(NATIVE_UNEQUIP, NULL);
+    script_set_native(NATIVE_KEEP_EQUIPPED, NULL);
+    script_set_native(NATIVE_EQUIP_KEPT, NULL);
     script_set_native(NATIVE_EQUIPPED_ITEM, NULL);
     script_set_native(NATIVE_REMOVE_ITEM, NULL);
     script_set_native(NATIVE_TAKE_AWAY, NULL);
@@ -1650,6 +1718,9 @@ static void new_game(int all)
     script_set_native(NATIVE_USE_ITEM, native_use_item);
     script_set_native(NATIVE_READY, native_ready);
     script_set_native(NATIVE_UNEQUIP_ALL, native_unequip_all);
+    script_set_native(NATIVE_UNEQUIP, native_unequip);
+    script_set_native(NATIVE_KEEP_EQUIPPED, native_keep_equipped);
+    script_set_native(NATIVE_EQUIP_KEPT, native_equip_kept);
     script_set_native(NATIVE_EQUIPPED_ITEM, native_equipped_item);
     script_set_native(NATIVE_FREE_ITEM_OF, native_free_item_of);
     script_set_native(NATIVE_DROP_ALL, native_drop_all);
@@ -2103,6 +2174,41 @@ int pie_ready(u32 character, u32 item)
     }
     char_equip(character, item);
     return 1;
+}
+
+int pie_holds(u32 owner, u32 item)
+{
+    u32 items[PIE_OCTANT_ITEMS];
+    int n, o, k;
+
+    for (n = 0; n < PIE_NODES; n++) {
+        for (o = 0; o < PIE_OCTANTS; o++) {
+            for (k = 0; pie_octant(owner, n, o, items) && k < PIE_OCTANT_ITEMS; k++) {
+                if (item != 0 && items[k] == item) {
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+u32 pie_first_in_node(u32 owner, int node)
+{
+    u32 items[PIE_OCTANT_ITEMS];
+    int o, k;
+
+    for (o = 0; o < PIE_OCTANTS; o++) {
+        if (!pie_octant(owner, node, o, items)) {
+            return 0;
+        }
+        for (k = 0; k < PIE_OCTANT_ITEMS; k++) {
+            if (items[k] != 0) {
+                return items[k];
+            }
+        }
+    }
+    return 0;
 }
 
 int pie_octant(u32 owner, int node, int octant, u32 items[PIE_OCTANT_ITEMS])

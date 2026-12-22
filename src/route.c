@@ -16,6 +16,7 @@
 #include "input.h"
 #include "mapscreen.h"
 #include "route.h"
+#include "script.h"
 #include "silver.h"
 
 #define ROUTE_MAX 16384
@@ -70,6 +71,86 @@ static int action_named(const char *name)
     return -1;
 }
 
+/* As a player would: when no foe can be walked to (one that shoots from
+ * a perch), the hero takes what shoots (the ranged ring's first), and
+ * its own weapon again when one can be, or when the fight is over. */
+#define ARM_EVERY 60
+#define HERO_IN_HAND 0xF0               /* part +0x70: the weapon, as pie.c's */
+static int s_shoots;                    /* it took what shoots, */
+static u32 s_put_away;                  /* for this, 0 nothing */
+
+static u32 word_of(u32 address)
+{
+    const u8 *p = address != 0 ? script_memory(address, 4) : NULL;
+
+    return p != NULL ? rd_u32(p) : 0;
+}
+
+static void clear_arm(int hero, int fighting)
+{
+    u32 address = object_address(hero), shoots;
+    int n, foe, foes = 0, near = 0;
+
+    for (n = 0; fighting && (foe = object_enemy(n)) >= 0; n++) {
+        if (!combat_dying(foe)) {
+            foes++;
+            near += movement_can_reach(hero, foe);
+        }
+    }
+    if (fighting && combat_busy(hero)) {
+        return;
+    }
+    if (foes > 0 && near == 0 && !s_shoots && (shoots = pie_first_in_node(address, PIE_RANGED)) != 0
+        && word_of(word_of(address + OBJECT_PART_70) + HERO_IN_HAND) != shoots) {
+        s_put_away = word_of(word_of(address + OBJECT_PART_70) + HERO_IN_HAND);
+        combat_stop(hero);
+        pie_ready(address, shoots);
+        s_shoots = 1;
+        slv_log("route: no foe to walk to: it shoots (weapon 0x%x put away)\n", (unsigned)s_put_away);
+    } else if (s_shoots && (foes == 0 || near > 0)) {
+        combat_stop(hero);
+        /* The story may have taken it: another sword. */
+        if (s_put_away == 0 || !pie_holds(address, s_put_away)) {
+            s_put_away = pie_first_in_node(address, PIE_SWORDS);
+        }
+        if (s_put_away != 0) {
+            pie_ready(address, s_put_away);
+        }
+        s_put_away = 0;
+        s_shoots = 0;
+        slv_log("route: its own weapon again\n");
+    }
+}
+
+/* None near: it goes for the nearest it can walk to. */
+static int clear_go(int hero)
+{
+    struct object_view v, t;
+    float best = 0;
+    int n, foe, to = -1;
+
+    if (!object_view(hero, &v)) {
+        return 0;
+    }
+    for (n = 0; (foe = object_enemy(n)) >= 0; n++) {
+        float dx, dz;
+
+        if (combat_dying(foe) || !object_view(foe, &t)) {
+            continue;
+        }
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        if ((to < 0 || dx * dx + dz * dz < best) && movement_can_reach(hero, foe)) {
+            best = dx * dx + dz * dz;
+            to = foe;
+        }
+    }
+    if (to >= 0) {
+        combat_fight(hero, to);
+    }
+    return to >= 0;
+}
+
 int route_load(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -80,6 +161,8 @@ int route_load(const char *path)
     s_late = 0;
     s_clearing = 0;
     s_quiet = 0;
+    s_put_away = 0;
+    s_shoots = 0;
     if (f == NULL) {
         slv_log("route: cannot read %s\n", path);
         return 0;
@@ -323,7 +406,10 @@ void route_tick(int tick)
             int hero = object_first_selected();
 
             if (hero >= 0 && s_clearing < o->letter) {
-                s_quiet = combat_fighting(hero) || combat_engage(hero) ? 0 : s_quiet + 1;
+                if (s_clearing % ARM_EVERY == 0) {
+                    clear_arm(hero, 1);
+                }
+                s_quiet = combat_fighting(hero) || combat_engage(hero) || clear_go(hero) ? 0 : s_quiet + 1;
                 if (s_quiet < CLEAR_QUIET && !(s_quiet == 1 && s_clearing == 0)) {
                     s_clearing++;
                     s_late++;
@@ -334,6 +420,9 @@ void route_tick(int tick)
                     s_clearing);
             s_clearing = 0;
             s_quiet = 0;
+            if (hero >= 0) {
+                clear_arm(hero, 0);
+            }
         } else if (o->kind == ORDER_GUARD) {
             s_guard = 1;
         } else if (o->kind == ORDER_HEAL || o->kind == ORDER_HURT) {

@@ -24,6 +24,7 @@
 #include "party.h"
 #include "fxscript.h"
 #include "fxwave.h"
+#include "orbital.h"
 #include "psys.h"
 #include "potion.h"
 #include "input.h"
@@ -1097,6 +1098,7 @@ static void play_tick(void)
     projectile_tick();
     fxscript_tick();
     fxwave_tick();
+    orbital_tick();
     psys_tick();
     potion_tick();
     {
@@ -1143,6 +1145,7 @@ static void leave_scene(int run_leave_entry)
     projectile_leave_scene();
     fxscript_leave_scene();
     fxwave_leave_scene();
+    orbital_leave_scene();
     psys_leave_scene();
     psys_set_scene_map(NULL);
     generate_leave_scene();
