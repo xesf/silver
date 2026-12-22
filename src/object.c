@@ -242,6 +242,9 @@ static const double LEVEL_GAIN[STATS_COUNT] = { 0.3, 0.3, 0.2, 0.3, 0.2, 0, 0.1,
 #define NATIVE_TAG_ALL 264          /* 0x0042A190 */
 #define NATIVE_TEMPLATE_AI 81       /* 0x0048DFC0 */
 #define NATIVE_SET_ANIM 187         /* 0x0046DF18 */
+#define OWN_ANIM_NAME 0             /* an own animation entry: its name */
+#define OWN_ANIM_SLOT 4             /* and its slot */
+#define SET_ANIM_COPY 8             /* ours: the copy's name and slot words, then the name */
 #define SET_ANIMS_MAX 16            /* ours: the most a script gives one character is 3 */
 
 /* Engine function 103's answer: one vector for every call (0x00592A48). */
@@ -386,6 +389,9 @@ static void object_free(struct object *o)
 
     for (i = 0; i < PART_COUNT; i++) {
         script_heap_free(o->parts[i]);
+    }
+    for (i = 0; i < o->set_anim_count; i++) {
+        script_heap_free(o->set_anims[i]);
     }
     script_heap_free(o->address);
     s_list_count[o->list]--;
@@ -1056,21 +1062,36 @@ static void template_setup(u32 object, u32 template)
 /* silver.exe 0x0046DF18: f187(character, &entry), an own animation
  * entry ({name, slot, ...}) loaded for the character after it is made
  * (chars\<character>\<name>.ANM into part +0x7C's +0x74 slot). Ours
- * keeps the entry; the file is found when the slot is played. */
+ * keeps a copy of the entry's name and slot in the script heap, which
+ * the game saves: the entry itself lies in the calling scene's data,
+ * which the next scene reuses. The file is found when the slot is
+ * played. */
 static s32 native_set_anim(s32 object, s32 entry, s32 c, s32 d)
 {
     struct object *o = character_checked(object, NATIVE_SET_ANIM);
+    const char *name;
+    u32 copy;
+    size_t length;
 
     (void)c;
     (void)d;
-    if (o == NULL || entry == 0) {
+    if (o == NULL || entry == 0 || (name = script_string(word_at((u32)entry + OWN_ANIM_NAME))) == NULL) {
         return 0;
     }
+    length = strlen(name) + 1;
+    copy = script_heap_new((u32)(SET_ANIM_COPY + length));
+    if (copy == 0) {
+        return 0;
+    }
+    wr_u32(script_memory(copy + OWN_ANIM_NAME, 4), copy + SET_ANIM_COPY);
+    wr_u32(script_memory(copy + OWN_ANIM_SLOT, 4), word_at((u32)entry + OWN_ANIM_SLOT));
+    memcpy(script_memory(copy + SET_ANIM_COPY, (u32)length), name, length);
     if (o->set_anim_count == SET_ANIMS_MAX) {
+        script_heap_free(o->set_anims[0]);
         memmove(o->set_anims, o->set_anims + 1, sizeof(o->set_anims) - sizeof(o->set_anims[0]));
         o->set_anim_count--;
     }
-    o->set_anims[o->set_anim_count++] = (u32)entry;
+    o->set_anims[o->set_anim_count++] = copy;
     return 0;
 }
 
@@ -2409,8 +2430,6 @@ void object_place_heroes(const float position[3])
  * +0x74 table). Here the name is found when it is played. */
 #define OWN_ANIMS_PAIR 8
 #define OWN_ANIM_ENTRY 0x18
-#define OWN_ANIM_NAME 0
-#define OWN_ANIM_SLOT 4
 
 static u32 word_at(u32 address)
 {

@@ -19,6 +19,7 @@
 #define MAP_SLOTS 0x30              /* door slots, 0x80 bytes each */
 #define MAP_SLOT_SIZE 0x80
 #define MAP_SLOT_STAND 0x10         /* x, y, z where a character stands */
+#define STANDS_ON 8.0f              /* ours: a point this near a floor stands on it */
 #define FACE_BELOW_FROM 250.0f      /* 0x00583E64: find_face_below_point casts from this high */
 #define MAP_SLOT_NEAR_NORMAL 0x1C   /* a plane on the scene's side: its normal, */
 #define MAP_SLOT_NEAR_POINT 0x28    /* and a point of it (0x0053AE22) */
@@ -321,8 +322,25 @@ int scenemap_zone_at(const struct scenemap *map, float x, float z)
 int scenemap_zone_near(const struct scenemap *map, float x, float y, float z)
 {
     int i, best = -1;
-    float top = 0;
+    float top = 0, gap = 0;
 
+    /* Ours: the floor the point stands on, when there is one, for the
+     * original's own zone of each character (movement +0x44), which we
+     * do not keep: a floor less than FACE_BELOW_FROM above it is not
+     * the one it walks on. */
+    for (i = 0; i < map->zone_count; i++) {
+        if (inside(map, &map->zones[i], x, z)) {
+            float d = fabsf(scenemap_floor(map, i, x, z) - y);
+
+            if (d <= STANDS_ON && (best < 0 || d < gap)) {
+                best = i;
+                gap = d;
+            }
+        }
+    }
+    if (best >= 0) {
+        return best;
+    }
     for (i = 0; i < map->zone_count; i++) {
         if (inside(map, &map->zones[i], x, z)) {
             float f = scenemap_floor(map, i, x, z);

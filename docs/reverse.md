@@ -2176,3 +2176,14 @@ that walked its AI list to the end goes on (`0x00511710`).
 - Orbs on the ground have no model of their own in weapons.sct (no
   `itemspin` entry); the original likely draws them from
   sprites/orbs.SPR. Not done: ours draws nothing.
+- `find_face_below_point` (`0x004DDB08`) casts a ray from 250 above the
+  point (y up) down 250 to the point itself (direction (0, -250, 0),
+  `0x004C082C`). A character keeps its own zone (movement +0x44); ours
+  does not, so `scenemap_zone_near` first takes a floor within 8 units
+  of the point (the one it stands on) and only then the cast. Without
+  it, S_ROOM_2's cell (steps at y 74 .. 124 under a floor at y 310)
+  gave its flayers the floor above them and no way out.
+- Engine function 187 (`0x0046DF18`) loads the own animation at once;
+  ours keeps a copy of the entry's name and slot in the script heap: the
+  entry lies in the calling scene's data (H_CampTp's for the heroes),
+  which the next scenes reuse.
