@@ -310,6 +310,19 @@ static int through_floor(const struct projectile *p)
     return zone >= 0 && p->at[1] < scenemap_floor(s_map, zone, p->was[0], p->was[2]);
 }
 
+/* Ours: the most it can climb at that distance, by its speed and the
+ * gravity, against how far up the point is. */
+int projectile_carries(int kind, const float from[3], const float to[3])
+{
+    float dx = to[0] - from[0], dz = to[2] - from[2], v2;
+
+    if (kind < 0 || kind >= PROJECTILE_KINDS || KIND[kind].flight != FLIGHT_LOBBED) {
+        return 1;
+    }
+    v2 = KIND[kind].speed * KIND[kind].speed;
+    return v2 / (2 * LOB_GRAVITY) - LOB_GRAVITY * (dx * dx + dz * dz) / (2 * v2) > to[1] - from[1];
+}
+
 /* Kinds that are the weapon itself, thrown. */
 static int is_thrown(int kind)
 {

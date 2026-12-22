@@ -1483,6 +1483,11 @@ particles are not done.
   outward (`orbital_foe_ahead` `0x00516A0C`: within 28 degrees and 700)
   every 100 ticks, 20 times at most. The rocks' size and that one strikes
   a foe once a turn are ours.
+- `char_walk_out` (`0x00432540`, engine function 43) and the group's
+  (`0x004323D8`, 46) walk to `g_scene_map` + slot x 0x80 + 0x40: the
+  slots start at +0x30, so this is a slot's +0x10, where one stands
+  beyond the door, not its +0x40. The outro's E_THRONE waits (function
+  299) until Jennifer, Beth and Bonnie have passed the door's line.
 - Behaviour 4 `ai_swap_weapons` (`0x0040DCB0`, ai_strat.c): one with
   a weapon for afar (the pie's nodes 2 or 3, `pie_first_in_node`
   `0x004517EC`) and a sword (node 7) shoots (behaviour 9) and, with its

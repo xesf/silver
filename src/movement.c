@@ -548,7 +548,8 @@ static s32 native_walk_to(s32 object, s32 x, s32 y, s32 z)
  * out through a door: movement +0xF0 set (the walks out, 0x004324B2
  * and 0x004348EF, set it too; a character's reset 0x004C5D76 clears it;
  * what reads it is not found yet), then engine function 24 to the
- * door's point (its slot's +0x40, 0x00691674 by the door's +0x2B high
+ * point where one stands beyond the door (its slot's +0x10: +0x40 of
+ * 0x00691674, whose slots start at +0x30, by the door's +0x2B high
  * nibble), each coordinate cut to a whole number. */
 static s32 native_walk_out(s32 object, s32 letter, s32 c, s32 d)
 {
@@ -572,7 +573,7 @@ static s32 native_walk_out(s32 object, s32 letter, s32 c, s32 d)
         const struct scenemap_door *door = &s_map->door[i];
 
         if (door->letter == letter) {
-            return native_walk_to(object, (s32)door->point[0], (s32)door->point[1], (s32)door->point[2]);
+            return native_walk_to(object, (s32)door->x, (s32)door->y, (s32)door->z);
         }
     }
     slv_log("f%d: no door %c\n", NATIVE_WALK_OUT, 'A' + letter);
@@ -958,8 +959,8 @@ static s32 native_group_walk(s32 handle, s32 point, s32 c, s32 d)
 
 /* silver.exe 0x004323D8: f46(group, letter), the group walks out by a
  * door: each member's movement +0xF0 set (as engine function 43), then
- * engine function 99 to the door's point, each coordinate cut to a
- * whole number. The original stops the game for a door past 7. */
+ * engine function 99 to the same point as that, each coordinate cut to
+ * a whole number. The original stops the game for a door past 7. */
 static s32 native_group_walk_out(s32 handle, s32 letter, s32 c, s32 d)
 {
     struct group *g = group_of(handle, NATIVE_GROUP_WALK_OUT);
@@ -983,9 +984,9 @@ static s32 native_group_walk_out(s32 handle, s32 letter, s32 c, s32 d)
         const struct scenemap_door *door = &s_map->door[i];
 
         if (door->letter == letter) {
-            centre[0] = (float)(s32)door->point[0];
-            centre[1] = (float)(s32)door->point[1];
-            centre[2] = (float)(s32)door->point[2];
+            centre[0] = (float)(s32)door->x;
+            centre[1] = (float)(s32)door->y;
+            centre[2] = (float)(s32)door->z;
             if (g->count > 0) {
                 group_walk(g, centre);
             }
@@ -1150,8 +1151,8 @@ static s32 native_path_mode(s32 object, s32 mode, s32 c, s32 d)
  * goes through the door (0x004B7C28 scene_door_find, then 0x0053AD70,
  * the door walk: from the door slot's +0x40 point through its +0x10
  * one, movement +0x98 .. +0xB0). Ours: the first selected hero takes
- * the party through at once; another character walks to the door's
- * point. */
+ * the party through at once; another character walks to where one stands
+ * beyond it. */
 s32 movement_go_through_door(s32 object, s32 letter, s32 c, s32 d)
 {
     int i;
@@ -1173,7 +1174,7 @@ s32 movement_go_through_door(s32 object, s32 letter, s32 c, s32 d)
             if (player_door_walk(object_index((u32)object), (int)letter)) {
                 return 0;
             }
-            return native_walk_to(object, (s32)door->point[0], (s32)door->point[1], (s32)door->point[2]);
+            return native_walk_to(object, (s32)door->x, (s32)door->y, (s32)door->z);
         }
     }
     slv_log("f%d: no door %c\n", NATIVE_GO_THROUGH_DOOR, 'A' + letter);

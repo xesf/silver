@@ -1675,6 +1675,27 @@ int combat_strike(int index, int target)
     return 0;
 }
 
+/* Ours: a walk toward a foe there may be no way to, as far as there is
+ * one: 0 when it can go no nearer. */
+#define NEARER_STEPS 8
+static int step_nearer(int index, const float from[3], const float to[3])
+{
+    float at[3];
+    int i;
+
+    for (i = 1; i < NEARER_STEPS; i++) {
+        float share = (float)i / NEARER_STEPS;
+
+        at[0] = from[0] + (to[0] - from[0]) * share;
+        at[1] = from[1];
+        at[2] = from[2] + (to[2] - from[2]) * share;
+        if (movement_walk_to(index, at) && movement_walking(index)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Ours: a fighter (function 199) walks to its target and attacks; one
  * with a wand casts from where it stands. */
 static void fight(int index)
@@ -1693,6 +1714,11 @@ static void fight(int index)
         return;
     }
     if ((shot = wand_shot(index)) >= 0 || magic_castable(index) || (held = missile_held(index)) >= 0) {
+        if (shot < 0 && held >= 0 && !projectile_carries(MISSILES[held].kind, v.position, t.position)) {
+            if (movement_walking(index) || step_nearer(index, v.position, t.position)) {
+                return;
+            }
+        }
         if (movement_walking(index)) {
             object_stand(index);
         }
@@ -1713,8 +1739,10 @@ static void fight(int index)
     dx = t.position[0] - v.position[0];
     dz = t.position[2] - v.position[2];
     if (dx * dx + dz * dz > FIGHT_REACH * FIGHT_REACH) {
-        if (!movement_walking(index)) {
-            movement_walk_to(index, t.position);
+        /* Ours: a hero with no way to it lets it go, to choose another. */
+        if (!movement_walking(index) && !movement_walk_to(index, t.position)
+            && (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO)) {
+            combat_stop(index);
         }
         return;
     }

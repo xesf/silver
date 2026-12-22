@@ -14,6 +14,7 @@
 #include "movement.h"
 #include "player.h"
 #include "input.h"
+#include "magic.h"
 #include "mapscreen.h"
 #include "route.h"
 #include "script.h"
@@ -86,6 +87,27 @@ static u32 word_of(u32 address)
     return p != NULL ? rd_u32(p) : 0;
 }
 
+static u32 in_hand(u32 address)
+{
+    return word_of(word_of(address + OBJECT_PART_70) + HERO_IN_HAND);
+}
+
+/* An orb while there is magic for it, else the ranged ring's first. */
+static u32 what_shoots(u32 address)
+{
+    static const char *const ORBS[] = { "fire", "lightning", "ice", "acid", "earth" };
+    size_t i;
+
+    for (i = 0; i < sizeof(ORBS) / sizeof(ORBS[0]); i++) {
+        u32 orb = pie_item_named(address, ORBS[i]);
+
+        if (orb != 0 && magic_can_cast(address, orb, MAGIC_COST_CAST)) {
+            return orb;
+        }
+    }
+    return pie_first_in_node(address, PIE_RANGED);
+}
+
 static void clear_arm(int hero, int fighting)
 {
     u32 address = object_address(hero), shoots;
@@ -100,9 +122,10 @@ static void clear_arm(int hero, int fighting)
     if (fighting && combat_busy(hero)) {
         return;
     }
-    if (foes > 0 && near == 0 && !s_shoots && (shoots = pie_first_in_node(address, PIE_RANGED)) != 0
-        && word_of(word_of(address + OBJECT_PART_70) + HERO_IN_HAND) != shoots) {
-        s_put_away = word_of(word_of(address + OBJECT_PART_70) + HERO_IN_HAND);
+    if (foes > 0 && near == 0 && (shoots = what_shoots(address)) != 0 && in_hand(address) != shoots) {
+        if (!s_shoots) {
+            s_put_away = in_hand(address);
+        }
         combat_stop(hero);
         pie_ready(address, shoots);
         s_shoots = 1;
@@ -379,9 +402,15 @@ void route_tick(int tick)
                 slv_log("route: tick %d: %s not used\n", tick, o->name);
             }
         } else if (o->kind == ORDER_TRAVEL) {
+            static int s_travel_waited;
+
             if (!mapscreen_choose_named(o->name)) {
+                if (s_travel_waited++ < GOTO_WAIT_TICKS) {
+                    return;             /* the map is not open yet */
+                }
                 slv_log("route: tick %d: no travel to %s\n", tick, o->name);
             }
+            s_travel_waited = 0;
         } else if (o->kind == ORDER_SPOT) {
             if (!player_use_spot(o->letter)) {
                 slv_log("route: tick %d: hotspot %d not used\n", tick, o->letter);

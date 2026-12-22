@@ -26,6 +26,10 @@
  * 0 when there is no room. */
 int projectile_fire(int kind, int caster, const float from[3], int target, const float to[3]);
 
+/* Whether the arc of a lobbed kind can carry from one point to another;
+ * 1 for the kinds that fly straight. */
+int projectile_carries(int kind, const float from[3], const float to[3]);
+
 /* Whether a projectile of `kind` flies within `reach` of `point`. */
 int projectile_near(int kind, const float point[3], float reach);
 
