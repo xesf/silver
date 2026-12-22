@@ -13,6 +13,7 @@
  *   TICK ready MODEL    the hero wields its item of that model (an orb ...)
  *   TICK confirm        the use action (A) on the focused thing
  *   TICK steer DX DZ N  the stick held toward DX DZ (world x z) for N ticks
+ *   TICK stick X Y N    the left stick pushed so for N ticks; rstick the right
  *   TICK ring           open the item ring around the hero
  *   TICK choose N       act on octant N of the open ring
  *   TICK attack KIND    the hero's move of that kind (28 a normal attack)

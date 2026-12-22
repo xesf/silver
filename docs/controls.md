@@ -106,8 +106,8 @@ enough (`input.c`, ours), so it runs on the diagonals too. The stick (the arrows
 zones, up or down at most 128 a step: up and down stairs, whose steps
 are zones 50 apart, but never off a gallery's edge or up onto it
 (`movement.c`).
-Y (I, a right click) opens the item ring: the left stick or the
-pointer points at an octant; the arrows and the d-pad step (left and
+Y (I, a right click) opens the item ring: the right stick (or the left)
+or the pointer points at an octant, and the hero stands while it is open; the arrows and the d-pad step (left and
 right turn to the next octant, up and down go to the top and bottom
 one: ours, they have no diagonals); A (Enter) or a click chooses, B
 (Escape) or a right click goes back, Y closes. The ring opens around the hero, or the pointer.

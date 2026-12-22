@@ -41,6 +41,7 @@ static struct order s_orders[ROUTE_MAX];
 static int s_count, s_next;
 static float s_steer[2];                /* the steer order's direction, until s_steer_until */
 static float s_stick[2];                /* the stick order's push, */
+static int s_stick_right;               /* of the right stick (rstick), */
 static int s_stick_until;               /* until this tick */
 static int s_steer_until;
 #define CLEAR_MOST 6000                  /* ours: a clear order gives up after these ticks, unless it says */
@@ -338,9 +339,11 @@ int route_load(const char *path)
         } else if (strcmp(word, "steer") == 0
                    && sscanf(line, "%*d %*s %f %f %d", &o.point[0], &o.point[1], &o.letter) == 3) {
             o.kind = ORDER_STEER;
-        } else if (strcmp(word, "stick") == 0
+        } else if ((strcmp(word, "stick") == 0 || strcmp(word, "rstick") == 0)
                    && sscanf(line, "%*d %*s %f %f %d", &o.point[0], &o.point[1], &o.letter) == 3) {
-            /* stick <x> <y> <ticks>: the left stick pushed so, as a pad */
+            /* stick <x> <y> <ticks>: the left stick pushed so, as a pad;
+             * rstick the right one */
+            snprintf(o.name, sizeof(o.name), "%s", word);
             o.kind = ORDER_STICK;
         } else if ((strcmp(word, "point") == 0 || strcmp(word, "click") == 0)
                    && sscanf(line, "%*d %*s %f %f", &o.point[0], &o.point[1]) == 2) {
@@ -421,13 +424,18 @@ void route_tick(int tick)
     if (tick < s_stick_until) {
         g_input.last_device = INPUT_DEVICE_PAD;
         g_input.move_analog = 1;
-        if (s_stick[0] * s_stick[0] + s_stick[1] * s_stick[1] >= 0.72f) {
+        if (!s_stick_right && s_stick[0] * s_stick[0] + s_stick[1] * s_stick[1] >= 0.72f) {
             g_input.down |= 1u << INPUT_RUN;    /* as input.c: pushed fully */
         }
-        g_input.move_x = s_stick[0];
-        g_input.move_y = s_stick[1];
+        if (s_stick_right) {
+            g_input.camera_x = s_stick[0];
+            g_input.camera_y = s_stick[1];
+        } else {
+            g_input.move_x = s_stick[0];
+            g_input.move_y = s_stick[1];
+        }
     } else if (s_stick_until != 0) {
-        g_input.move_x = g_input.move_y = 0;
+        g_input.move_x = g_input.move_y = g_input.camera_x = g_input.camera_y = 0;
         s_stick_until = 0;
     }
     if (s_steer_until != 0) {
@@ -478,10 +486,13 @@ void route_tick(int tick)
             s_stick[0] = o->point[0];
             s_stick[1] = o->point[1];
             s_stick_until = tick + o->letter;
+            s_stick_right = o->name[0] == 'r';
             g_input.last_device = INPUT_DEVICE_PAD;
             g_input.move_analog = 1;
-            g_input.move_x = s_stick[0];
-            g_input.move_y = s_stick[1];
+            if (!s_stick_right) {
+                g_input.move_x = s_stick[0];
+                g_input.move_y = s_stick[1];
+            }
         } else if (o->kind == ORDER_HOLD) {
             u32 bit = 1u << action_named(o->name);
 

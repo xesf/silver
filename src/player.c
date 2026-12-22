@@ -669,7 +669,10 @@ void player_tick(void)
         }
         return;
     }
-    if (sqrtf(g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y) >= STICK_MIN) {
+    /* Ours: the hero stands while the ring is open: the stick or the
+     * arrows are the ring's. */
+    if (!piemenu_is_open()
+        && sqrtf(g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y) >= STICK_MIN) {
         if (!floor_direction(v.position, g_input.move_x, g_input.move_y, &dx, &dz)) {
             dx = dz = 0;
         }

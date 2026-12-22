@@ -337,6 +337,10 @@ void piemenu_frame(void)
         if (s.distance >= RADIUS_CENTRE) {
             pick(octant_of_direction(dx, dy));
         }
+    } else if (g_input.camera_x * g_input.camera_x + g_input.camera_y * g_input.camera_y > STICK_PICKS * STICK_PICKS) {
+        /* Ours: the right stick, or on a pad with one the left. */
+        pick(octant_of_direction(g_input.camera_x, g_input.camera_y));
+        s.distance = RADIUS_OCTANT;
     } else if (g_input.move_analog) {
         if (g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y > STICK_PICKS * STICK_PICKS) {
             pick(octant_of_direction(g_input.move_x, g_input.move_y));
