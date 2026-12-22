@@ -53,6 +53,7 @@ enum {
 #define MESH_VERTEX_COUNT 0x0C
 #define MESH_NORMAL_COUNT 0x10
 #define MESH_POLY_COUNT 0x14
+#define MESH_CENTRE 0x20
 #define MESH_DATA 0x6C
 #define VERTEX_SIZE 12
 
@@ -135,6 +136,9 @@ static int parse_mesh(struct model_mesh *mesh, const u8 *d, u32 size)
     }
     mesh->id = rd_u32(d + MESH_ID);
     mesh->flags = rd_u32(d + MESH_FLAGS);
+    mesh->centre[0] = rd_f32(d + MESH_CENTRE);
+    mesh->centre[1] = rd_f32(d + MESH_CENTRE + 4);
+    mesh->centre[2] = rd_f32(d + MESH_CENTRE + 8);
     nv = rd_u32(d + MESH_VERTEX_COUNT);
     nn = rd_u32(d + MESH_NORMAL_COUNT);
     np = rd_u32(d + MESH_POLY_COUNT);

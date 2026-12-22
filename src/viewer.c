@@ -85,7 +85,7 @@ static void draw_floor(const struct background *bg, int camera_x, int camera_y)
 {
     struct camera cam;
     struct scenemap map;
-    struct render3d_target t;
+    struct render3d_target t = { 0 };
     u8 colour = brightest(bg->palette);
     int ox, oy, i;
 

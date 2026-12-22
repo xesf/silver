@@ -300,12 +300,62 @@ void render3d_draw(const struct model *m, const render3d_matrix *bones, const fl
     render3d_draw_parts(&part, 1, cam, target);
 }
 
+/* silver.exe 0x00449EF4 (a character: 5 masks) and 0x0044A03C (an item: 1):
+ * the depths, nearest first: a unit before the nearest mesh, then on by
+ * equal shares of the way to the farthest. A mesh's depth is its
+ * centre's. How many. */
+#define MASK_BEFORE 1.0f                /* 0x0057C40C */
+static int mask_depths(const struct render3d_part *part, float *const *eye, const struct camera *cam, int count,
+                       float *out)
+{
+    const struct model *m = part->model;
+    float lo = 0, hi = 0;
+    int b, k, any = 0;
+
+    for (b = 0; b < m->bone_count; b++) {
+        for (k = 0; k < m->bones[b].mesh_count; k++) {
+            int mi = m->bones[b].meshes[k];
+            float w[3], p[3], e[3];
+
+            if (eye[mi] == NULL) {
+                continue;
+            }
+            matrix_apply(part->bones[b], m->meshes[mi].centre, w);
+            if (part->place != NULL) {
+                matrix_apply(part->place, w, p);
+            } else {
+                memcpy(p, w, sizeof(p));
+            }
+            camera_to_eye(cam, p, e);
+            lo = !any || e[2] < lo ? e[2] : lo;
+            hi = !any || e[2] > hi ? e[2] : hi;
+            any = 1;
+        }
+    }
+    if (!any) {
+        return 0;
+    }
+    count = count > RENDER3D_MASKS_MAX ? RENDER3D_MASKS_MAX : count;
+    for (k = 0; k < count; k++) {
+        out[k] = lo - MASK_BEFORE + (hi - lo) / (float)count * (float)k;
+    }
+    return count;
+}
+
+static void cover_drawn(const struct render3d_target *target, float depth)
+{
+    if (target->drawn_x0 < target->drawn_x1) {
+        target->cover(target, depth);
+    }
+}
+
 void render3d_draw_parts(const struct render3d_part *parts, int part_count, const struct camera *cam,
                          struct render3d_target *target)
 {
     float ***eyes = slv_alloc((size_t)part_count * sizeof(float **) + 1);
     struct item *items;
-    int count = 0, total = 0, b, k, i, n, q;
+    int count = 0, total = 0, b, k, i, n, q, masks;
+    float mask[RENDER3D_MASKS_MAX];
 
     target->drawn_x0 = target->drawn_y0 = 0x7FFFFFFF;
     target->drawn_x1 = target->drawn_y1 = -0x7FFFFFFF;
@@ -374,6 +424,7 @@ void render3d_draw_parts(const struct render3d_part *parts, int part_count, cons
         }
     }
     qsort(items, (size_t)count, sizeof(*items), compare_items);
+    masks = target->cover != NULL ? mask_depths(&parts[0], eyes[0], cam, target->masks, mask) : 0;
 
     for (i = 0; i < count; i++) {
         const struct model *m = parts[items[i].part].model;
@@ -384,6 +435,10 @@ void render3d_draw_parts(const struct render3d_part *parts, int part_count, cons
         struct fill f;
         float turn;
 
+        /* The masks farther than it; the nearest is for the end. */
+        for (; masks > 1 && mask[masks - 1] > items[i].depth; masks--) {
+            cover_drawn(target, mask[masks - 1]);
+        }
         for (n = 0; n < p->count && n < CORNERS_MAX; n++) {
             const struct model_corner *mc = &mesh->corners[p->first + n];
             const float *v = &e[mc->vertex * 3];
@@ -412,6 +467,9 @@ void render3d_draw_parts(const struct render3d_part *parts, int part_count, cons
             }
         }
         fill_poly(&f, c, n);
+    }
+    for (; masks > 0; masks--) {
+        cover_drawn(target, mask[masks - 1]);
     }
 
     for (q = 0; q < part_count; q++) {

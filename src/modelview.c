@@ -106,7 +106,7 @@ int modelview_shot(const struct modelview_options *opt)
     memset(pixels, BACKGROUND, (size_t)width * VIEW_SIZE);
     for (v = 0; v < VIEWS; v++) {
         struct camera cam;
-        struct render3d_target t;
+        struct render3d_target t = { 0 };
         float centre[3], eye[3], a = (s_yaws[v] + opt->yaw) * DEG_TO_RAD, up = VIEW_PITCH * DEG_TO_RAD;
         int j;
 

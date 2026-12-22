@@ -315,6 +315,14 @@ int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1)
     return 1;
 }
 
+static const struct actors_scene *s_scene;      /* the one drawn, for the masks */
+
+static void cover_from_scene(const struct render3d_target *t, float depth)
+{
+    scenedepth_cover(s_scene->depth, depth, s_scene->picture, s_scene->picture_width, s_scene->picture_height, t->pixels,
+                     t->pitch, t->origin_x, t->origin_y, t->drawn_x0, t->drawn_y0, t->drawn_x1, t->drawn_y1);
+}
+
 void actors_draw(const struct actors_scene *scene, struct render3d_target *target)
 {
     const struct camera *cam = scene->camera;
@@ -389,18 +397,17 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
             if (order[i].index < GROUND_FIRST) {
                 count += held_parts(order[i].index, c, place, parts + 1);
             }
+            /* The scene is put back over it part by part. */
+            s_scene = scene;
+            target->cover = scene->depth != NULL ? cover_from_scene : NULL;
+            target->masks = order[i].index < GROUND_FIRST ? RENDER3D_MASKS_MAX : 1;
             render3d_draw_parts(parts, count, cam, target);
+            target->cover = NULL;
         }
         s_drawn[order[i].index].x0 = target->drawn_x0;
         s_drawn[order[i].index].y0 = target->drawn_y0;
         s_drawn[order[i].index].x1 = target->drawn_x1;
         s_drawn[order[i].index].y1 = target->drawn_y1;
-        if (scene->depth != NULL) {
-            scenedepth_cover(scene->depth, order[i].depth, scene->picture, scene->picture_width,
-                             scene->picture_height, target->pixels, target->pitch, target->origin_x,
-                             target->origin_y, target->drawn_x0, target->drawn_y0, target->drawn_x1,
-                             target->drawn_y1);
-        }
     }
     psys_draw_past(0);
 }

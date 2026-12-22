@@ -56,6 +56,7 @@ struct model_poly {
 struct model_mesh {
     u32 id;
     u32 flags;                      /* & MODEL_MESH_HIDDEN: not drawn */
+    float centre[3];                /* +0x20: its depth is this point's (0x00402CEE) */
     int vertex_count;
     float *vertices;                /* x y z, in its bone's space */
     int poly_count;

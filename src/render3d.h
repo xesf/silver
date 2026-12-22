@@ -15,6 +15,8 @@
 /* A 3 x 4 matrix, row by row: x' = m[0] x + m[1] y + m[2] z + m[3]. */
 typedef float render3d_matrix[12];
 
+#define RENDER3D_MASKS_MAX 5            /* a character's (0x00449EF4) */
+
 /* An 8 bit frame to draw into, and the part of it to fill. */
 struct render3d_target {
     u8 *pixels;
@@ -22,6 +24,15 @@ struct render3d_target {
     int clip_x0, clip_y0, clip_x1, clip_y1; /* x1 y1 excluded */
     int origin_x, origin_y;         /* where the camera's picture (0, 0) is */
     int drawn_x0, drawn_y0, drawn_x1, drawn_y1; /* set by render3d_draw: the box it drew in */
+
+    /* What of the scene hides the model (silver.exe 0x00449EF4): while it
+     * is drawn, far parts first, `cover` is called at `masks` depths from
+     * the first model's farthest mesh to just before its nearest, to put
+     * back over the box drawn so far what is nearer than that. So a step
+     * nearer than the feet does not hide the head, nearer still. NULL:
+     * nothing does. */
+    void (*cover)(const struct render3d_target *target, float depth);
+    int masks;
 };
 
 /* The bones' places for `anim` at `frame` (NULL: the model's own pose),
