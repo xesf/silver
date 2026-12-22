@@ -321,18 +321,30 @@ static int floor_under_pointer(float at[3])
 }
 
 /* The original's gestures, a drag in the stance (docs/controls.md): the
- * move by the drag's direction from the hero's own facing on the screen:
- * forward lunges, backward slices turning, to a side slices that way. */
+ * move by its direction on the screen, from the hero's own facing:
+ * forward lunges, backward slices turning, to a side slices that way.
+ * Ours: the same for a stick, the d-pad and the arrows; and with a foe
+ * in reach, whom the move turns to, forward is toward it. */
 #define FACING_PROBE 100.0f
-static int swipe_kind(int index)
+static int gesture_kind(int index, float sx, float sy)
 {
     struct object_view v;
-    float ahead[3], x0, y0, x1, y1, depth, fx = 0, fy = -1, length, along, side;
+    float ahead[3], at[3], x0, y0, x1, y1, depth, fx = 0, fy = -1, length, along, side;
 
-    if (object_view(index, &v)) {
-        ahead[0] = v.position[0] + sinf(v.angle * DEGREES_RADIAN) * FACING_PROBE;
+    if (s_camera != NULL && object_view(index, &v)) {
+        float dx = sinf(v.angle * DEGREES_RADIAN), dz = cosf(v.angle * DEGREES_RADIAN);
+
+        if (aim(index, at) != NULL) {
+            float tx = at[0] - v.position[0], tz = at[2] - v.position[2], far = sqrtf(tx * tx + tz * tz);
+
+            if (far > 0) {
+                dx = tx / far;
+                dz = tz / far;
+            }
+        }
+        ahead[0] = v.position[0] + dx * FACING_PROBE;
         ahead[1] = v.position[1];
-        ahead[2] = v.position[2] + cosf(v.angle * DEGREES_RADIAN) * FACING_PROBE;
+        ahead[2] = v.position[2] + dz * FACING_PROBE;
         if (camera_project(s_camera, v.position, &x0, &y0, &depth) && camera_project(s_camera, ahead, &x1, &y1, &depth)) {
             length = sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
             if (length > 0) {
@@ -341,18 +353,18 @@ static int swipe_kind(int index)
             }
         }
     }
-    along = g_input.swipe_x * fx + g_input.swipe_y * fy;
-    side = g_input.swipe_y * fx - g_input.swipe_x * fy;     /* above 0: to its right */
+    along = sx * fx + sy * fy;
+    side = sy * fx - sx * fy;           /* above 0: to its right */
     if (fabsf(along) >= fabsf(side)) {
         return along > 0 ? COMBAT_LUNGE_ATTACK : COMBAT_SLOT_TURN_SLICE;
     }
     return side < 0 ? COMBAT_SLICE_LEFT_ATTACK : COMBAT_SLICE_RIGHT_ATTACK;
 }
 
-/* Ours (docs/controls.md): X attacks ahead. In the stance (R2, Ctrl)
- * the hero stands; a flick of either stick (the d-pad, the arrows) left or right
- * slices, up lunges, down slices turning; X attacks, B (Escape) dodges
- * back. The pointer: a click attacks toward the point, a drag is a move,
+/* Ours (docs/controls.md): X attacks ahead. In the stance (R1, Ctrl)
+ * the hero stands; a flick of either stick (the d-pad, the arrows) ahead
+ * of it lunges, behind slices turning, to a side slices (gesture_kind);
+ * X attacks, B (Escape) dodges back. The pointer: a click attacks toward the point, a drag is a move,
  * held still the special move. 1 when the hero is held. */
 #define SPECIAL_HOLD_TICKS 20       /* input_dispatch 0x004B24D0: 0x00565B8C reaching 20 */
 #define RIGHT_TAP_TICKS 16          /* input_dispatch 0x004B24D0: let go with 0x00565B94 at most this, a dodge */
@@ -414,17 +426,13 @@ static int attack(int index)
         y = (float)((input_down(INPUT_DOWN) != 0) - (input_down(INPUT_UP) != 0));
     }
     if (g_input.swipe_x != 0 || g_input.swipe_y != 0) {
-        kind = swipe_kind(index);
+        kind = gesture_kind(index, g_input.swipe_x, g_input.swipe_y);
         attack_held = -1;               /* its button let go does no more */
     } else if (x * x + y * y < FLICK_BACK * FLICK_BACK) {
         flicked = 0;
     } else if (!flicked && x * x + y * y >= FLICK * FLICK) {
         flicked = 1;
-        if (fabsf(x) > fabsf(y)) {
-            kind = x < 0 ? COMBAT_SLICE_LEFT_ATTACK : COMBAT_SLICE_RIGHT_ATTACK;
-        } else {
-            kind = y < 0 ? COMBAT_LUNGE_ATTACK : COMBAT_SLOT_TURN_SLICE;
-        }
+        kind = gesture_kind(index, x, y);
     }
     /* input_dispatch (0x004B24D0): the left button in the stance (here
      * also X) attacks when let go; held still SPECIAL_HOLD_TICKS, the

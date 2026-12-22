@@ -54,7 +54,8 @@ They tell the device in use, and change with it at once
 enough for one box: `--control-texts`). With the mouse they are the
 game's own, with Shift for Ctrl on a Mac; one of two pages goes round.
 
-A drag's or swipe's direction is from the hero's own facing on the screen:
+A drag's, swipe's, stick's or arrow's direction is from the hero's own facing on the screen
+(ours: with a foe in reach, from the way to it, as the move turns there):
 forward lunges, back is the backslash, to a side slices that way. On a
 Mac, Ctrl with a click is a right click and with the arrows changes the
 desktop, so the stance is on Shift, which the original has too.
@@ -70,7 +71,7 @@ Direct control instead of click to move:
 | Next / previous thing in reach | tap R1 / L1 (0.2 s at most) |
 | Inventory, equipment | Y |
 | Combat stance (the original's Ctrl) | hold R1 or R2 |
-| Swipes, lunge, backslash (in stance) | flick either stick, or press the d-pad, left / right / up / down |
+| Lunge, backslash, swipes (in stance) | flick either stick, or press the d-pad, ahead of the hero / behind it / to its left or right |
 | Quick slash (in stance) | X |
 | Special move (in stance) | hold X (a scroll readied, a sword in hand) |
 | Cast at oneself (in stance) | hold X (an orb in hand): the area spell; life goes to the hero who needs it most, time quickens the caster (an attack with it slows a foe) |
@@ -121,8 +122,8 @@ one: ours, they have no diagonals); A (Enter) or a click chooses, B
 X attacks (a normal attack) toward the nearest foe; with none near, it
 aims at the nearest hotspot a shot can strike (RAY_SEC's bell, the
 sluice in AdeSew02: ours, as a pad has no pointer to aim with). Holding R1 or R2 (Shift, Ctrl) is the stance: the hero
-stands; a flick of either stick (the arrows) left or right slices, up
-lunges, down slices turning (the backslash); X attacks, B (Escape)
+stands; a flick of either stick (the d-pad, the arrows) ahead of the hero lunges,
+behind it slices turning (the backslash), to its side slices; X attacks, B (Escape)
 dodges back, a click attacks toward the point. Holding L1 or L2 in the stance (or, as
 the original, the right button) raises the shield when one is in the
 off hand (state 24), and letting go lowers it; a short press of the

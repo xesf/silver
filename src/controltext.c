@@ -3,7 +3,7 @@
  *
  * To translate: a language is one entry of LANGUAGES, in UTF-8; its name
  * is the first line of the game's `language` file. %s in a sweep is one
- * of the four directions. R1, X, B and L1 are the gamepad's buttons
+ * of the four directions, from the hero. R1, X, B and L1 are the gamepad's buttons
  * (docs/controls.md).
  */
 
@@ -33,12 +33,12 @@ struct moves {
 };
 struct language {
     const char *name;
-    const char *direction[4];           /* left, right, up, down */
+    const char *direction[4];           /* the hero's left and right, ahead, behind */
     struct moves pad, keys, touch;
 };
 
 static const struct language LANGUAGES[] = {
-    { "English", { "to the LEFT", "to the RIGHT", "UPWARDS", "DOWNWARDS" },
+    { "English", { "to the hero's LEFT", "to the hero's RIGHT", "the way the hero FACES", "BEHIND the hero" },
       { "Whilst holding down R1, press X ONCE to 'Attack'. The Hero turns to the nearest enemy.",
         "Whilst holding down R1, press B ONCE, and the hero will 'dodge' the attack.",
         "Whilst holding down R1, press and HOLD L1 to shield the oncoming attack.",
@@ -51,7 +51,8 @@ static const struct language LANGUAGES[] = {
         "Whilst holding TWO fingers on the screen, tap ONCE with a third, and the hero will 'dodge' the attack.",
         "Whilst holding TWO fingers on the screen, press and HOLD a third to shield the oncoming attack.",
         "Whilst holding one finger on the screen, sharply swipe another %s." } },
-    { "German", { "nach LINKS", "nach RECHTS", "nach OBEN", "nach UNTEN" },
+    { "German", { "von der Figur aus nach LINKS", "von der Figur aus nach RECHTS",
+                "in BLICKRICHTUNG der Figur", "ENTGEGEN der Blickrichtung" },
       { "Halten Sie R1 gedrückt, und drücken Sie EINMAL X. Die Spielfigur greift den nächsten Gegner an.",
         "Halten Sie R1 gedrückt, und drücken Sie EINMAL B, um dem gegnerischen Angriff auszuweichen.",
         "Halten Sie gleichzeitig R1 und L1 gedrückt, um gegnerische Angriffe mit dem Schild abzuwehren.",
@@ -63,8 +64,8 @@ static const struct language LANGUAGES[] = {
       { "Halten Sie einen Finger auf dem Bildschirm, und tippen Sie mit einem zweiten EINMAL in die Angriffsrichtung.",
         "Halten Sie ZWEI Finger auf dem Bildschirm, und tippen Sie EINMAL mit einem dritten, um auszuweichen.",
         "Halten Sie DREI Finger auf dem Bildschirm, um gegnerische Angriffe mit dem Schild abzuwehren.",
-        "Halten Sie einen Finger auf dem Bildschirm, und wischen Sie mit einem zweiten schnell %s." } },
-    { "French", { "vers la GAUCHE", "vers la DROITE", "VERS LE HAUT", "VERS LE BAS" },
+        "Halten Sie einen Finger auf dem Bildschirm, und wischen Sie mit einem zweiten %s." } },
+    { "French", { "vers la GAUCHE du héros", "vers la DROITE du héros", "DEVANT le héros", "DERRIÈRE le héros" },
       { "En maintenant R1 enfoncé, appuyez UNE FOIS sur X pour attaquer. Le héros se tourne vers l'ennemi le plus proche.",
         "En maintenant R1 enfoncé, appuyez UNE FOIS sur B et le héros esquivera l'attaque.",
         "En maintenant R1 enfoncé, appuyez sur L1 et MAINTENEZ-LE ENFONCÉ pour parer l'attaque.",
@@ -77,7 +78,8 @@ static const struct language LANGUAGES[] = {
         "En maintenant DEUX doigts sur l'écran, touchez-le UNE FOIS avec un troisième et le héros esquivera l'attaque.",
         "En maintenant DEUX doigts sur l'écran, posez-en un troisième et MAINTENEZ-LE pour parer l'attaque.",
         "En maintenant un doigt sur l'écran, faites glisser rapidement un autre doigt %s." } },
-    { "Italian", { "verso SINISTRA", "verso DESTRA", "verso L'ALTO", "verso il BASSO" },
+    { "Italian", { "verso la SINISTRA dell'eroe", "verso la DESTRA dell'eroe",
+                 "nella direzione in cui GUARDA l'eroe", "ALLE SPALLE dell'eroe" },
       { "Tenendo premuto R1, premi UNA VOLTA X per 'attaccare'. L'eroe si gira verso il nemico più vicino.",
         "Tenendo premuto R1, premi UNA VOLTA B, e l'eroe 'schiverà' l'attacco.",
         "Tenendo premuto R1, premi e TIENI PREMUTO L1 per fermare con lo scudo l'attacco in arrivo.",
@@ -90,7 +92,8 @@ static const struct language LANGUAGES[] = {
         "Tenendo DUE dita sullo schermo, tocca UNA VOLTA con un terzo, e l'eroe 'schiverà' l'attacco.",
         "Tenendo DUE dita sullo schermo, TIENI PREMUTO un terzo per parare l'attacco con lo scudo.",
         "Tenendo un dito sullo schermo, fai scorrere seccamente un altro dito %s." } },
-    { "Spanish", { "hacia la IZQUIERDA", "hacia la DERECHA", "HACIA ARRIBA", "HACIA ABAJO" },
+    { "Spanish", { "hacia la IZQUIERDA del héroe", "hacia la DERECHA del héroe",
+                 "hacia donde MIRA el héroe", "hacia la ESPALDA del héroe" },
       { "Mientras mantienes pulsado R1, pulsa UNA VEZ X para 'Atacar'. El héroe girará hacia el enemigo más cercano.",
         "Mientras mantienes pulsado R1, pulsa UNA VEZ B, y el héroe 'Esquivará' el ataque.",
         "Mientras mantienes pulsado R1, pulsa y MANTÉN L1 para protegerte del ataque entrante.",
@@ -103,7 +106,8 @@ static const struct language LANGUAGES[] = {
         "Mientras mantienes DOS dedos en la pantalla, toca UNA VEZ con un tercero, y el héroe 'Esquivará' el ataque.",
         "Mientras mantienes DOS dedos en la pantalla, apoya y MANTÉN un tercero para protegerte del ataque entrante.",
         "Mientras mantienes un dedo en la pantalla, desliza otro rápidamente %s." } },
-    { "Portuguese (PT)", { "para a ESQUERDA", "para a DIREITA", "para CIMA", "para BAIXO" },
+    { "Portuguese (PT)", { "para a ESQUERDA do herói", "para a DIREITA do herói", "para onde o herói está VIRADO",
+                         "para TRÁS do herói" },
       { "Com o R1 premido, prime UMA VEZ o X para 'Atacar'. O herói vira-se para o inimigo mais próximo.",
         "Com o R1 premido, prime UMA VEZ o B e o herói vai 'Esquivar-se' ao ataque.",
         "Com o R1 premido, prime e MANTÉM premido o L1 para te protegeres do ataque.",
@@ -116,7 +120,8 @@ static const struct language LANGUAGES[] = {
         "Com DOIS dedos no ecrã, toca UMA VEZ com um terceiro e o herói vai 'Esquivar-se' ao ataque.",
         "Com DOIS dedos no ecrã, pousa e MANTÉM um terceiro para te protegeres do ataque.",
         "Com um dedo no ecrã, desliza outro rapidamente %s." } },
-    { "Portuguese", { "para a ESQUERDA", "para a DIREITA", "para CIMA", "para BAIXO" },
+    { "Portuguese", { "para a ESQUERDA do herói", "para a DIREITA do herói", "para onde o herói está VIRADO",
+                         "para TRÁS do herói" },
       { "Enquanto segura R1, aperte X UMA VEZ para 'Atacar'. O herói vira-se para o inimigo mais próximo.",
         "Enquanto segura R1, aperte B UMA VEZ e o herói vai 'Esquivar' o ataque.",
         "Enquanto segura R1, aperte e SEGURE L1 para proteger-se do ataque.",
@@ -129,7 +134,7 @@ static const struct language LANGUAGES[] = {
         "Enquanto mantém DOIS dedos na tela, toque UMA VEZ com um terceiro e o herói vai 'Esquivar' o ataque.",
         "Enquanto mantém DOIS dedos na tela, encoste e SEGURE um terceiro para proteger-se do ataque.",
         "Enquanto mantém um dedo na tela, deslize outro rapidamente %s." } },
-    { "Russian", { "ВЛЕВО", "ВПРАВО", "ВВЕРХ", "ВНИЗ" },
+    { "Russian", { "ВЛЕВО от героя", "ВПРАВО от героя", "ВПЕРЕД, куда смотрит герой", "НАЗАД, за спину героя" },
       { "Удерживая R1, нажми X ОДИН раз, чтобы АТАКОВАТЬ. Герой повернется к ближайшему врагу.",
         "Удерживая R1, нажми B ОДИН раз, и герой увернется от атаки.",
         "Удерживая R1, нажми и УДЕРЖИВАЙ L1, чтобы закрыться щитом от атаки.",
@@ -142,7 +147,7 @@ static const struct language LANGUAGES[] = {
         "Удерживая ДВА пальца на экране, коснись ОДИН раз третьим, и герой увернется от атаки.",
         "Удерживая ДВА пальца на экране, прижми и УДЕРЖИВАЙ третий, чтобы закрыться щитом от атаки.",
         "Удерживая один палец на экране, резко проведи другим %s." } },
-    { "Dutch", { "naar LINKS", "naar RECHTS", "naar BOVEN", "naar BENEDEN" },
+    { "Dutch", { "naar LINKS van de held", "naar RECHTS van de held", "in de KIJKRICHTING van de held", "ACHTER de held" },
       { "Hou R1 ingedrukt en druk éénmaal op X om aan te vallen. De held draait zich naar de dichtste vijand.",
         "Hou R1 ingedrukt en druk éénmaal op B, en de held zal de aanval ontwijken.",
         "Hou R1 ingedrukt en hou ook L1 ingedrukt om de aanval met je schild af te weren.",
