@@ -44,7 +44,7 @@ What each device does:
 | Special move, cast at oneself | hold X | hold the button | hold X | hold the second finger still |
 | Dodge / shield | B / hold R1 | right click / hold it | Escape / Page Down | tap / hold a third finger |
 | A foe, without the stance | X | | X | tap it: a blow, or the hero runs to it |
-| A line of talk, an answer | A, d-pad | click | Enter, arrows | tap |
+| A line of talk skipped, with its voice; an answer | A, d-pad | click | Enter, arrows | tap |
 | Map, menu | Select, Start | the ring's backpack, | M, Escape | the ring's backpack, Back |
 
 A drag's or swipe's direction is from the hero's own facing on the screen:

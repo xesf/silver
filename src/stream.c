@@ -505,6 +505,12 @@ int stream_play_speech(const char *path)
     return 1;
 }
 
+void stream_stop_speech(void)
+{
+    close_stream(s.speech);
+    s.speech = NULL;
+}
+
 int stream_speech_ms(void)
 {
     const struct wave_stream *w = s.speech != NULL ? &s.speech->wave : NULL;

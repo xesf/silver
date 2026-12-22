@@ -359,13 +359,49 @@ static void show_page(const char *page)
     d.page_ticks = PAGE_TICKS + page_length(page) * CLOCK_TICKS_PER_SECOND / PAGE_CHARS_PER_SECOND;
 }
 
-/* Ours: the next page when its time is up or the action skips it. */
+/* Ours: the action, or a click or tap, skips. A press is seen by every
+ * tick of its frame, so it skips once: it has to be gone before another
+ * does, and the press that began a talk skips none of it. */
+static int s_skip_used;
+
+static int skip_pressed(void)
+{
+    /* A click does not skip while it walks the hero, nor the action what
+     * is only heard then. */
+    int walks = control_mode() == CONTROL_USER;
+    int pressed = (input_pressed(INPUT_CONFIRM) && (d.page != NULL || !walks)) || (g_input.tapped && !walks);
+
+    if (!input_pressed(INPUT_CONFIRM) && !g_input.tapped) {
+        s_skip_used = 0;
+    }
+    if (!pressed || s_skip_used) {
+        return 0;
+    }
+    s_skip_used = 1;
+    return 1;
+}
+
+/* Ours: the line's voice ends with its text, so that the talk goes on. */
+static void skip_voice(void)
+{
+    if (d.line && (d.line_mode & LINE_SPEECH)) {
+        slv_log("line skipped at tick %u\n", (unsigned)g_tick_count);
+        stream_stop_speech();
+        d.speech_ticks = 0;
+    }
+}
+
+/* Ours: the next page when its time is up or the action skips it; the
+ * last one, or a voice alone, skipped ends the line. */
 static void box_tick(void)
 {
     const char *next;
-    int at;
+    int at, skip = skip_pressed();
 
     if (d.page == NULL) {
+        if (skip) {
+            skip_voice();
+        }
         return;
     }
     if (d.goes_on && d.line && d.playing >= 0 && textbox_page_end(d.page)[0] == 0) {
@@ -411,9 +447,7 @@ static void box_tick(void)
         }
         return;
     }
-    /* A click passes a page too, but not while it walks the hero. */
-    if (--d.page_ticks > 0 && !input_pressed(INPUT_CONFIRM)
-        && !(g_input.tapped && control_mode() != CONTROL_USER)) {
+    if (--d.page_ticks > 0 && !skip) {
         return;
     }
     next = textbox_page_end(d.page);
@@ -423,6 +457,9 @@ static void box_tick(void)
         show_page(next);
     } else {
         close_box();
+        if (skip) {
+            skip_voice();
+        }
     }
 }
 
@@ -437,6 +474,7 @@ static void start_line(int index)
 
     d.line = 1;
     d.line_mode = 0;
+    s_skip_used = 1;
     s_line_serial++;
     slv_log("line %s, %s, at tick %u: %s\n", t->key, t->speaker, (unsigned)g_tick_count, t->text != NULL ? t->text : "");
     if (object_find_speaker(t->speaker) == 0) {
@@ -918,6 +956,7 @@ int dialog_pick(int i)
     party_choice_apply(&d.choice);
     s_answer = ANSWER_YES;
     close_box();
+    skip_voice();
     return 1;
 }
 
@@ -932,6 +971,7 @@ int dialog_answer(int yes)
     sfx_play(SOUND_ANSWER);
     slv_log("question answered %s\n", yes ? "yes" : "no");
     close_box();
+    skip_voice();
     return 1;
 }
 

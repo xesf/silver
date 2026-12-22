@@ -30,6 +30,9 @@ int stream_play_music(const char *name);
  * SILVER\LEVELS\<level>\<name>.WAV); 0 when it cannot. */
 int stream_play_speech(const char *path);
 
+/* Ours: the speech ends here, its line skipped. */
+void stream_stop_speech(void);
+
 /* The speech's length in ms, 0 when none plays: a game without sound
  * output times its lines by it (ours). */
 int stream_speech_ms(void);
