@@ -237,11 +237,34 @@ static void menu_assets_load(void)
 
 static void draw_cursor(void)
 {
-    if (g_input.last_device != INPUT_DEVICE_MOUSE) {
-        return; /* no pointer is drawn for a pad, the keyboard or touch */
+    if (!input_pointer_shown()) {
+        return;                 /* a pad and the keyboard have none */
     }
     sprite_draw(&g.cursor, CURSOR_FRAME, g_input.pointer_x, g_input.pointer_y, g_screen.pixels,
                 g_screen.width, 0, 0, g_screen.width, g_screen.height);
+}
+
+/* The game's screens' pointer (0x004B56C8): in play its frame is by what
+ * is under it, with the item a hotspot wants blinking beside it. */
+static void draw_pointer(int in_play)
+{
+    u32 icon = 0;
+    int frame;
+
+    if (!input_pointer_shown() || gameover_active()
+        || (!g.marks_loaded && (g.marks_loaded = sprite_bank_load(&g.marks, CURSOR_BANK) ? 1 : -1) < 0)
+        || g.marks_loaded < 0) {
+        return;
+    }
+    frame = in_play ? player_pointer(CURSOR_FRAME, &icon) : CURSOR_FRAME;
+    if (frame >= g.marks.frame_count) {
+        frame = CURSOR_FRAME;
+    }
+    sprite_draw(&g.marks, frame, g_input.pointer_x, g_input.pointer_y, g_screen.pixels, g_screen.width, 0, 0,
+                g_screen.width, g_screen.height);
+    if (icon != 0 && (g_tick_count & SPOT_ITEM_BLINK)) {
+        piemenu_draw_icon(icon, g_input.pointer_x + SPOT_ITEM_DX, g_input.pointer_y + SPOT_ITEM_DY);
+    }
 }
 
 /* silver.exe 0x0041360C main_menu_tick: the video, the menu, the cursor, and the
@@ -1470,7 +1493,7 @@ static enum game_state in_game_tick(void)
     screen_draw_image(play.background.pixels, play.background.width, play.background.height,
                       (int)play.camera_x, (int)play.camera_y);
     if (play.camera_ok) {
-        struct render3d_target t;
+        struct render3d_target t = { 0 };
         struct actors_scene scene;
 
         scene.camera = &play.camera;
@@ -1505,8 +1528,7 @@ static enum game_state in_game_tick(void)
         int x, y, frame;
         u32 icon;
 
-        if (g_input.last_device != INPUT_DEVICE_MOUSE && g_input.last_device != INPUT_DEVICE_TOUCH
-            && !gameover_active() && player_focus_marker(&x, &y, &frame, &icon)
+        if (!input_pointing() && !gameover_active() && player_focus_marker(&x, &y, &frame, &icon)
             && (g.marks_loaded || (g.marks_loaded = sprite_bank_load(&g.marks, CURSOR_BANK) ? 1 : -1) > 0)
             && frame < g.marks.frame_count) {
             sprite_draw(&g.marks, frame, x - g.marks.frames[frame].width / 2 - g.marks.frames[frame].x_offset,
@@ -1521,6 +1543,7 @@ static enum game_state in_game_tick(void)
     }
     piemenu_draw();
     debugmenu_draw();
+    draw_pointer(1);
     if ((play.brightness_changed || play.exit.fade > 0) && !gameover_active()) {
         set_bright_palette();           /* 0x00444E4F */
     }
@@ -1560,6 +1583,7 @@ static enum game_state inventory_tick(void)
 {
     enum invpage_result r = invpage_tick();
 
+    draw_pointer(0);
     screen_draw_bars();
     if (r == INVPAGE_OPEN) {
         return GAME_STATE_INVENTORY;
@@ -1584,6 +1608,7 @@ static enum game_state map_tick(void)
     int level, scene, door;
 
     if (r == MAPSCREEN_OPEN) {
+        draw_pointer(0);
         return GAME_STATE_MAP;
     }
     stream_pause_all(0);

@@ -434,7 +434,7 @@ static void draw_page(void)
 
 static int pointing(void)
 {
-    return g_input.last_device == INPUT_DEVICE_MOUSE || g_input.last_device == INPUT_DEVICE_TOUCH;
+    return input_pointing();
 }
 
 static int cell_under_pointer(void)

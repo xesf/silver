@@ -192,6 +192,7 @@ int object_selected(int n);
 void object_select_next(int step);
 void object_select_all(void);
 void object_select_hero(int n);
+void object_select_one(int index);      /* by its pool index: a click on it */
 
 /* Puts every hero at `position`, as a scene change asks (engine
  * function 230). The original places the party around it (0x004BAA98,

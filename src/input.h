@@ -10,8 +10,8 @@
  *   - direct devices (gamepad, keyboard) give a movement vector, a camera
  *     vector and verbs. No mouse pointer is emulated (docs/controls.md).
  *
- * Only the actions the scene viewer needs exist so far; the game's own
- * (combat moves, hero selection, the spell and item rings) come with it.
+ * The device used last decides what the screen shows: the pointer for the
+ * mouse and touch, the mark over the focused thing for the others.
  */
 
 #ifndef SLV_INPUT_H
@@ -43,7 +43,7 @@ enum input_action {
 
     INPUT_INVENTORY,            /* the item ring (the pie): Y, Tab */
     INPUT_ATTACK,               /* an attack: X (pad and key) */
-    INPUT_STANCE,               /* held: the combat stance, R2, Ctrl (the original's) */
+    INPUT_STANCE,               /* held: the combat stance, R2, Shift or Ctrl (the original's) */
 
     INPUT_TOGGLE_VIEW,          /* wide <-> 4:3 with bars */
     INPUT_TOGGLE_FULLSCREEN,
@@ -66,6 +66,8 @@ enum input_action {
 
     INPUT_PAGE_NEXT,            /* viewer: the next scene */
     INPUT_PAGE_PREV,
+
+    INPUT_RUN,                  /* held: the walk is a run: the stick pushed fully, an arrow pressed twice */
 
     INPUT_ACTION_COUNT
 };
@@ -93,6 +95,14 @@ struct input_state {
 
     enum input_device last_device;
 
+    /* The pointer's own verbs (docs/controls.md): a click, or a finger
+     * lifted where it came down; and, in the stance, a drag: its
+     * direction on the screen (a unit vector), the frame it is made.
+     * `pointer_dragged`: the button held now has made one. */
+    int tapped;
+    float swipe_x, swipe_y;
+    int pointer_dragged;
+
     /* The letters typed this frame (a save's name), printable ASCII: the
      * game's fonts have no others. Ours. */
     char typed[INPUT_TYPED_MAX + 1];
@@ -102,6 +112,13 @@ extern struct input_state g_input;
 
 /* Reads every pending event and the pads; updates g_input. */
 void input_update(void);
+
+/* Whether the player points at things: the mouse or touch was used last. */
+int input_pointing(void);
+
+/* Whether the pointer is shown: with the mouse, and with touch while a
+ * finger is down and a moment after. */
+int input_pointer_shown(void);
 
 static inline int input_pressed(enum input_action a)
 {

@@ -53,6 +53,11 @@ const char *textbox_page_end(const char *page);
  * box holds. */
 int textbox_overflows(const char *text);
 
+/* The pointer on what the box offers, as last drawn: an answer (0 no, 1
+ * yes); a hero's portrait, or the choice's count for OK; -1 none. */
+int textbox_answer_at(int x, int y);
+int textbox_choice_at(int x, int y);
+
 /* silver.exe 0x0042A908 dialog_portrait: the BIGPORTS frame of a
  * character's name (a last digit dropped), or -1. */
 int textbox_portrait_frame(const char *name);

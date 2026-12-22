@@ -147,6 +147,15 @@ int combat_foes(u32 a, u32 b);
  * wand or its orb (engine function 30); 0 when it cannot. */
 int combat_strike(int index, int target);
 
+/* The same, or with the bow or what is thrown in its hand. */
+int combat_shoot(int index, int target);
+
+/* Whether it fights with a wand, magic, a bow or what it throws; whom it
+ * fights now, or -1; whether it holds a blade or a wand (0x005063E0). */
+int combat_shoots(int index);
+int combat_target(int index);
+int combat_holds_blade(int index);
+
 /* Character `index` hits `target` (pool indexes): a hit counted, its
  * damage, and the target reels. */
 void combat_hit(int index, int target);

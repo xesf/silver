@@ -363,6 +363,7 @@ static void show_page(const char *page)
 static void box_tick(void)
 {
     const char *next;
+    int at;
 
     if (d.page == NULL) {
         return;
@@ -379,6 +380,13 @@ static void box_tick(void)
             d.choice_focus = (d.choice_focus + (input_pressed(INPUT_LEFT) ? n - 1 : 1)) % n;
             sfx_play(SOUND_FOCUS);
         }
+        if (input_pointing() && (at = textbox_choice_at(g_input.pointer_x, g_input.pointer_y)) >= 0) {
+            d.choice_focus = at;
+            if (g_input.tapped) {
+                dialog_pick(at < d.choice.count ? at : -1);
+                return;
+            }
+        }
         if (input_pressed(INPUT_CONFIRM)) {
             dialog_pick(d.choice_focus < d.choice.count ? d.choice_focus : -1);
         }
@@ -391,12 +399,21 @@ static void box_tick(void)
             d.focus = d.focus == ANSWER_YES ? ANSWER_NO : ANSWER_YES;
             sfx_play(SOUND_FOCUS);
         }
+        if (input_pointing() && (at = textbox_answer_at(g_input.pointer_x, g_input.pointer_y)) >= 0) {
+            d.focus = at;               /* 0x0042A063: the buttons */
+            if (g_input.tapped) {
+                dialog_answer(d.focus);
+                return;
+            }
+        }
         if (input_pressed(INPUT_CONFIRM)) {
             dialog_answer(d.focus);
         }
         return;
     }
-    if (--d.page_ticks > 0 && !input_pressed(INPUT_CONFIRM)) {
+    /* A click passes a page too, but not while it walks the hero. */
+    if (--d.page_ticks > 0 && !input_pressed(INPUT_CONFIRM)
+        && !(g_input.tapped && control_mode() != CONTROL_USER)) {
         return;
     }
     next = textbox_page_end(d.page);

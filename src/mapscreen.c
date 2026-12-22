@@ -345,7 +345,7 @@ static void follow(int i)
 
 static int pointing(void)
 {
-    return g_input.last_device == INPUT_DEVICE_MOUSE || g_input.last_device == INPUT_DEVICE_TOUCH;
+    return input_pointing();
 }
 
 /* silver.exe 0x00535C3B: a place chosen; refused where the party is.
@@ -397,7 +397,8 @@ static enum mapscreen_result choose_tick(void)
     };
 
     /* 0x00535D3B: Escape, the right button or the map's key again close it. */
-    if (input_pressed(INPUT_CANCEL) || input_pressed(INPUT_POINTER_SECONDARY) || input_pressed(INPUT_MAP)) {
+    if (input_pressed(INPUT_CANCEL) || input_pressed(INPUT_POINTER_SECONDARY) || input_pressed(INPUT_MAP)
+        || input_pressed(INPUT_INVENTORY)) {       /* a finger held, touch's way back */
         sfx_play(SFX_CLOSE);
         return MAPSCREEN_CLOSED;
     }
@@ -429,7 +430,7 @@ static enum mapscreen_result choose_tick(void)
         if (s.hovered >= 0 && s.hovered != was) {
             sfx_play(SFX_FOCUS);
         }
-        if (input_pressed(INPUT_POINTER_PRIMARY) && s.hovered >= 0) {
+        if (g_input.tapped && s.hovered >= 0) {
             choose(s.hovered);
         }
         return MAPSCREEN_OPEN;

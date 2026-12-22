@@ -118,6 +118,10 @@ make shots                             # sample scenes, the menu, the first scen
 
 | Action | Keyboard | Mouse | Gamepad |
 |---|---|---|---|
+| Walk; run | arrows, WASD; press twice and hold | click; double click | left stick; push it fully |
+| Use, talk, take | Return, Space | click | A |
+| Combat stance; attack in it | hold Shift; X, arrows | hold Shift; click, drag | hold R2; X, flick a stick |
+| Item ring | I | right click | Y |
 | Menu: move between items | arrows | point | d-pad, left stick |
 | Menu: choose | Return, Space | click | A |
 | Menu: back, answer no | Escape | | B |

@@ -704,7 +704,7 @@ const struct scenemap_door *scenemap_door(const struct scenemap *map, int letter
     return NULL;
 }
 
-int scenemap_spot_crossed(const struct scenemap *map, const float a[3], const float b[3])
+static int spot_between(const struct scenemap *map, const float a[3], const float b[3], int struck)
 {
     int i, k;
 
@@ -713,7 +713,7 @@ int scenemap_spot_crossed(const struct scenemap *map, const float a[3], const fl
         float n[3] = { 0, 0, 0 }, p[3], first[3], da, db, t;
         int u, w, inside = 0;
 
-        if (spot->id < SPOT_STRUCK_FIRST || spot->id > SPOT_STRUCK_LAST || spot->vertex_count < 3) {
+        if ((struck && (spot->id < SPOT_STRUCK_FIRST || spot->id > SPOT_STRUCK_LAST)) || spot->vertex_count < 3) {
             continue;
         }
         /* Its plane (Newell's normal). */
@@ -758,5 +758,25 @@ int scenemap_spot_crossed(const struct scenemap *map, const float a[3], const fl
         }
     }
     return -1;
+}
+
+int scenemap_spot_crossed(const struct scenemap *map, const float a[3], const float b[3])
+{
+    return spot_between(map, a, b, 1);
+}
+
+#define RAY_FAR 100000.0f
+int scenemap_spot_hit(const struct scenemap *map, const float from[3], const float dir[3])
+{
+    float length = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]), to[3];
+    int k;
+
+    if (length <= 0) {
+        return -1;
+    }
+    for (k = 0; k < 3; k++) {
+        to[k] = from[k] + dir[k] / length * RAY_FAR;
+    }
+    return spot_between(map, from, to, 0);
 }
 

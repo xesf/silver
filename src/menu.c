@@ -869,7 +869,7 @@ static int pointer_target(void)
 
 static int pointer_device(void)
 {
-    return g_input.last_device == INPUT_DEVICE_MOUSE || g_input.last_device == INPUT_DEVICE_TOUCH;
+    return input_pointing();
 }
 
 static int page_has(const struct menu_item *page, enum menu_item_type type)

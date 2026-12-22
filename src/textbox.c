@@ -410,6 +410,41 @@ static void draw_box(int bx, int by, const u8 *table)
 #define CHOICE_OUTLINE 3            /* the focus outline, out from the portrait */
 #define CHOICE_MARK "+"
 #define CHOICE_DONE_KEY "CONTINUE"
+/* What the pointer can take, where it was drawn. */
+#define OFFERS_MAX 9
+static struct offer { int x, y, w, h; } s_answers[2], s_heads[OFFERS_MAX];
+static int s_answer_count, s_head_count;
+
+static void offer(struct offer *o, int x, int y, int w, int h)
+{
+    o->x = x;
+    o->y = y;
+    o->w = w;
+    o->h = h;
+}
+
+static int offer_at(const struct offer *o, int count, int x, int y)
+{
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (x >= o[i].x && x < o[i].x + o[i].w && y >= o[i].y && y < o[i].y + o[i].h) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int textbox_answer_at(int x, int y)
+{
+    return offer_at(s_answers, s_answer_count, x, y);
+}
+
+int textbox_choice_at(int x, int y)
+{
+    return offer_at(s_heads, s_head_count, x, y);
+}
+
 static void draw_choice(int bx, int by, const u8 *table)
 {
     int focus, i, w = 0, h = 0, width, height, x, y;
@@ -432,6 +467,10 @@ static void draw_choice(int bx, int by, const u8 *table)
         int px = x + CHOICE_MARGIN + i * (w + CHOICE_GAP) + w / 2, py = y + CHOICE_MARGIN + h / 2;
         const u8 *handle = script_memory(c->who[i] + OBJECT_HANDLE, 4);
 
+        if (i < OFFERS_MAX - 1) {
+            offer(&s_heads[i], px - w / 2, py - h / 2, w, h);
+            s_head_count = i + 1;
+        }
         if (frame >= 0 && frame < s_portraits.frame_count) {
             sprite_draw(&s_portraits, frame, px, py, g_screen.pixels, g_screen.width, 0, 0, g_screen.width,
                         g_screen.height);
@@ -452,6 +491,10 @@ static void draw_choice(int bx, int by, const u8 *table)
         }
     }
     if (done != NULL) {
+        if (s_head_count == c->count) {
+            offer(&s_heads[s_head_count++], x + CHOICE_MARGIN + c->count * (w + CHOICE_GAP) - CHOICE_GAP / 2, y,
+                  font_width(&s_font, done) + CHOICE_MARGIN + CHOICE_GAP / 2, height);
+        }
         font_draw(&s_font, done, x + CHOICE_MARGIN + c->count * (w + CHOICE_GAP),
                   y + CHOICE_MARGIN + h / 2 - s_font.top, focus == c->count ? SHADE_FOCUS : SHADE_ANSWER,
                   g_screen.pixels, g_screen.width, 0, 0, g_screen.width, g_screen.height);
@@ -464,6 +507,7 @@ void textbox_draw(const struct camera *camera, int origin_x, int origin_y, int p
     u8 table[256];
     int bx, by, i, line, yes = 0, have_table = 0;
 
+    s_answer_count = s_head_count = 0;
     if (text == NULL || !textbox_init()) {
         return;
     }
@@ -507,6 +551,11 @@ void textbox_draw(const struct camera *camera, int origin_x, int origin_y, int p
         }
         y = by + TEXT_Y + line * s_font.line_height - s_font.top;
         if (no_word != NULL && yes_word != NULL) {
+            offer(&s_answers[0], x - ANSWER_GAP / 2, y - ANSWER_GAP / 2, font_width(&s_font, no_word) + ANSWER_GAP,
+                  s_font.line_height + ANSWER_GAP);
+            offer(&s_answers[1], x + font_width(&s_font, no_word) + ANSWER_GAP / 2, y - ANSWER_GAP / 2,
+                  font_width(&s_font, yes_word) + ANSWER_GAP, s_font.line_height + ANSWER_GAP);
+            s_answer_count = 2;
             font_draw(&s_font, no_word, x, y, yes ? SHADE_ANSWER : SHADE_FOCUS, g_screen.pixels, g_screen.width,
                       0, 0, g_screen.width, g_screen.height);
             x += font_width(&s_font, no_word) + ANSWER_GAP;

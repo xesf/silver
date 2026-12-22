@@ -39,6 +39,10 @@ const struct scenemap_door *player_take_door(void);
 /* Ours: an object the use action (CONFIRM: A, Enter) offers. */
 int player_usable(int object);
 
+/* The mouse's pointer in play: MOUSE.SPR's frame for what is under it,
+ * `plain` over nothing; and the item's icon to blink beside it, or 0. */
+int player_pointer(int plain, u32 *icon);
+
 /* Ours, for a pad or the keys: where to mark the thing A would use, on
  * screen, the original's pointer frame for it (MOUSE.SPR) and the icon
  * of the item it wants (piemenu_draw_icon), else 0. 0: none. */

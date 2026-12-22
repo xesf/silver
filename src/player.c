@@ -27,7 +27,6 @@
 
 #define PROBE 100.0f                /* world units: the floor's axes on screen */
 #define STICK_MIN 0.2f              /* below this the walk action is let go */
-#define STICK_RUN 0.9f              /* ours: the stick pushed this far runs */
 #define DOOR_REACH 60.0f            /* ours, world units: walking this near a door uses it */
 #define FLICK 0.8f                  /* ours: in the stance, a stick past this is a move */
 #define FLICK_BACK 0.3f             /* ours: and back within this ends it */
@@ -309,16 +308,59 @@ static const float *aim(int index, float at[3])
     return found ? at : NULL;
 }
 
+/* The point of the floor under the pointer; 0 when there is none. */
+static int floor_under_pointer(float at[3])
+{
+    float dir[3];
+
+    if (s_camera == NULL || s_map == NULL) {
+        return 0;
+    }
+    camera_ray(s_camera, (float)(g_input.pointer_x - s_origin_x), (float)(g_input.pointer_y - s_origin_y), dir);
+    return scenemap_hit(s_map, s_camera->eye, dir, at) >= 0;
+}
+
+/* The original's gestures, a drag in the stance (docs/controls.md): the
+ * move by the drag's direction from the hero's own facing on the screen:
+ * forward lunges, backward slices turning, to a side slices that way. */
+#define FACING_PROBE 100.0f
+static int swipe_kind(int index)
+{
+    struct object_view v;
+    float ahead[3], x0, y0, x1, y1, depth, fx = 0, fy = -1, length, along, side;
+
+    if (object_view(index, &v)) {
+        ahead[0] = v.position[0] + sinf(v.angle * DEGREES_RADIAN) * FACING_PROBE;
+        ahead[1] = v.position[1];
+        ahead[2] = v.position[2] + cosf(v.angle * DEGREES_RADIAN) * FACING_PROBE;
+        if (camera_project(s_camera, v.position, &x0, &y0, &depth) && camera_project(s_camera, ahead, &x1, &y1, &depth)) {
+            length = sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+            if (length > 0) {
+                fx = (x1 - x0) / length;
+                fy = (y1 - y0) / length;
+            }
+        }
+    }
+    along = g_input.swipe_x * fx + g_input.swipe_y * fy;
+    side = g_input.swipe_y * fx - g_input.swipe_x * fy;     /* above 0: to its right */
+    if (fabsf(along) >= fabsf(side)) {
+        return along > 0 ? COMBAT_LUNGE_ATTACK : COMBAT_SLOT_TURN_SLICE;
+    }
+    return side < 0 ? COMBAT_SLICE_LEFT_ATTACK : COMBAT_SLICE_RIGHT_ATTACK;
+}
+
 /* Ours (docs/controls.md): X attacks ahead. In the stance (R2, Ctrl)
  * the hero stands; a flick of either stick (the arrows) left or right
  * slices, up lunges, down slices turning; X attacks, B (Escape) dodges
- * back, a click attacks toward the point. 1 when the hero is held. */
+ * back. The pointer: a click attacks toward the point, a drag is a move,
+ * held still the special move. 1 when the hero is held. */
 #define SPECIAL_HOLD_TICKS 20       /* input_dispatch 0x004B24D0: 0x00565B8C reaching 20 */
 #define RIGHT_TAP_TICKS 16          /* input_dispatch 0x004B24D0: let go with 0x00565B94 at most this, a dodge */
 static int attack(int index)
 {
-    static int flicked, shielding, right_held, attack_held;
-    float x = g_input.camera_x, y = g_input.camera_y, dir[3], at[3];
+    static int flicked, shielding, right_held, attack_held, pointed_at;
+    static float point[3];
+    float x = g_input.camera_x, y = g_input.camera_y, at[3];
     int kind = 0;
     int guard = input_down(INPUT_STANCE) && (input_down(INPUT_PAGE_NEXT) || input_down(INPUT_POINTER_SECONDARY));
 
@@ -351,6 +393,7 @@ static int attack(int index)
     if (!input_down(INPUT_STANCE)) {
         flicked = 0;
         attack_held = 0;
+        pointed_at = 0;
         if (input_pressed(INPUT_ATTACK) && !combat_busy(index)) {
             use_cancel(index);
             combat_move(index, COMBAT_NORMAL_ATTACK, aim(index, at));
@@ -366,7 +409,10 @@ static int attack(int index)
         x = g_input.move_x;
         y = g_input.move_y;
     }
-    if (x * x + y * y < FLICK_BACK * FLICK_BACK) {
+    if (g_input.swipe_x != 0 || g_input.swipe_y != 0) {
+        kind = swipe_kind(index);
+        attack_held = -1;               /* its button let go does no more */
+    } else if (x * x + y * y < FLICK_BACK * FLICK_BACK) {
         flicked = 0;
     } else if (!flicked && x * x + y * y >= FLICK * FLICK) {
         flicked = 1;
@@ -380,24 +426,63 @@ static int attack(int index)
      * also X) attacks when let go; held still SPECIAL_HOLD_TICKS, the
      * special move (char_special_move 0x004B4194), or with an orb in
      * hand the cast at oneself (the original's click on the hero). */
-    if (input_down(INPUT_ATTACK)) {
-        if (++attack_held == SPECIAL_HOLD_TICKS
+    if (input_down(INPUT_POINTER_PRIMARY)) {
+        pointed_at = floor_under_pointer(point);
+    }
+    if (input_down(INPUT_ATTACK) || input_down(INPUT_POINTER_PRIMARY)) {
+        if (attack_held >= 0 && ++attack_held == SPECIAL_HOLD_TICKS
             && (combat_special(index, aim(index, at)) || combat_cast_self(index))) {
             attack_held = -1;
         }
     } else if (attack_held != 0) {
         if (attack_held > 0 && kind == 0) {
-            kind = COMBAT_NORMAL_ATTACK;
+            if (pointed_at) {           /* the pointer's: toward its point */
+                combat_move(index, COMBAT_NORMAL_ATTACK, point);
+            } else {
+                kind = COMBAT_NORMAL_ATTACK;
+            }
         }
         attack_held = 0;
+        pointed_at = 0;
     }
     if (kind != 0) {
         combat_move(index, kind, aim(index, at));
     } else if (input_pressed(INPUT_CANCEL)) {
         combat_dodge(index);
-    } else if (input_pressed(INPUT_POINTER_PRIMARY)) {
-        camera_ray(s_camera, (float)(g_input.pointer_x - s_origin_x), (float)(g_input.pointer_y - s_origin_y), dir);
-        combat_move(index, COMBAT_NORMAL_ATTACK, scenemap_hit(s_map, s_camera->eye, dir, at) >= 0 ? at : NULL);
+    }
+    return 1;
+}
+
+/* What is under the pointer: a character or an item, else a hotspot. */
+static int under_pointer(int index)
+{
+    int thing = pointed(index, g_input.pointer_x, g_input.pointer_y), spot;
+    float dir[3];
+
+    if (thing >= 0 || s_camera == NULL || s_map == NULL) {
+        return thing;
+    }
+    camera_ray(s_camera, (float)(g_input.pointer_x - s_origin_x), (float)(g_input.pointer_y - s_origin_y), dir);
+    spot = scenemap_spot_hit(s_map, s_camera->eye, dir);
+    return spot >= 0 ? SPOT_FIRST + spot : -1;
+}
+
+/* Ours, touch alone (it has no Ctrl): a tap on a foe strikes it when it is
+ * near, or when the hero shoots, else the hero runs to it. */
+#define TAP_REACH 300.0f
+static int tap_foe(int index, int foe)
+{
+    struct object_view v, t;
+
+    if (!object_view(index, &v) || !object_view(foe, &t) || combat_busy(index)) {
+        return 1;
+    }
+    use_cancel(index);
+    if (combat_shoots(index) || dist2(v.position, t.position) <= TAP_REACH * TAP_REACH) {
+        combat_move(index, COMBAT_NORMAL_ATTACK, t.position);
+    } else {
+        movement_set_run(index, 1);
+        movement_walk_to(index, t.position);
     }
     return 1;
 }
@@ -443,10 +528,20 @@ void player_frame(void)
         use(index, thing);
         return;
     }
-    if (!input_pressed(INPUT_POINTER_PRIMARY)) {
+    if (!g_input.tapped) {
         return;
     }
-    if ((thing = pointed(index, g_input.pointer_x, g_input.pointer_y)) >= 0 && use(index, thing)) {
+    thing = under_pointer(index);
+    if (thing >= 0 && thing < GROUND_FIRST) {
+        if (object_kind(thing) == 'H') {
+            object_select_one(thing);   /* the original's click on a hero */
+            return;
+        }
+        if (g_input.last_device == INPUT_DEVICE_TOUCH && object_kind(thing) == 'F' && tap_foe(index, thing)) {
+            return;
+        }
+    }
+    if (thing >= 0 && use(index, thing)) {
         return;
     }
     camera_ray(s_camera, (float)(g_input.pointer_x - s_origin_x), (float)(g_input.pointer_y - s_origin_y), dir);
@@ -589,11 +684,9 @@ void player_tick(void)
         use_door(scenemap_door_crossed(s_map, v.position, ahead));
         use_cancel(index);
     }
-    /* Ours: the stick pushed fully runs, as the original's double
-     * click; the keys walk. */
-    movement_steer_run(index, dx, dz,
-                       g_input.move_analog
-                           && g_input.move_x * g_input.move_x + g_input.move_y * g_input.move_y >= STICK_RUN * STICK_RUN);
+    /* Ours: the stick pushed fully, or Shift with the arrows, runs, as
+     * the original's double click. */
+    movement_steer_run(index, dx, dz, input_down(INPUT_RUN));
 }
 
 int player_focus(float *x, float *y)
@@ -641,6 +734,71 @@ enum {
     POINTER_CHEST = 22              /* +440: a shut chest; a hotspot without its item */
 };
 
+/* The pointer's frame over a thing the hero can use, and the picture of
+ * the item it wants (a hotspot), 0 none. */
+static int thing_frame(int thing, u32 *icon)
+{
+    if (thing >= DOOR_FIRST) {
+        int flags = door_flags(s_map->door[thing - DOOR_FIRST].letter);
+
+        return flags & DOOR_LOCKED ? POINTER_DOOR_LOCKED : flags & DOOR_CLEARED ? POINTER_DOOR : POINTER_DOOR_SHUT;
+    }
+    if (thing >= SPOT_FIRST) {
+        int id = s_map->spot[thing - SPOT_FIRST].id;
+
+        if (id < SPOT_ITEM_FIRST || id > SPOT_ITEM_LAST) {
+            return id >= SPOT_1A_FIRST && id <= SPOT_1A_LAST ? POINTER_SPOT_1A : POINTER_USE;
+        }
+        /* pointer_choose 0x004B5EF3: done (its bit in variable 53), else
+         * the hotspot wants an item, variable 97's */
+        if ((u32)script_variable(SCRIPT_VAR_SPOTS_OFF) & (1u << (id - SPOT_BIT_BASE))) {
+            return POINTER_USE;
+        }
+        if ((u32)script_variable(SCRIPT_VAR_SPOT_ITEM) != SPOT_ITEM_NONE) {
+            *icon = (u32)script_variable(SCRIPT_VAR_SPOT_ITEM);
+        }
+        return POINTER_CHEST;
+    }
+    if (thing >= GROUND_FIRST) {
+        return POINTER_TAKE;
+    }
+    return rd_u32(script_memory(object_address(thing), OBJECT_SIZE) + OBJECT_FLAGS) & OBJECT_FLAG_NPC ? POINTER_TALK
+                                                                                                     : POINTER_CHEST;
+}
+
+/* silver.exe 0x004B56C8 pointer_choose, for the mouse: its frame by what
+ * is under it, `plain` over nothing. */
+int player_pointer(int plain, u32 *icon)
+{
+    struct object_view v;
+    const struct scenemap_door *door;
+    float dir[3], at[3];
+    int index = hero(&v), thing;
+
+    *icon = 0;
+    if (index < 0 || s_camera == NULL || s_map == NULL || piemenu_is_open() || control_mode() != CONTROL_USER) {
+        return plain;
+    }
+    thing = under_pointer(index);
+    if (thing >= 0 && thing < GROUND_FIRST) {
+        if (object_kind(thing) == 'F') {
+            return input_down(INPUT_STANCE) || g_input.last_device == INPUT_DEVICE_TOUCH ? POINTER_FOE : plain;
+        }
+        return player_usable(thing) ? thing_frame(thing, icon) : plain;
+    }
+    if (thing >= 0) {
+        return thing_frame(thing, icon);
+    }
+    camera_ray(s_camera, (float)(g_input.pointer_x - s_origin_x), (float)(g_input.pointer_y - s_origin_y), dir);
+    door = scenemap_door_hit(s_map, s_camera->eye, dir);
+    if (door != NULL && !(door_flags(door->letter) & DOOR_SECRET)
+        && (scenemap_hit(s_map, s_camera->eye, dir, at) < 0
+            || dist2(s_camera->eye, door->point) <= dist2(s_camera->eye, at))) {
+        return thing_frame(DOOR_FIRST + (int)(door - s_map->door), icon);
+    }
+    return plain;
+}
+
 int player_focus_marker(int *x, int *y, int *frame, u32 *icon)
 {
     struct object_view v;
@@ -667,39 +825,17 @@ int player_focus_marker(int *x, int *y, int *frame, u32 *icon)
     if ((thing = focus(index, &v)) < 0) {
         return 0;
     }
+    *frame = thing_frame(thing, icon);
     if (thing >= DOOR_FIRST) {
-        int flags = door_flags(s_map->door[thing - DOOR_FIRST].letter);
-
         p = s_map->door[thing - DOOR_FIRST].point;
-        *frame = flags & DOOR_LOCKED ? POINTER_DOOR_LOCKED : flags & DOOR_CLEARED ? POINTER_DOOR : POINTER_DOOR_SHUT;
     } else if (thing >= SPOT_FIRST) {
-        const struct scenemap_spot *spot = &s_map->spot[thing - SPOT_FIRST];
-
-        p = spot->centre;
-        if (spot->id >= SPOT_ITEM_FIRST && spot->id <= SPOT_ITEM_LAST) {
-            /* pointer_choose 0x004B5EF3: done (its bit in variable 53),
-             * else the hotspot wants an item, variable 97's */
-            if ((u32)script_variable(SCRIPT_VAR_SPOTS_OFF) & (1u << (spot->id - SPOT_BIT_BASE))) {
-                *frame = POINTER_USE;
-            } else {
-                *frame = POINTER_CHEST;
-                if ((u32)script_variable(SCRIPT_VAR_SPOT_ITEM) != SPOT_ITEM_NONE) {
-                    *icon = (u32)script_variable(SCRIPT_VAR_SPOT_ITEM);
-                }
-            }
-        } else {
-            *frame = spot->id >= SPOT_1A_FIRST && spot->id <= SPOT_1A_LAST ? POINTER_SPOT_1A : POINTER_USE;
-        }
+        p = s_map->spot[thing - SPOT_FIRST].centre;
     } else if (thing >= GROUND_FIRST) {
         if (!ground_view(thing - GROUND_FIRST, &g)) {
             return 0;
         }
         p = g.position;
-        *frame = POINTER_TAKE;
     } else {
-        u32 flags = rd_u32(script_memory(object_address(thing), OBJECT_SIZE) + OBJECT_FLAGS);
-
-        *frame = flags & OBJECT_FLAG_NPC ? POINTER_TALK : POINTER_CHEST;
         if (actors_drawn(thing, &x0, &y0, &x1, &y1)) {
             *x = (x0 + x1) / 2;
             *y = y0;

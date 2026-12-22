@@ -64,6 +64,8 @@
 #define PART_70_HIT_LAST 0x144          /* who hit it last (0x004D8CCC) */
 #define PART_70_KIND_NOW 0x2C           /* the move being made; the scripts read it */
 #define PART_70_WEAPON 0xF0             /* EQUIPPED_PROF_2_3 (pie.c) */
+#define KIND_BLADE 1                    /* an item entry's kinds */
+#define KIND_WAND 7
 #define PART_70_POINT 0xC0
 #define PART_70_TARGET 0xCC
 #define PART_70_WAITS 0xD4
@@ -935,7 +937,9 @@ int combat_cast_self(int index)
         }
     }
     if (self == 0 || !magic_can_cast(address, orb, code == MAGIC_LIFE || code == MAGIC_TIME ? MAGIC_COST_CAST : MAGIC_COST_SECOND)) {
-        sfx_play(SOUND_CANNOT);
+        if (get(address + OBJECT_FLAGS) & OBJECT_FLAG_HERO) {
+            sfx_play(SOUND_CANNOT);
+        }
         return 0;
     }
     if (!play(index, anim, 1, code == MAGIC_LIFE || code == MAGIC_TIME ? STATE_CAST : STATE_AREA)) {
@@ -974,7 +978,9 @@ static void life_fire(int index, u32 orb)
             (const char *)script_memory(object_address(whom) + OBJECT_NAME, 1), (int)get(st + STATS_HIT_POINTS));
     psys_start(raises ? PARTICLES_RAISE : PARTICLES_HEAL, v.position, NULL, 0, 0);
     sfx_play(raises ? SOUND_RAISE : SOUND_HEAL);
-    magic_practise();
+    if (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO) {
+        magic_practise();
+    }
     magic_spend(object_address(index), orb, MAGIC_COST_CAST);
 }
 
@@ -997,7 +1003,9 @@ static void time_fire(int index, int whom, u32 orb)
     s_moves[whom].timed_look = psys_start(foe ? PARTICLES_SLOW : PARTICLES_QUICK, v.position, NULL, 0, 0);
     sfx_play(foe ? SOUND_SLOW : SOUND_QUICK);
     slv_log("magic: time %s %s\n", foe ? "slows" : "quickens", (const char *)script_memory(address + OBJECT_NAME, 1));
-    magic_practise();
+    if (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO) {
+        magic_practise();
+    }
     magic_spend(object_address(index), orb, MAGIC_COST_CAST);
 }
 
@@ -1067,7 +1075,9 @@ static void self_fire(int index)
         sfx_play(AREA_SPELLS[self - 1].sound);
     }
     magic_spend(object_address(index), orb, MAGIC_COST_SECOND);
-    magic_practise();
+    if (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO) {
+        magic_practise();
+    }
 }
 
 int combat_play_general(int index, int slot, u32 state)
@@ -1653,6 +1663,34 @@ static void cast_fire(int index)
     m->missile = 0;
     m->casting = 0;
     m->orb = 0;
+}
+
+int combat_shoots(int index)
+{
+    return wand_shot(index) >= 0 || magic_castable(index) || missile_held(index) >= 0;
+}
+
+int combat_target(int index)
+{
+    return index >= 0 && index < OBJECT_VIEW_MAX ? s_moves[index].target - 1 : -1;
+}
+
+int combat_holds_blade(int index)
+{
+    u32 weapon = get(get(object_address(index) + OBJECT_PART_70) + PART_70_WEAPON);
+    u32 kind = weapon != 0 ? get(get(weapon + ITEM_OBJECT_ENTRY) + ITEM_KIND) : 0;
+
+    return kind == KIND_BLADE || kind == KIND_WAND;
+}
+
+int combat_shoot(int index, int target)
+{
+    int held = missile_held(index);
+
+    if (held >= 0 && !s_moves[index].playing) {
+        return missile_strike(index, held, target, NULL);
+    }
+    return combat_strike(index, target);
 }
 
 /* silver.exe 0x00491338 (engine function 30) and 0x004CE528: the

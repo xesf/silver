@@ -22,7 +22,37 @@ Here every device feeds the same actions (`src/input.h`). The engine
 never sees a key or a button, and no mouse pointer is emulated on a
 gamepad.
 
-## Gamepad (started: walking)
+The device used last decides what the screen shows, at once: with the
+mouse the original's pointer, its shape by what is under it (talk, take,
+a door, a locked one, a lever, a foe in the stance); with touch the same
+while a finger is down and a moment after; with a gamepad or the arrows no
+pointer, but the mark over the thing A uses. Keys that go with the mouse
+(Shift, the heroes' keys) leave the pointer.
+
+What each device does:
+
+| | Gamepad | Mouse | Keyboard | Touch |
+|---|---|---|---|---|
+| Walk | left stick | click | arrows, WASD | tap |
+| Run | push it fully | double click | press an arrow twice and hold it | double tap |
+| Use, talk, take, a lever, a door | A | click it | Enter, Space | tap it |
+| Choose a hero | d-pad | click the hero | Tab, 1 to 3, `'` | tap the hero |
+| Item ring | Y | right click | I | hold a finger still |
+| The stance | hold R2 | hold Shift (or Ctrl, not on a Mac) | hold Shift | hold one finger, act with a second |
+| Attack, in the stance | X | click | X | tap |
+| Lunge, slices, backslash | flick a stick | drag | arrows | swipe |
+| Special move, cast at oneself | hold X | hold the button | hold X | hold the second finger still |
+| Dodge / shield | B / hold R1 | right click / hold it | Escape / Page Down | tap / hold a third finger |
+| A foe, without the stance | X | | X | tap it: a blow, or the hero runs to it |
+| A line of talk, an answer | A, d-pad | click | Enter, arrows | tap |
+| Map, menu | Select, Start | the ring's backpack, | M, Escape | the ring's backpack, Back |
+
+A drag's or swipe's direction is from the hero's own facing on the screen:
+forward lunges, back is the backslash, to a side slices that way. On a
+Mac, Ctrl with a click is a right click and with the arrows changes the
+desktop, so the stance is on Shift, which the original has too.
+
+## Gamepad
 
 Direct control instead of click to move:
 
@@ -32,7 +62,6 @@ Direct control instead of click to move:
 | Use, talk, pick up (the focused thing, marked by the original's pointer for it) | A |
 | Next / previous thing in reach | R1 / L1 (when not fighting) |
 | Inventory, equipment | Y |
-| Spells and items rings (the pie menus) | hold L2, aim with the right stick |
 | Combat stance (the original's Ctrl) | hold R2 |
 | Swipes, lunge, backslash (in stance) | flick the right stick left / right / up / down |
 | Quick slash (in stance) | X |
@@ -70,9 +99,10 @@ thing (`0x004B56C8`, MOUSE.SPR: 9 talk, 16 take, 13 a hotspot 0x1A
 .. 0x21, 18 the others, 22 a chest, 11 a door, 24 a locked one, 10 one
 not cleared; hotspots 0x12 .. 0x19 show 18 once done, else 22 with the
 item they want blinking beside it) floats above it; with the mouse or touch, none. a click or
-tap on a chest or an item uses it (not yet a hotspot); an item lying
-is clicked in a box of 24 pixels at least. Walking into a door also uses it. The stick pushed fully (STICK_RUN, ours) runs, as the original's
-double click; the arrows walk. The stick (the arrows) walks the hero over the floor's
+tap on a chest, an item or a hotspot uses it; an item lying
+is clicked in a box of 24 pixels at least. Walking into a door also uses it. The stick pushed fully runs, as the original's
+double click: its dead zone is round and 0.85 of the way to the rim is
+enough (`input.c`, ours), so it runs on the diagonals too. The stick (the arrows) walks the hero over the floor's
 zones, up or down at most 128 a step: up and down stairs, whose steps
 are zones 50 apart, but never off a gallery's edge or up onto it
 (`movement.c`).
@@ -83,7 +113,7 @@ one: ours, they have no diagonals); A (Enter) or a click chooses, B
 (Escape) or a right click goes back, Y closes. The ring opens around the hero, or the pointer.
 X attacks (a normal attack) toward the nearest foe; with none near, it
 aims at the nearest hotspot a shot can strike (RAY_SEC's bell, the
-sluice in AdeSew02: ours, as a pad has no pointer to aim with). Holding R2 (Ctrl) is the stance: the hero
+sluice in AdeSew02: ours, as a pad has no pointer to aim with). Holding R2 (Shift, Ctrl) is the stance: the hero
 stands; a flick of either stick (the arrows) left or right slices, up
 lunges, down slices turning (the backslash); X attacks, B (Escape)
 dodges back, a click attacks toward the point. Holding R1 in the stance (or, as
@@ -106,22 +136,17 @@ staying. A hero in state 6 or with +0x19 bit 1 is skipped. The d-pad
 walks no more: the left stick does, and the d-pad steps through menus,
 rings and answers.
 
-## Touch (started: tap to walk)
+## Touch
 
 Touch keeps the original's way of playing, since its combat already is
-gestures. For now the first finger is the pointer and its left button
-(a tap clicks, a drag drags), and a second finger, while the first is
-down, the right button; the table is the aim:
+gestures. One finger is the pointer: it acts when lifted where it came
+down, so a drag does nothing in play and moves the map. Held still 0.45 s
+it opens the item ring; on the inventory page and the map the same goes
+back, and so does a tap on the ring's middle. A second finger while the
+first is down makes the first one hold the stance and is itself the
+button. It cannot type, so a save keeps its default name.
 
-| Action | Touch |
-|---|---|
-| Walk / run | tap / double tap |
-| Use, talk, pick up | tap on the thing |
-| Select heroes | tap a portrait; drag a box |
-| Combat | hold two fingers (stance), swipe with one: the original's gestures |
-| The inventory page | the ring's BACKPACK, then its first octant; tap an item to read it, the statistics for the next hero |
-| The map | the inventory page's button, as the original (`0x004514D7`); on it, tap a place, drag to scroll |
-| Inventory, rings | the on screen buttons |
+Tested with made-up touches, not yet on a device's screen.
 
 ## Keyboard and mouse
 
@@ -132,9 +157,10 @@ edge scrolls it, a right click closes it), F2 for the wide / 4:3 view, F11 for f
 screenshot, F1 for the debug menu (ours, for testing: up / down pick,
 Return changes, Escape closes; the game waits under it). The view
 follows the selected hero, also while the scripts lead; only the debug
-menu's free camera moves it with the arrows, the stick or a drag. Until the original's mouse gestures are done, the stance's
-moves are also on the keys: Ctrl with the arrows (or W A S D) and
-Escape, and X for an attack, as on the gamepad.
+menu's free camera moves it with the arrows, the stick or a drag. The
+stance's moves are on the mouse, as the original's gestures, and on the
+keys: Shift with the arrows (or W A S D), Escape to dodge and X for an
+attack.
 
 A save's name: choosing a slot on the save page starts it, the default
 name (the scene's) in the box. The letters typed go on its end and

@@ -330,7 +330,7 @@ void piemenu_frame(void)
     if (!s.open) {
         return;
     }
-    if (g_input.last_device == INPUT_DEVICE_MOUSE || g_input.last_device == INPUT_DEVICE_TOUCH) {
+    if (input_pointing()) {
         float dx = (float)(g_input.pointer_x - s.x), dy = (float)(g_input.pointer_y - s.y);
 
         s.distance = sqrtf(dx * dx + dy * dy);
@@ -368,6 +368,8 @@ void piemenu_frame(void)
             back();
         } else if (s.distance >= RADIUS_CENTRE) {
             act();
+        } else if (g_input.last_device == INPUT_DEVICE_TOUCH) {
+            back();                     /* ours: touch's way back */
         }
         /* A click on the centre takes the next hero's ring (0x0044F07B):
          * not done, there is one hero so far. */

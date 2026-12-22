@@ -23,7 +23,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY, ORDER_HOLD, ORDER_STICK };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY, ORDER_HOLD, ORDER_STICK, ORDER_POINT, ORDER_CLICK };
 #define ROUTE_NAME_SIZE 32
 #define GOTO_WAIT_TICKS 300             /* a goto waits this long for its door to open */
 
@@ -252,6 +252,9 @@ int route_load(const char *path)
                    && sscanf(line, "%*d %*s %f %f %d", &o.point[0], &o.point[1], &o.letter) == 3) {
             /* stick <x> <y> <ticks>: the left stick pushed so, as a pad */
             o.kind = ORDER_STICK;
+        } else if ((strcmp(word, "point") == 0 || strcmp(word, "click") == 0)
+                   && sscanf(line, "%*d %*s %f %f", &o.point[0], &o.point[1]) == 2) {
+            o.kind = strcmp(word, "point") == 0 ? ORDER_POINT : ORDER_CLICK;
         } else if (strcmp(word, "confirm") == 0) {
             o.kind = ORDER_CONFIRM;
         } else if (strcmp(word, "give") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
@@ -324,9 +327,13 @@ void route_tick(int tick)
             combat_heal_if_low(hero);
         }
     }
+    g_input.tapped = 0;
     if (tick < s_stick_until) {
         g_input.last_device = INPUT_DEVICE_PAD;
         g_input.move_analog = 1;
+        if (s_stick[0] * s_stick[0] + s_stick[1] * s_stick[1] >= 0.72f) {
+            g_input.down |= 1u << INPUT_RUN;    /* as input.c: pushed fully */
+        }
         g_input.move_x = s_stick[0];
         g_input.move_y = s_stick[1];
     } else if (s_stick_until != 0) {
@@ -359,6 +366,15 @@ void route_tick(int tick)
             }
             if (!dialog_pick(o->letter)) {
                 slv_log("route: tick %d: portrait %d not picked\n", tick, o->letter);
+            }
+        } else if (o->kind == ORDER_POINT || o->kind == ORDER_CLICK) {
+            g_input.last_device = INPUT_DEVICE_MOUSE;
+            g_input.pointer_x = (int)o->point[0];
+            g_input.pointer_y = (int)o->point[1];
+            g_input.tapped = o->kind == ORDER_CLICK;
+            if (o->kind == ORDER_CLICK) {
+                s_pressed |= 1u << INPUT_POINTER_PRIMARY;
+                g_input.pressed |= 1u << INPUT_POINTER_PRIMARY;
             }
         } else if (control_mode() != CONTROL_USER || !player_in_scene()) {
             static int held = -1;

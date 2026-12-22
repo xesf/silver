@@ -2577,6 +2577,16 @@ void object_select_hero(int n)
     }
 }
 
+void object_select_one(int index)
+{
+    u32 address = object_address(index);
+
+    if (address != 0 && object_kind(index) == 'H' && !not_for_player(address) && selectable(address)) {
+        unselect_all();
+        select_add(address);
+    }
+}
+
 void object_place_heroes(const float position[3])
 {
     int i;

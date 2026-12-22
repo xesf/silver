@@ -35,6 +35,8 @@
  *   TICK where          log the scene, the control mode and the hero
  *   TICK travel PLACE   on the open map, travel to a place: its name or
  *                       LEVEL/SCENE (press map opens it)
+ *   TICK point X Y      the mouse moved there, in frame pixels; click X Y
+ *                       with its button (also in a conversation)
  *   TICK press ACTION   an action pressed for a tick, as a key: map, confirm,
  *                       cancel, up, down, left, right
  *

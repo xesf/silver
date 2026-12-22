@@ -164,6 +164,9 @@ const struct scenemap_door *scenemap_door_hit(const struct scenemap *map, const 
  * point's, within half the outline's width of the plane's point. */
 const struct scenemap_door *scenemap_door_crossed(const struct scenemap *map, const float from[3], const float to[3]);
 
+/* The hotspot (its place in the map) a ray goes through, or -1. */
+int scenemap_spot_hit(const struct scenemap *map, const float from[3], const float dir[3]);
+
 /* The door with a letter (0 = A), or NULL. */
 const struct scenemap_door *scenemap_door(const struct scenemap *map, int letter);
 
