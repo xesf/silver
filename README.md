@@ -11,17 +11,23 @@ The repository has no game data and no part of the original program. You
 need your own copy of the game: the original CDs, or the Steam or GOG
 release.
 
-> Status: early. The main menu runs (its video, its pages, the quit
-> question) with a mouse, a keyboard or a gamepad. START runs the game's
-> own start scripts and opens the first scene, which runs its script and
-> plays its animations, sound effects and music (the CD release's WAV, or
-> the Steam release's Ogg Vorbis). Its characters stand in the
-> scene, through its camera and behind what is in front of them, play
-> the animations the script gives them, walk where it sends them and
-> talk: the opening cutscene plays with its speech to its end, and the
-> game goes on to David's house. Many of the scripts' commands are not
-> done yet, nor the player's control, and the game is not playable. A scene viewer shows every background in 4:3, 16:10 and
-> 16:9. See [docs/roadmap.md](docs/roadmap.md).
+| | |
+|---|---|
+| ![The main menu](docs/screenshots/menu.jpg) | ![The opening on the docks](docs/screenshots/talk.jpg) |
+| ![The lightning orb's area spell](docs/screenshots/magic.jpg) | ![Apocalypse](docs/screenshots/apocalypse.jpg) |
+| ![The item ring](docs/screenshots/ring.jpg) | ![The map of Jarrah](docs/screenshots/map.jpg) |
+
+Screenshots of this engine with the Steam release's data. The art in
+them belongs to the game's owners.
+
+> Status: the story can be followed from the opening to the credits, on
+> macOS. That was tested by a scripted player that heals its heroes, in
+> two parts (a new game to the last orbs and Metalon, and Metalon to the
+> credits), not yet in one run, and nobody has yet played it all by hand.
+> Still missing are some enemies' own tactics, the eating and drinking
+> animations and smaller effects; how hard the fights are may differ from
+> the original. The Android build runs, but its touch play is not tested.
+> See [docs/roadmap.md](docs/roadmap.md).
 
 ## Goals
 
@@ -122,11 +128,26 @@ make shots                             # sample scenes, the menu, the first scen
 | Game: the map of Jarrah (after the Oracle) | M | | Select |
 | Map: choose a place, go there, close | arrows, Return, Escape | point, click, right click | d-pad, A, B |
 | Wide / 4:3 with bars | F2 | | R3 |
+| Debug menu | F1 | | L3 |
 | Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |
 | Screenshot | F12 | | |
 | Viewer: quit | Escape | | B |
 
-`SLV_DEBUG=1` prints what the engine loads.
+## Debug
+
+F1 (L3 on a gamepad) opens the debug menu over the game. Up and down
+pick an entry:
+
+- `FREE CAMERA`: the arrows or the stick move the camera, which otherwise
+  follows the hero.
+- `WHERE`: logs the scene, and where the characters, the items on the
+  ground and the doors are.
+
+![The debug menu, in Deadgate](docs/screenshots/debug-menu.jpg)
+
+`SLV_DEBUG=1` prints what the engine loads and does. `--route=<file>`
+plays a file of orders with `--shot`, for tests (`src/route.h` lists the
+orders).
 
 ## License
 
