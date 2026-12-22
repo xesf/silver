@@ -32,6 +32,7 @@
 #define FLICK_BACK 0.3f             /* ours: and back within this ends it */
 #define FOCUS_REACH 500.0f          /* ours: the use action reaches things this near */
 static int s_pick = -1;             /* ours: the thing R1 / L1 chose, while it is in reach */
+static int s_target = -1;           /* ours: the foe L1 chose in the stance, while it is in reach */
 #define DEGREES_RADIAN (3.14159265f / 180.0f)
 
 static const struct camera *s_camera;
@@ -271,6 +272,10 @@ static const float *aim(int index, float at[3])
     float best = SPOT_AIM_REACH * SPOT_AIM_REACH;
     int i, found = 0;
 
+    if (s_target >= 0 && combat_next_foe(index, s_target - 1, at) == s_target) {
+        return at;
+    }
+    s_target = -1;
     if (combat_nearest_foe(index, at) >= 0) {
         return at;
     }
@@ -294,12 +299,40 @@ static const float *aim(int index, float at[3])
  * the hero stands; a flick of either stick (the arrows) left or right
  * slices, up lunges, down slices turning; X attacks, B (Escape) dodges
  * back, a click attacks toward the point. 1 when the hero is held. */
+#define RIGHT_TAP_TICKS 16          /* input_dispatch 0x004B24D0: let go with 0x00565B94 at most this, a dodge */
 static int attack(int index)
 {
-    static int flicked;
+    static int flicked, shielding, right_held;
     float x = g_input.camera_x, y = g_input.camera_y, dir[3], at[3];
     int kind = 0;
+    int guard = input_down(INPUT_STANCE) && (input_down(INPUT_PAGE_NEXT) || input_down(INPUT_POINTER_SECONDARY));
 
+    /* input_dispatch (0x004B24D0), the right button (0x0068D680) in the
+     * stance: held (here also R1), it raises the shield, let go lowers
+     * it; a short press of the mouse's dodges. */
+    if (input_down(INPUT_STANCE) && input_down(INPUT_POINTER_SECONDARY)) {
+        right_held++;
+    } else {
+        if (right_held > 0 && right_held <= RIGHT_TAP_TICKS && input_down(INPUT_STANCE) && !shielding) {
+            combat_dodge(index);
+        }
+        right_held = 0;
+    }
+    if (shielding && !guard) {
+        combat_shield(index, 0);
+        shielding = 0;
+    } else if (guard && right_held != 1 && (shielding || !combat_busy(index))) {
+        shielding = combat_shield(index, 1);
+        if (shielding) {
+            use_cancel(index);
+            return 1;
+        }
+    }
+    if (input_down(INPUT_STANCE) && input_pressed(INPUT_PAGE_PREV)) {
+        int now = s_target >= 0 ? s_target : combat_nearest_foe(index, at);
+
+        s_target = combat_next_foe(index, now, at);
+    }
     if (!input_down(INPUT_STANCE)) {
         flicked = 0;
         if (input_pressed(INPUT_ATTACK) && !combat_busy(index)) {
@@ -564,6 +597,7 @@ int player_usable(int object)
 #define SPOT_1A_LAST 0x21
 enum {
     POINTER_TALK = 9,               /* +180: someone to talk to */
+    POINTER_FOE = 12,               /* +240: a foe, in a fight */
     POINTER_TAKE = 16,              /* +320 */
     POINTER_SPOT_1A = 13,           /* +260: hotspots 0x1A .. 0x21 */
     POINTER_USE = 18,               /* +360: hotspots 0x12 .. 0x19 (struck), the item at hand; ours, the others */
@@ -578,8 +612,20 @@ int player_focus_marker(int *x, int *y, int *frame)
     float fx, fy, depth;
     const float *p;
 
-    if (index < 0 || s_camera == NULL || piemenu_is_open() || control_mode() != CONTROL_USER
-        || (thing = focus(index, &v)) < 0) {
+    if (index < 0 || s_camera == NULL || piemenu_is_open() || control_mode() != CONTROL_USER) {
+        return 0;
+    }
+    if (input_down(INPUT_STANCE)) {
+        float at[3];
+
+        /* The stance: the foe the hero's moves go to (aim). */
+        thing = s_target >= 0 && combat_next_foe(index, s_target - 1, at) == s_target ? s_target
+                                                                                    : combat_nearest_foe(index, at);
+        *frame = POINTER_FOE;
+        return thing >= 0 && actors_drawn(thing, &x0, &y0, &x1, &y1)
+               && (*x = (x0 + x1) / 2, *y = y0, 1);
+    }
+    if ((thing = focus(index, &v)) < 0) {
         return 0;
     }
     if (thing >= SPOT_FIRST) {

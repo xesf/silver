@@ -62,10 +62,18 @@ int combat_move_any(int index, int kind, const float point[3]);
 /* A dodge back, as engine function 19 (state 26). 0 when it cannot. */
 int combat_dodge(int index);
 
+/* The shield up (1) or down (0), as the stance's right button held and
+ * let go. 0 when the character has no shield in its off hand. */
+int combat_shield(int index, int up);
+
 /* The nearest foe (a hero's enemy, an enemy's hero) within a move's
  * reach: its pool index with its position, or -1. Ours: the target the
  * hero's moves face. */
 int combat_nearest_foe(int index, float position[3]);
+
+/* Ours: the foe after pool index `after` (around) within the same
+ * reach, with its position, or -1: the pad's choice of target. */
+int combat_next_foe(int index, int after, float position[3]);
 
 /* Sets the character on its nearest foe at any distance, as engine
  * function 199 does: it walks there and attacks until the foe is gone.

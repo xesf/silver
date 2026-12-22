@@ -78,6 +78,12 @@
 #define STATE_MOVE 3                    /* 0x004D3E18 */
 #define STATE_DODGE 26              /* 0x004D60F1 */
 #define STATE_PARRY 37             /* 0x004D6BF9 */
+#define STATE_SHIELD 24                 /* 0x004E2280: the shield up */
+#define STATE_STANDING 13
+#define GEN_SHIELD_UP 106               /* 0x004E2280 (116 .. 119 when it turns first: not done) */
+#define GEN_SHIELD_HELD 107             /* 0x004E2720: after it, while it stays up */
+#define GEN_SHIELD_DOWN 108             /* 0x004E2840 */
+#define PART_70_OFF_HAND 0xE4           /* the prof 1 item (pie.c EQUIPPED_PROF_1): a shield (input_dispatch) */
 /* Their general animations (gen_anim.sct). */
 #define GEN_DODGE_BACK 13               /* "DodgeB" (0x004D69D5) */
 #define GEN_PARRY_RIGHT 17              /* "RParryR" (0x004D6C4C) */
@@ -124,6 +130,7 @@ static struct mover {
     int target;                         /* function 199's, its pool index + 1, or 0 */
     u32 next;                           /* ours: the tick a fighter attacks again */
     int casting;                        /* a wand's cast plays: its projectile kind + 1 */
+    int shield;                         /* the shield is up (state 24) */
     int cast_at;                        /* its target, pool index + 1; 0: at cast_point */
     float cast_point[3];
     float fire_frame;                   /* the frame it fires at */
@@ -577,6 +584,33 @@ int combat_dodge(int index)
     return play(index, GEN_DODGE_BACK, 1, STATE_DODGE);
 }
 
+/* silver.exe 0x004E2280 (up, from the stance's right button held,
+ * input_dispatch 0x004B24D0) and 0x004E2840 (down, at its release): only with a
+ * shield in the off hand. */
+int combat_shield(int index, int up)
+{
+    u32 address = index >= 0 && index < OBJECT_VIEW_MAX ? object_address(index) : 0;
+    u32 part = address != 0 ? get(address + OBJECT_PART_70) : 0;
+    u32 item = part != 0 ? get(part + PART_70_OFF_HAND) : 0;
+    u32 entry = item != 0 ? get(item + ITEM_OBJECT_ENTRY) : 0;
+
+    if (entry == 0 || get(entry + ITEM_KIND) != ITEM_KIND_SHIELD) {
+        return 0;
+    }
+    if (up) {
+        if (s_moves[index].shield || s_moves[index].playing) {
+            return s_moves[index].shield;
+        }
+        s_moves[index].shield = play(index, GEN_SHIELD_UP, 1, STATE_SHIELD);
+        return s_moves[index].shield;
+    }
+    if (!s_moves[index].shield) {
+        return 0;
+    }
+    s_moves[index].shield = 0;
+    return play(index, GEN_SHIELD_DOWN, 1, STATE_STANDING);
+}
+
 int combat_play_general(int index, int slot, u32 state)
 {
     return index >= 0 && index < OBJECT_VIEW_MAX && play(index, slot, 1, state);
@@ -754,6 +788,14 @@ static void strike(int index)
         if (state == STATE_DODGE || state == STATE_PARRY) {
             continue;
         }
+        /* Ours: a shield up stops a blow from in front of its bearer
+         * (the original's guard box in state 24, 0x004D8717, is not
+         * done). */
+        if (state == STATE_SHIELD && -(dx * sinf(t.angle * DEGREES_RADIAN) + dz * cosf(t.angle * DEGREES_RADIAN)) > 0) {
+            slv_log("combat: %s's shield stops %s\n", (const char *)script_memory(other + OBJECT_NAME, 1),
+                    (const char *)script_memory(address + OBJECT_NAME, 1));
+            continue;
+        }
         combat_hit(index, i);
     }
 }
@@ -803,6 +845,34 @@ int combat_nearest_foe(int index, float position[3])
         }
     }
     return found;
+}
+
+int combat_next_foe(int index, int after, float position[3])
+{
+    struct object_view v, t;
+    u32 address = object_address(index);
+    int n, i;
+
+    if (address == 0 || !object_view(index, &v)) {
+        return -1;
+    }
+    for (n = 1; n <= OBJECT_VIEW_MAX; n++) {
+        u32 other;
+        float dx, dz;
+
+        i = ((after < 0 ? -1 : after) + n + OBJECT_VIEW_MAX) % OBJECT_VIEW_MAX;
+        other = object_address(i);
+        if (i == index || other == 0 || s_moves[i].dying || !combat_foes(address, other) || !object_view(i, &t)) {
+            continue;
+        }
+        dx = t.position[0] - v.position[0];
+        dz = t.position[2] - v.position[2];
+        if (dx * dx + dz * dz < (2 * HIT_REACH) * (2 * HIT_REACH)) {
+            memcpy(position, t.position, sizeof(t.position));
+            return i;
+        }
+    }
+    return -1;
 }
 
 #define FLIER_OUT_OF_REACH (2 * HIT_REACH) /* ours */
@@ -1066,6 +1136,11 @@ void combat_tick(void)
                 play(i, GEN_UNC_PANT, 1, OBJECT_STATE_DOWN);
                 continue;
             }
+            if (m->shield && get(object_address(i) + OBJECT_STATE) == STATE_SHIELD) {
+                play(i, GEN_SHIELD_HELD, 1, STATE_SHIELD);
+                continue;
+            }
+            m->shield = 0;
             object_stand(i);
         }
         if (m->waits && !m->playing && !movement_walking(i)) {

@@ -2252,3 +2252,18 @@ that walked its AI list to the end goes on (`0x00511710`).
   hotspot 0x1A .. 0x21, 22 a shut chest, 15 one with +0x19 bit 0x10;
   in a fight 12, 29 and 34 (+240, +580, +680) on foes. A frame is
   20 bytes, so the offset / 20.
+- The stance's buttons in `input_dispatch` (`0x004B24D0`, the left
+  button's state `0x0068D684`, the right's `0x0068D680`, its held time
+  `0x00565B94`): the right held raises the shield (`char_shield_up`
+  `0x004E2280`, state 24, general animation 106, or 116 to 119 turning
+  first) when the off hand's item (+0x70 +0xE4) is of kind 3; when its
+  animation ends, `char_shield_hold` (`0x004E2720`) plays 107; let go,
+  `char_shield_down` (`0x004E2840`) plays 108, state 13. Let go within
+  16 ticks, a dodge (`0x004D6194`). In state 24 the blows' box test
+  (`0x004D8717`) uses another size for the bearer (ours: a blow from in
+  front is stopped). The left held still 20 ticks calls
+  `char_special_move` (`0x004B4194`): with a sword (+0xF0, kind 1) and
+  the special move's item (+0x108) charged (`0x0050374C` answers 3), its
+  entry's +0x34 (0x60 .. 0x6E) picks one of eight moves (`0x005380C0`,
+  ..., `0x00515BE4`), state 34; not done. A drag of 20 pixels makes a
+  gesture (`0x004B4914`).

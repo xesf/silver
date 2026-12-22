@@ -21,7 +21,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY, ORDER_HOLD };
 #define ROUTE_NAME_SIZE 32
 #define GOTO_WAIT_TICKS 300             /* a goto waits this long for its door to open */
 
@@ -44,6 +44,8 @@ static int s_clearing;                   /* the ticks the clear order has fought
 static int s_quiet;                      /* the ticks since it last had a foe */
 static int s_guard;                      /* the guard order was given */
 static u32 s_pressed;                   /* the actions a press order holds this tick */
+static u32 s_hold;                      /* a hold order's actions, */
+static int s_hold_until;                /* down until this tick */
 
 static int action_named(const char *name)
 {
@@ -53,7 +55,8 @@ static int action_named(const char *name)
         { "debug", INPUT_DEBUG }, { "menu", INPUT_MENU }, { "hero_next", INPUT_HERO_NEXT },
         { "hero_prev", INPUT_HERO_PREV }, { "hero_all", INPUT_HERO_ALL }, { "hero_1", INPUT_HERO_1 },
         { "hero_2", INPUT_HERO_2 }, { "hero_3", INPUT_HERO_3 }, { "focus_next", INPUT_PAGE_NEXT },
-        { "focus_prev", INPUT_PAGE_PREV }
+        { "focus_prev", INPUT_PAGE_PREV }, { "stance", INPUT_STANCE }, { "attack", INPUT_ATTACK },
+        { "right_button", INPUT_POINTER_SECONDARY }
     };
     size_t i;
 
@@ -150,6 +153,14 @@ int route_load(const char *path)
             }
         } else if (strcmp(word, "guard") == 0) {
             o.kind = ORDER_GUARD;
+        } else if (strcmp(word, "hold") == 0 && sscanf(line, "%*d %*s %31s %d", o.name, &o.letter) == 2) {
+            /* hold <action> <ticks>: down that long, as a held button */
+            o.kind = ORDER_HOLD;
+            if (action_named(o.name) < 0) {
+                slv_log("route: %s:%d: no action %s\n", path, n, o.name);
+                fclose(f);
+                return 0;
+            }
         } else if (strcmp(word, "press") == 0 && sscanf(line, "%*d %*s %31s", o.name) == 1) {
             o.kind = ORDER_PRESS;
             if (action_named(o.name) < 0) {
@@ -182,6 +193,15 @@ void route_tick(int tick)
     g_input.pressed &= ~s_pressed;
     g_input.down &= ~s_pressed;
     s_pressed = 0;
+    if (s_hold != 0) {
+        if (tick < s_hold_until) {
+            g_input.last_device = INPUT_DEVICE_PAD;
+            s_pressed |= s_hold;
+            g_input.down |= s_hold;
+        } else {
+            s_hold = 0;
+        }
+    }
     if (s_guard && control_mode() == CONTROL_USER) {   /* a story's fights are left to it */
         int i, hero;
 
@@ -224,6 +244,15 @@ void route_tick(int tick)
                 slv_log("route: tick %d: order %d (for tick %d) waits for the control\n", tick, s_next, o->tick);
             }
             return;
+        } else if (o->kind == ORDER_HOLD) {
+            u32 bit = 1u << action_named(o->name);
+
+            s_hold |= bit;
+            s_hold_until = SLV_MAX(s_hold_until, tick + o->letter);
+            g_input.last_device = INPUT_DEVICE_PAD;
+            s_pressed |= bit;
+            g_input.pressed |= bit;
+            g_input.down |= bit;
         } else if (o->kind == ORDER_PRESS) {
             u32 bit = 1u << action_named(o->name);
 

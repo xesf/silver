@@ -38,7 +38,7 @@ Direct control instead of click to move:
 | Quick slash (in stance) | X |
 | Special move (in stance) | hold X |
 | Dodge / shield (in stance) | B / hold R1 |
-| Ranged weapon, spell (in stance) | aims at the nearest enemy in front; R1 / L1 change target |
+| Ranged weapon, spell (in stance) | aims at the nearest enemy; L1 changes the target |
 | Next / previous hero; all heroes | d-pad right / left; d-pad up (in play; elsewhere the d-pad steps) |
 | Answer a question in a conversation (Nee / Ja) | d-pad or stick left / right, then A |
 | The inventory page | the ring's BACKPACK, then its first octant |
@@ -82,8 +82,13 @@ aims at the nearest hotspot a shot can strike (RAY_SEC's bell, the
 sluice in AdeSew02: ours, as a pad has no pointer to aim with). Holding R2 (Ctrl) is the stance: the hero
 stands; a flick of either stick (the arrows) left or right slices, up
 lunges, down slices turning (the backslash); X attacks, B (Escape)
-dodges back, a click attacks toward the point. Special moves, the
-shield, ranged weapons and the target are not done.
+dodges back, a click attacks toward the point. Holding R1 in the stance (or, as
+the original, the right button) raises the shield when one is in the
+off hand (state 24), and letting go lowers it; a short press of the
+right button (16 ticks at most) dodges, as the original's. The hero's
+moves and shots go to the nearest foe; L1 in the stance chooses the
+next one in reach (ours), and the original's combat pointer (frame
+12) floats above the target. Special moves are not done.
 
 The heroes (`object.c`, the original's keys, `0x004B7210`): alone, the
 next hero takes the place of the selected one, which then follows it
