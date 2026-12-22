@@ -66,6 +66,10 @@ int combat_dodge(int index);
  * let go. 0 when the character has no shield in its off hand. */
 int combat_shield(int index, int up);
 
+/* The special move of the scroll readied, toward a point (the facing
+ * when NULL). 0 when the character has none or cannot make it. */
+int combat_special(int index, const float point[3]);
+
 /* The nearest foe (a hero's enemy, an enemy's hero) within a move's
  * reach: its pool index with its position, or -1. Ours: the target the
  * hero's moves face. */

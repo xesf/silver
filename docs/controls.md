@@ -36,7 +36,7 @@ Direct control instead of click to move:
 | Combat stance (the original's Ctrl) | hold R2 |
 | Swipes, lunge, backslash (in stance) | flick the right stick left / right / up / down |
 | Quick slash (in stance) | X |
-| Special move (in stance) | hold X |
+| Special move (in stance) | hold X (a scroll readied, a sword in hand) |
 | Dodge / shield (in stance) | B / hold R1 |
 | Ranged weapon, spell (in stance) | aims at the nearest enemy; L1 changes the target |
 | Next / previous hero; all heroes | d-pad right / left; d-pad up (in play; elsewhere the d-pad steps) |
@@ -88,7 +88,10 @@ off hand (state 24), and letting go lowers it; a short press of the
 right button (16 ticks at most) dodges, as the original's. The hero's
 moves and shots go to the nearest foe; L1 in the stance chooses the
 next one in reach (ours), and the original's combat pointer (frame
-12) floats above the target. Special moves are not done.
+12) floats above the target. In the stance X attacks when let go;
+held still 20 ticks (the original's left button) it makes the special
+move of the scroll readied, with a sword in hand. Its power cost is not
+taken yet.
 
 The heroes (`object.c`, the original's keys, `0x004B7210`): alone, the
 next hero takes the place of the selected one, which then follows it

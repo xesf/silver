@@ -2263,7 +2263,12 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`0x004D8717`) uses another size for the bearer (ours: a blow from in
   front is stopped). The left held still 20 ticks calls
   `char_special_move` (`0x004B4194`): with a sword (+0xF0, kind 1) and
-  the special move's item (+0x108) charged (`0x0050374C` answers 3), its
-  entry's +0x34 (0x60 .. 0x6E) picks one of eight moves (`0x005380C0`,
-  ..., `0x00515BE4`), state 34; not done. A drag of 20 pixels makes a
+  the scroll readied (+0x108; `item_use_cost` `0x0050374C` takes its
+  power cost, entry +0x40, from the character's store, and answers 3),
+  the scroll's icon (+0x34) picks the move: 0x60 .. 0x68 moves 20 .. 24
+  (`special_move_20` `0x005380C0`, `0x00538218`, `0x00538370`,
+  `0x0053857C`, `0x005386D4`), 0x6A move 26 (`0x00538928`), 0x6C move
+  25 (`0x00538B7C`, and +0x80 +0x118 = 16), 0x6E a cast (`0x00515BE4`,
+  state 31); state 34. Ours makes the move; not the cost, the state
+  nor 0x6E. A drag of 20 pixels makes a
   gesture (`0x004B4914`).

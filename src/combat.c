@@ -83,6 +83,7 @@
 #define GEN_SHIELD_UP 106               /* 0x004E2280 (116 .. 119 when it turns first: not done) */
 #define GEN_SHIELD_HELD 107             /* 0x004E2720: after it, while it stays up */
 #define GEN_SHIELD_DOWN 108             /* 0x004E2840 */
+#define PART_70_SCROLL 0x108           /* the prof 5 item (pie.c EQUIPPED_PROF_5): a special move's scroll */
 #define PART_70_OFF_HAND 0xE4           /* the prof 1 item (pie.c EQUIPPED_PROF_1): a shield (input_dispatch) */
 /* Their general animations (gen_anim.sct). */
 #define GEN_DODGE_BACK 13               /* "DodgeB" (0x004D69D5) */
@@ -609,6 +610,39 @@ int combat_shield(int index, int up)
     }
     s_moves[index].shield = 0;
     return play(index, GEN_SHIELD_DOWN, 1, STATE_STANDING);
+}
+
+/* silver.exe 0x004B4194 char_special_move: with a sword (kind 1) in
+ * hand and a scroll readied (+0x108), the scroll's icon picks the move
+ * (0x005380C0 .. 0x00538B7C, each "move kind, its animation, attack").
+ * Not done: the scroll's power cost (0x0050374C, entry +0x40, the
+ * character's store at +0x6C), state 34, icon 0x6E's cast (0x00515BE4)
+ * and 0x6C's +0x80 +0x118 = 16. */
+static const struct { u32 icon; int kind; } SPECIAL_MOVES[] = {
+    { 0x60, 20 }, { 0x62, 21 }, { 0x64, 22 }, { 0x66, 23 }, { 0x68, 24 }, { 0x6A, 26 }, { 0x6C, 25 }
+};
+
+int combat_special(int index, const float point[3])
+{
+    u32 address = index >= 0 && index < OBJECT_VIEW_MAX ? object_address(index) : 0;
+    u32 part = address != 0 ? get(address + OBJECT_PART_70) : 0;
+    u32 weapon = part != 0 ? get(part + PART_70_WEAPON) : 0, scroll = part != 0 ? get(part + PART_70_SCROLL) : 0;
+    u32 entry = weapon != 0 ? get(weapon + ITEM_OBJECT_ENTRY) : 0, icon;
+    size_t i;
+
+    if (entry == 0 || get(entry + ITEM_KIND) != KIND_1 || scroll == 0 || get(scroll + ITEM_OBJECT_ENTRY) == 0) {
+        return 0;
+    }
+    icon = get(get(scroll + ITEM_OBJECT_ENTRY) + ITEM_ICON);
+    for (i = 0; i < sizeof(SPECIAL_MOVES) / sizeof(SPECIAL_MOVES[0]); i++) {
+        if (SPECIAL_MOVES[i].icon == icon) {
+            slv_log("combat: %s's special move %d\n", (const char *)script_memory(address + OBJECT_NAME, 1),
+                    SPECIAL_MOVES[i].kind);
+            return combat_move(index, SPECIAL_MOVES[i].kind, point);
+        }
+    }
+    slv_log("combat: the special move of icon 0x%x is not done yet\n", (unsigned)icon);
+    return 0;
 }
 
 int combat_play_general(int index, int slot, u32 state)

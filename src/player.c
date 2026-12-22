@@ -299,10 +299,11 @@ static const float *aim(int index, float at[3])
  * the hero stands; a flick of either stick (the arrows) left or right
  * slices, up lunges, down slices turning; X attacks, B (Escape) dodges
  * back, a click attacks toward the point. 1 when the hero is held. */
+#define SPECIAL_HOLD_TICKS 20       /* input_dispatch 0x004B24D0: 0x00565B8C reaching 20 */
 #define RIGHT_TAP_TICKS 16          /* input_dispatch 0x004B24D0: let go with 0x00565B94 at most this, a dodge */
 static int attack(int index)
 {
-    static int flicked, shielding, right_held;
+    static int flicked, shielding, right_held, attack_held;
     float x = g_input.camera_x, y = g_input.camera_y, dir[3], at[3];
     int kind = 0;
     int guard = input_down(INPUT_STANCE) && (input_down(INPUT_PAGE_NEXT) || input_down(INPUT_POINTER_SECONDARY));
@@ -335,6 +336,7 @@ static int attack(int index)
     }
     if (!input_down(INPUT_STANCE)) {
         flicked = 0;
+        attack_held = 0;
         if (input_pressed(INPUT_ATTACK) && !combat_busy(index)) {
             use_cancel(index);
             combat_move(index, COMBAT_NORMAL_ATTACK, aim(index, at));
@@ -360,8 +362,18 @@ static int attack(int index)
             kind = y < 0 ? COMBAT_LUNGE_ATTACK : COMBAT_SLOT_TURN_SLICE;
         }
     }
-    if (kind == 0 && input_pressed(INPUT_ATTACK)) {
-        kind = COMBAT_NORMAL_ATTACK;
+    /* input_dispatch (0x004B24D0): the left button in the stance (here
+     * also X) attacks when let go; held still SPECIAL_HOLD_TICKS, the
+     * special move (char_special_move 0x004B4194). */
+    if (input_down(INPUT_ATTACK)) {
+        if (++attack_held == SPECIAL_HOLD_TICKS && combat_special(index, aim(index, at))) {
+            attack_held = -1;
+        }
+    } else if (attack_held != 0) {
+        if (attack_held > 0 && kind == 0) {
+            kind = COMBAT_NORMAL_ATTACK;
+        }
+        attack_held = 0;
     }
     if (kind != 0) {
         combat_move(index, kind, aim(index, at));

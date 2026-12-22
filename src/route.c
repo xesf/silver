@@ -44,8 +44,8 @@ static int s_clearing;                   /* the ticks the clear order has fought
 static int s_quiet;                      /* the ticks since it last had a foe */
 static int s_guard;                      /* the guard order was given */
 static u32 s_pressed;                   /* the actions a press order holds this tick */
-static u32 s_hold;                      /* a hold order's actions, */
-static int s_hold_until;                /* down until this tick */
+static u32 s_hold;                      /* the hold orders' actions, */
+static int s_hold_until[INPUT_ACTION_COUNT]; /* each down until its tick */
 
 static int action_named(const char *name)
 {
@@ -194,13 +194,16 @@ void route_tick(int tick)
     g_input.down &= ~s_pressed;
     s_pressed = 0;
     if (s_hold != 0) {
-        if (tick < s_hold_until) {
-            g_input.last_device = INPUT_DEVICE_PAD;
-            s_pressed |= s_hold;
-            g_input.down |= s_hold;
-        } else {
-            s_hold = 0;
+        int a;
+
+        for (a = 0; a < INPUT_ACTION_COUNT; a++) {
+            if ((s_hold >> a) & 1 && tick >= s_hold_until[a]) {
+                s_hold &= ~(1u << a);
+            }
         }
+        g_input.last_device = INPUT_DEVICE_PAD;
+        s_pressed |= s_hold;
+        g_input.down |= s_hold;
     }
     if (s_guard && control_mode() == CONTROL_USER) {   /* a story's fights are left to it */
         int i, hero;
@@ -248,7 +251,7 @@ void route_tick(int tick)
             u32 bit = 1u << action_named(o->name);
 
             s_hold |= bit;
-            s_hold_until = SLV_MAX(s_hold_until, tick + o->letter);
+            s_hold_until[action_named(o->name)] = tick + o->letter;
             g_input.last_device = INPUT_DEVICE_PAD;
             s_pressed |= bit;
             g_input.pressed |= bit;
