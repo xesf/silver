@@ -26,6 +26,7 @@
 #define OBJECT_ID_CHARACTER 0xFFFF0000u /* the id without the instance */
 #define OBJECT_STATE 0x14       /* the place word, then its state (13 standing) */
 #define OBJECT_FLAGS_18 0x18
+#define OBJECT_UNTOUCHED 0x00800000u    /* of +0x18: no blow, shot or spell touches it (0x004D8828, 0x004EE37A) */
 #define OBJECT_FLAGS_1C 0x1C
 #define OBJECT_FLAGS 0x20
 #define OBJECT_STATE_DOWN 6     /* a hero fallen (0x004DAC14); not sensed, not fought */

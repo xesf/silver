@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "actors.h"
 #include "charfx.h"
 #include "clock.h"
 #include "fxscript.h"
@@ -47,6 +48,7 @@
 static struct {
     u32 address, icon;                  /* what it wore at the last tick */
     float less;                         /* of the haze, as a chest is shown */
+    int flash;                          /* ticks to go (+0x1B bit 0x80 meanwhile) */
 } s_of[OBJECT_VIEW_MAX];
 
 static u32 get(u32 address)
@@ -80,6 +82,11 @@ int charfx_resists_magic(u32 character)
     return character != 0 && (get(character + OBJECT_FLAGS_18) & FLAGS_18_RESISTS_MAGIC) != 0;
 }
 
+int charfx_unseen(u32 character)
+{
+    return character != 0 && (get(character + OBJECT_FLAGS_18) & FLAGS_18_UNSEEN) != 0;
+}
+
 int charfx_haze(int index, float *low, float *high)
 {
     u32 address = object_address(index);
@@ -98,6 +105,14 @@ int charfx_haze(int index, float *low, float *high)
     *low = ((float)sin(fmod(t * HAZE_LOW_STEP, HAZE_TURN) / HAZE_TURN * TURN) + HAZE_LOW) * left;
     *high = ((float)sin(fmod(t * HAZE_HIGH_STEP, HAZE_TURN) / HAZE_TURN * TURN) + HAZE_HIGH) * left;
     return 1;
+}
+
+void charfx_flash(int index, int colour, int ticks)
+{
+    if (index >= 0 && index < OBJECT_VIEW_MAX && s_of[index].flash <= 0) {
+        s_of[index].flash = ticks;
+        actors_set_flat(index, colour);
+    }
 }
 
 /* silver.exe 0x004FC7D8 ("equip_ring") and 0x004FD324, what a ring does
@@ -162,6 +177,9 @@ void charfx_tick(void)
         if (s_of[i].address != character) {
             memset(&s_of[i], 0, sizeof(s_of[i]));
             s_of[i].address = character;
+        }
+        if (s_of[i].flash > 0 && --s_of[i].flash == 0) {
+            actors_set_flat(i, -1);
         }
         flags = get(character + OBJECT_FLAGS_1C);
         if ((flags & FLAGS_1C_HIDDEN) && (flags & FLAGS_1C_SHOWN)) {

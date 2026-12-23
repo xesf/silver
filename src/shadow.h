@@ -9,7 +9,8 @@
 #include "render3d.h"
 
 /* Draws it round a point of the floor, `half` world units each way.
+ * `faint`: 0 whole, to 7 hardly seen, as its caster fades.
  * What it drew in is the target's drawn box; 0 when nothing. */
-int shadow_draw(const float at[3], float half, const struct camera *cam, struct render3d_target *target);
+int shadow_draw(const float at[3], float half, int faint, const struct camera *cam, struct render3d_target *target);
 
 #endif

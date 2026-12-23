@@ -19,7 +19,17 @@
 #ifndef SLV_SCROLL_H
 #define SLV_SCROLL_H
 
+#include "silver.h"
+
 struct camera;
+
+/* The view shakes up and down (the effect scripts' operations 22 and
+ * 21): by so many pixels at first, each step keeping a share. Once a
+ * logic tick; then how many pixels down the view is drawn. */
+void scroll_shake(float pixels);
+void scroll_shake_keeps(float share);
+void scroll_shake_tick(u32 tick);
+float scroll_shaken(void);
 
 /* A scene starts: no hold. */
 void scroll_reset(void);

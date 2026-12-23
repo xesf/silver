@@ -317,6 +317,7 @@ void render3d_draw(const struct model *m, const render3d_matrix *bones, const fl
     part.model = m;
     part.bones = bones;
     part.place = place;
+    part.flat = 0;
     render3d_draw_parts(&part, 1, cam, target);
 }
 
@@ -485,6 +486,10 @@ void render3d_draw_parts(const struct render3d_part *parts, int part_count, cons
             } else {
                 f.texture = m->texture + m->texture_offsets[p->texture];
             }
+        }
+        if (parts[items[i].part].flat != 0) {    /* 0x00403F4B: the entry's own colour */
+            f.style = MODEL_STYLE_FLAT;
+            f.colour = (u8)(parts[items[i].part].flat - 1);
         }
         if (target->haze_high > 0) {
             f.style = STYLE_HAZE;

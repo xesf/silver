@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "combat.h"
@@ -14,7 +15,10 @@
 #include "piemenu.h"
 #include "movement.h"
 #include "player.h"
+#include "fxscript.h"
 #include "input.h"
+#include "silvorb.h"
+#include "items.h"
 #include "magic.h"
 #include "mapscreen.h"
 #include "route.h"
@@ -24,7 +28,7 @@
 #define ROUTE_MAX 16384
 #define ROUTE_LINE_MAX 160
 
-enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY, ORDER_HOLD, ORDER_STICK, ORDER_POINT, ORDER_CLICK };
+enum order_kind { ORDER_WALK, ORDER_DOOR, ORDER_USE, ORDER_PICK_UP, ORDER_RING, ORDER_CHOOSE, ORDER_ATTACK, ORDER_FIGHT, ORDER_WHERE, ORDER_GIVE, ORDER_HEAL, ORDER_SPOT, ORDER_ANSWER, ORDER_CONFIRM, ORDER_STEER, ORDER_HURT, ORDER_PRESS, ORDER_GUARD, ORDER_CLEAR, ORDER_TRAVEL, ORDER_PICK, ORDER_GOTO, ORDER_READY, ORDER_HOLD, ORDER_STICK, ORDER_POINT, ORDER_CLICK, ORDER_EFFECT };
 #define ROUTE_NAME_SIZE 32
 #define USE_TRIES 8
 #define GOTO_WAIT_TICKS 300             /* a goto waits this long for its door to open */
@@ -265,6 +269,73 @@ static int clear_go(int hero)
     return to >= 0;
 }
 
+/* What strikes the hardest of what the party has. */
+static u32 best_sword(u32 address)
+{
+    static const char *const BLADES[] = {
+        "shrtswrd", "daveswrd", "longswrd", "bastswrd", "bipennis", "hammer", "polearm", "dualswrd"
+    };
+    u32 best = pie_first_in_node(address, PIE_SWORDS);
+    size_t i;
+
+    for (i = 0; i < sizeof(BLADES) / sizeof(BLADES[0]); i++) {
+        u32 item = pie_item_named(address, BLADES[i]);
+
+        if (item != 0 && combat_item_stat(address, item) > combat_item_stat(address, best)) {
+            best = item;
+        }
+    }
+    return best;
+}
+
+/* Silver's orb: the magic orb of the element it is, thrown at it again
+ * and again; the magic it lacks is given. Its help first, with a sword.
+ * 0 when there is none. */
+static int clear_orb(int hero)
+{
+    int orb, element = silvorb_element(&orb), i, foe;
+    u32 address = object_address(hero), item;
+    struct object_view v;
+
+    if (element < 0 || !object_view(orb, &v)) {
+        return 0;
+    }
+    if (combat_busy(hero)) {
+        return 1;
+    }
+    for (i = 0; (foe = object_enemy(i)) >= 0; i++) {
+        u32 sword = best_sword(address);
+
+        if (foe == orb || combat_dying(foe) || !combat_foes(address, object_address(foe)) || sword == 0) {
+            continue;
+        }
+        if (in_hand(address) != sword) {
+            combat_stop(hero);
+            pie_ready(address, sword);
+            slv_log("route: the strongest sword, %d\n", combat_item_stat(address, sword));
+        } else if (!combat_fighting(hero)) {
+            combat_fight(hero, foe);
+        }
+        return 1;
+    }
+    combat_stop(hero);
+    item = pie_item_named(address, items_name(element));
+    if (item == 0) {
+        pie_add(address, element, 0, 0);
+        slv_log("route: the %s orb given\n", items_name(element));
+    } else if (in_hand(address) != item) {
+        combat_stop(hero);
+        pie_ready(address, item);
+    } else {
+        if (!magic_can_cast(address, item, MAGIC_COST_CAST)) {
+            slv_log("route: magic given\n");
+            combat_heal(hero);
+        }
+        combat_move(hero, COMBAT_NORMAL_ATTACK, v.position);
+    }
+    return 1;
+}
+
 int route_load(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -378,6 +449,8 @@ int route_load(const char *path)
             }
         } else if (strcmp(word, "hurt") == 0 && sscanf(line, "%*d %*s %d", &o.letter) == 1) {
             o.kind = ORDER_HURT;
+        } else if (strcmp(word, "effect") == 0 && sscanf(line, "%*d %*s %31s %d", o.name, &o.letter) == 2) {
+            o.kind = ORDER_EFFECT;
         } else if (strcmp(word, "where") == 0) {
             o.kind = ORDER_WHERE;
         } else {
@@ -559,10 +632,14 @@ void route_tick(int tick)
             int hero = object_first_selected();
 
             if (hero >= 0 && s_clearing < o->letter) {
-                if (s_clearing % ARM_EVERY == 0) {
+                int orb = clear_orb(hero);
+
+                if (!orb && s_clearing % ARM_EVERY == 0) {
                     clear_arm(hero, 1);
                 }
-                if (s_unreached) {
+                if (orb) {
+                    s_quiet = 0;
+                } else if (s_unreached) {
                     clear_leap(hero);
                     s_quiet = 0;
                 } else if (clear_close(hero) || combat_fighting(hero) || combat_engage(hero) || clear_go(hero)) {
@@ -585,6 +662,12 @@ void route_tick(int tick)
             }
         } else if (o->kind == ORDER_GUARD) {
             s_guard = 1;
+        } else if (o->kind == ORDER_EFFECT) {
+            struct object_view v;
+
+            if (object_view(object_first_selected(), &v)) {
+                fxscript_start(atoi(o->name), o->letter, v.position, object_first_selected());
+            }
         } else if (o->kind == ORDER_HEAL || o->kind == ORDER_HURT) {
             int i, hero;
 

@@ -153,6 +153,12 @@ static const u32 ORB_EFFECTS[] = {
     0x004180ECu, 0x00417C7Cu, 0x00418D94u, 0x00418B68u, 0x00418334u, 0x00417EB4u, 0x00418874u
 };
 
+u32 ground_orb_effect(int index, const float at[3])
+{
+    return index >= 0 && index < (int)(sizeof(ORB_EFFECTS) / sizeof(ORB_EFFECTS[0]))
+           ? psys_start(ORB_EFFECTS[index], at, NULL, 0, 0) : 0;
+}
+
 static void orb_effect(struct lying *l)
 {
     int index = l->item != 0 ? pie_item_index(l->item) : -1;
@@ -164,7 +170,7 @@ static void orb_effect(struct lying *l)
         return;
     }
     if (!l->effect_seen) {
-        l->effect = psys_start(ORB_EFFECTS[index], l->position, NULL, 0, 0);
+        l->effect = ground_orb_effect(index, l->position);
         l->effect_seen = 1;
     }
     psys_move(l->effect, l->position);

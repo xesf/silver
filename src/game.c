@@ -18,6 +18,7 @@
 #include "game.h"
 #include "gameover.h"
 #include "generate.h"
+#include "glow.h"
 #include "lift.h"
 #include "lightray.h"
 #include "summon.h"
@@ -52,6 +53,7 @@
 #include "charfx.h"
 #include "combat.h"
 #include "scroll.h"
+#include "silvorb.h"
 #include "control.h"
 #include "credits.h"
 #include "dialog.h"
@@ -1161,12 +1163,15 @@ static void play_tick(void)
     combat_tick();
     charfx_tick();
     summon_tick();
+    silvorb_tick();
     projectile_tick();
     fxscript_tick();
     fxwave_tick();
     orbital_tick();
     psys_tick();
     potion_tick();
+    glow_tick();
+    lightray_tick();
     floatnum_tick();
     pie_tick();
     {
@@ -1180,6 +1185,7 @@ static void play_tick(void)
     ground_tick();
     charanim_tick();
     clock_tick();
+    scroll_shake_tick(g_tick_count);
     movement_root_tick();
     script_set_variable(SCRIPT_VAR_TICKS, script_variable(SCRIPT_VAR_TICKS) + 1);
     dialog_tick();
@@ -1219,6 +1225,8 @@ static void leave_scene(int run_leave_entry)
     psys_leave_scene();
     charfx_leave_scene();
     summon_leave_scene();
+    silvorb_leave_scene();
+    glow_leave_scene();
     lightray_leave_scene();
     psys_set_scene_map(NULL);
     generate_leave_scene();
@@ -1475,7 +1483,7 @@ static void play_camera(void)
  * through its in-game menu, not done yet). */
 static enum game_state in_game_tick(void)
 {
-    int ticks, paused;
+    int ticks, paused, max_x, view_y;
 
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
@@ -1540,8 +1548,10 @@ static enum game_state in_game_tick(void)
     stream_update(TICK_MS);
     sceneanim_tick(TICK_MS);
     screen_clear(0);
+    screen_camera_range(play.background.width, play.background.height, &max_x, &view_y);
+    view_y = (int)SLV_CLAMP(play.camera_y + scroll_shaken(), 0.0f, (float)view_y);     /* 0x0044B7D6 */
     screen_draw_image(play.background.pixels, play.background.width, play.background.height,
-                      (int)play.camera_x, (int)play.camera_y);
+                      (int)play.camera_x, view_y);
     if (play.camera_ok) {
         struct render3d_target t = { 0 };
         struct actors_scene scene;
@@ -1552,7 +1562,7 @@ static enum game_state in_game_tick(void)
         scene.picture_width = play.background.width;
         scene.picture_height = play.background.height;
         screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
-                            (int)play.camera_y, &t.origin_x, &t.origin_y);
+                            view_y, &t.origin_x, &t.origin_y);
         t.pixels = g_screen.pixels;
         t.pitch = g_screen.width;
         t.clip_x0 = g_screen.origin_x;
@@ -1568,7 +1578,7 @@ static enum game_state in_game_tick(void)
         int origin_x, origin_y;
 
         screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
-                            (int)play.camera_y, &origin_x, &origin_y);
+                            view_y, &origin_x, &origin_y);
         textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
     }
     floatnum_draw();

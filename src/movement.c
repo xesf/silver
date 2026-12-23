@@ -1229,7 +1229,8 @@ static s32 native_aim_at(s32 object, s32 other, s32 c, s32 d)
  * the floor looked up at each, its velocity movement +0x58). Ours: at
  * once, on the first floor below its own (a perch, a walk zone no other
  * joins) straight down, else the nearest ahead or about it: eight
- * ways, its facing first. */
+ * ways, its facing first. Landed, the flags go (0x004E1F0B): nothing
+ * touches a character with +0x18 bit 0x800000. */
 int movement_drop(int i)
 {
     u32 object = object_address(i);
@@ -1241,8 +1242,8 @@ int movement_drop(int i)
         return 0;
     }
     if ((p = script_memory((u32)object + OBJECT_FLAGS_18, 8)) != NULL) {
-        wr_u32(p, rd_u32(p) | FLAGS_18_DROPPED);
-        wr_u32(p + 4, rd_u32(p + 4) | FLAGS_1C_DROPPED);
+        wr_u32(p, rd_u32(p) & ~FLAGS_18_DROPPED);
+        wr_u32(p + 4, rd_u32(p + 4) & ~FLAGS_1C_DROPPED);
     }
     s_fliers[i].count = 0;
     set_moving((u32)object, 0);

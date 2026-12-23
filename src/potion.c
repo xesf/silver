@@ -4,11 +4,11 @@
  * The one working is kept in part +0x80 at +0x8C (0x005259BC): the ticks
  * left, by how many hundredths, the level it was reckoned at, two parts
  * of its look, and which. While it works the character's +0x18 has 0x20.
- * Not done: its look (0x004E8D30), and the drinking (char_drink
- * 0x0052478C): it works at once.
+ * Not done: the drinking (char_drink 0x0052478C): it works at once.
  */
 
 #include "control.h"
+#include "glow.h"
 #include "object.h"
 #include "potion.h"
 #include "script.h"
@@ -66,6 +66,7 @@ static void run_out(u32 character, u32 p)
         }
         put(stats + STATS_STRENGTH, (u32)(s32)strength);
     }
+    glow_end(object_index(character));
     put(p + POTION_LEFT, 0);
     put(p + POTION_WHICH, 0);
     put(character + OBJECT_FLAGS_18, get(character + OBJECT_FLAGS_18) & ~FLAGS_18_POTION);
@@ -107,6 +108,8 @@ int potion_drink(u32 character, u32 entry)
         put(p + POTION_SHARE, get(entry + ENTRY_SHARE));
         put(p + POTION_LEVEL, NO_LEVEL);
         put(character + OBJECT_FLAGS_18, get(character + OBJECT_FLAGS_18) | FLAGS_18_POTION);
+        glow_start(object_index(character), (int)get(p + POTION_LEFT),
+                   which == POTION_STRENGTH ? GLOW_STRENGTH : which == POTION_ARMOUR ? GLOW_ARMOUR : GLOW_PROTECTION);
         if (which == POTION_STRENGTH) {
             strengthen(character, p);
         }

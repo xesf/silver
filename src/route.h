@@ -32,6 +32,8 @@
  *   TICK guard          from then on, a hero below half its hit points
  *                       is healed while the player has control (the
  *                       fights come when they will; a story's are its own)
+ *   TICK effect V N     effect script N of the table in variable V (fxscript.h)
+ *                       at the hero, to look at
  *   TICK hurt N         the heroes' hit points N below their most
  *   TICK where          log the scene, the control mode and the hero
  *   TICK travel PLACE   on the open map, travel to a place: its name or

@@ -30,6 +30,7 @@
 #define NATIVE_KEEP_HERE 52             /* 0x0051E2D4 */
 #define NATIVE_KEEP_AWAY 51             /* 0x0051E484 */
 #define NATIVE_BRING_BACK 36            /* 0x0051E408 */
+#define NATIVE_FORGET 68                /* 0x0051DF48 */
 #define NATIVE_BRING_ALL_BACK 221       /* 0x0051FA00 */
 #define ANYWHERE (-1)                   /* a record for no scene (0x0051E59D) */
 #define BRING_BACK_ID_BELOW 0xC70000    /* 0x0051E419 */
@@ -383,6 +384,19 @@ void history_enter_scene(int level, int scene)
     s_kept_count = j;
 }
 
+/* silver.exe 0x0051DF48: f68(), every record is dropped, before the way
+ * to Nether. */
+static s32 native_forget(s32 a, s32 b, s32 c, s32 d)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    s_count = 0;
+    s_kept_count = 0;
+    return 0;
+}
+
 void history_new_game(void)
 {
     s_count = 0;
@@ -397,6 +411,7 @@ void history_new_game(void)
     script_set_native(NATIVE_KEEP_AWAY, native_keep_away);
     script_set_native(NATIVE_BRING_ALL_BACK, native_bring_all_back);
     script_set_native(NATIVE_BRING_BACK, native_bring_back);
+    script_set_native(NATIVE_FORGET, native_forget);
 }
 
 void history_free(void)
@@ -412,6 +427,7 @@ void history_free(void)
     script_set_native(NATIVE_KEEP_HERE, NULL);
     script_set_native(NATIVE_KEEP_AWAY, NULL);
     script_set_native(NATIVE_BRING_BACK, NULL);
+    script_set_native(NATIVE_FORGET, NULL);
 }
 
 /* ---- saved games -------------------------------------------------------- */

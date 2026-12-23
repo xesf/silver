@@ -21,4 +21,12 @@ int charfx_resists_magic(u32 character);
 
 void charfx_leave_scene(void);
 
+/* silver.exe 0x004E6FBC: all of it in one colour of the palette for a
+ * few ticks, unless it is already. */
+void charfx_flash(int index, int colour, int ticks);
+
+/* Whether nobody sees it (its address): neither the pointer nor what a
+ * hero aims at by itself finds it. */
+int charfx_unseen(u32 character);
+
 #endif

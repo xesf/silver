@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "actors.h"
 #include "ai.h"
 #include "charanim.h"
 #include "fxscript.h"
@@ -15,6 +16,7 @@
 #include "control.h"
 #include "dialog.h"
 #include "generate.h"
+#include "lightray.h"
 #include "magic.h"
 #include "movement.h"
 #include "object.h"
@@ -25,6 +27,7 @@
 #include "save.h"
 #include "script.h"
 #include "sfx.h"
+#include "silvorb.h"
 #include "use.h"
 
 /* The object (object.h). */
@@ -2317,7 +2320,8 @@ enum {
     APOC_LANDING = 6, APOC_LANDED = 7, APOC_RESUME = 8, APOC_TALKED = 9, APOC_TO_GROUND = 10,
     APOC_GROUND = 11, APOC_FIGHT = 12, APOC_LEAVES = 14, APOC_BREATH = 15, APOC_TO_PLATFORM = 16,
     APOC_TO_FIRES = 17, APOC_FIRES = 18, APOC_NEXT = 19, APOC_BOLTS = 20, APOC_ALONE = 21,
-    APOC_ALONE_DOWN = 22, APOC_FALLS = 24, APOC_FALLEN = 25, APOC_COMES_BACK = 26
+    APOC_ALONE_DOWN = 22, APOC_FALLS = 24, APOC_FALLEN = 25, APOC_COMES_BACK = 26,
+    APOC_DIES = 27, APOC_SHINES = 28, APOC_GONE = 29
 };
 /* Record 2's parameters it uses, and its steps in a state (+0x1B4 +8). */
 #define APOC_PARAM_STEP (REC_PARAMS + 8)
@@ -2327,6 +2331,11 @@ enum { FIRES_START, FIRES_TURN, FIRES_FLARE, FIRES_WAIT, FIRES_DONE, FIRES_HIT }
 enum { BOLTS_START, BOLTS_THROW, BOLTS_FIRST, BOLTS_SECOND, BOLTS_END, BOLTS_WAIT, BOLTS_DONE, BOLTS_HIT };
 #define APOC_EFFECT_LIGHTNING 17        /* of FXSCRIPT_TABLE_7 (0x0053F691, 0x0053FE6E) */
 #define APOC_EFFECT_FLARE 19
+#define APOC_EFFECT_SHINES 30           /* 0x0053EEFA, 0x0053EF60 */
+#define APOC_EFFECT_SHINES_2 34
+#define APOC_EFFECT_GONE 35             /* 0x0053F02F, 0x0053F098 */
+#define APOC_EFFECT_GONE_2 33
+#define APOC_BONE 1
 #define APOC_ANIM_BREATH 13             /* general animations: 0x0053F63F, 0x0053FD0A */
 #define APOC_ANIM_FLY_HIT 0x15          /* "apflyhit" as it flies */
 #define APOC_ANIM_DIE 0x26
@@ -2407,6 +2416,7 @@ static struct {
     int flares;                         /* 0x00693824 */
     int landings;                       /* 0x00693834 */
     int deaths;                         /* 0x00693840 */
+    int light;                          /* 0x00693864 */
     s32 mark;                           /* 0x00693860, the timer */
     u32 hits;                           /* ours: its hits so far (+0x1C bit 4 in the original) */
 } s_apoc;
@@ -2718,25 +2728,39 @@ static void apoc_bolts(u32 object, u32 record, int self, int hero, int hit)
     }
 }
 
+/* Two effects of the bosses' table at its middle. */
+static void apoc_effects(int self, int first, int second)
+{
+    float at[3];
+
+    actors_bone(self, APOC_BONE, at);
+    fxscript_start(FXSCRIPT_TABLE_7, first, at, self);
+    fxscript_start(FXSCRIPT_TABLE_7, second, at, self);
+}
+
 /* silver.exe 0x005409FC, its death routine: the first time it falls,
  * comes back with one hit point and throws bolts from the middle; the
- * second is its end. Ours: the end is the common death, not states 27
- * and 28 (its light 0x0041F808 and effect scripts), and nothing hurts
- * it as it comes back. */
+ * second is its end: it shines (states 27 and 28), and is gone. Ours:
+ * nothing hurts it as it comes back. */
 static int apoc_death(u32 object)
 {
     u32 record = record_of(object, BEHAVIOUR_FIGHT), stats = rd(object + OBJECT_STATS);
     u32 state = rd(record + REC_STATE);
     int self = object_index(object);
 
-    if (state >= APOC_FALLS && state <= APOC_COMES_BACK) {
+    if (state >= APOC_FALLS && state <= APOC_GONE) {
         wr(stats + STATS_NOW_HIT_POINTS, 1);
         return 1;
     }
     combat_stop(self);
     movement_forget(self);
     if (s_apoc.deaths++ != 0) {
-        return 0;
+        slv_log("ai: Apocalypse dies\n");
+        wr(object + OBJECT_STATE, OBJECT_STANDING);
+        wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) | APOC_FLAGS_18_FALLEN);
+        wr(stats + STATS_NOW_HIT_POINTS, 1);
+        wr(record + REC_STATE, APOC_DIES);
+        return 1;
     }
     slv_log("ai: Apocalypse falls, and comes back\n");
     wr(object + OBJECT_STATE, OBJECT_STANDING);
@@ -2910,6 +2934,23 @@ static void variant_apocalypse(u32 object)
         if (count == 0) {
             wr(object + OBJECT_FLAGS_18, rd(object + OBJECT_FLAGS_18) & ~APOC_FLAGS_18_FALLEN);
             wr(record + REC_STATE, APOC_NEXT);
+        }
+        break;
+    case APOC_DIES:                     /* 0x0053EE0E: what it plays ends first */
+        if (!combat_busy(self)) {
+            combat_play_general(self, APOC_ANIM_DIE, OBJECT_STANDING);
+            s_apoc.light = lightgen_start(LIGHTGEN_APOCALYPSE, NULL, self, 0);
+            apoc_effects(self, APOC_EFFECT_SHINES, APOC_EFFECT_SHINES_2);
+            wr(record + REC_STATE, APOC_SHINES);
+        }
+        break;
+    case APOC_SHINES:
+        if (!combat_busy(self)) {
+            lightgen_free(s_apoc.light);
+            apoc_effects(self, APOC_EFFECT_GONE, APOC_EFFECT_GONE_2);
+            wr(record + REC_STATE, APOC_GONE);
+            object_remove(self);
+            return;
         }
         break;
     default:
@@ -3455,7 +3496,7 @@ static struct { int ticks, template; float at[3]; } s_calls[DEMON_CALLS_MAX];
 /* States 8 and 9 (0x004A0F97, 0x004A1025), demon_strike_ground
  * (0x0042380C): it strikes the ground, and where the floor opens near
  * its target (0x004A1CA8) an imp, or a winged one (state 8), comes 80
- * ticks on. Not done: the disc on the floor (0x00422A50). */
+ * ticks on. */
 static void demon_strike(u32 object, u32 record, int how)
 {
     u32 target = rd(block_of(object) + AI_TARGET);
@@ -3484,6 +3525,7 @@ static void demon_strike(u32 object, u32 record, int how)
         s_calls[i].template = how == 2 ? TEMPLATE_WINGED_IMP : TEMPLATE_IMP;
         memcpy(s_calls[i].at, DEMON_POINTS[best], sizeof(s_calls[i].at));
         fxwave_start(DEMON_CALL_WAVE, s_calls[i].at);
+        fxwave_pit(s_calls[i].at);
         sfx_play(SOUND_DEMON_CALL);
     }
 }
@@ -4899,8 +4941,29 @@ static void variant_follow(u32 object)
     }
 }
 
+/* silver.exe 0x00495240: variant 7, Maim by Silver's orb. Once: no
+ * target, and only blades and what is blunt hurt it. */
+#define VARIANT_MAIM 7
+#define STATS_IMMUNE_AI 0x6C            /* combat.c's STATS_IMMUNE */
+#define MAIM_HURT_BY 0x00380000u        /* 0x0049529B, the kinds of the weapons in the hand */
+static void variant_maim(u32 object)
+{
+    u32 record = record_of(object, BEHAVIOUR_FIGHT);
+
+    if (rd(record + REC_STATE) == 0) {
+        take_pending(record);
+        wr(block_of(object) + AI_TARGET, 0);
+        movement_forget(object_index(object));
+        wr(record + REC_STATE, 1);
+        wr(rd(object + OBJECT_STATS) + STATS_IMMUNE_AI, ~MAIM_HURT_BY);
+    }
+}
+
 int ai_fights_alone(u32 object)
 {
+    if (silvorb_is(object)) {
+        return 1;
+    }
     return valid(object) && rd(record_of(object, BEHAVIOUR_FIGHT) + REC_RUNNING)
         && (rd(block_of(object) + AI_VARIANT) == VARIANT_DEMON || rd(block_of(object) + AI_VARIANT) == VARIANT_FIRE
             || (rd(block_of(object) + AI_VARIANT) == VARIANT_APOCALYPSE
@@ -4946,6 +5009,8 @@ static void behaviour_fight(u32 object)
         variant_raiser(object);
     } else if (variant == VARIANT_FOLLOW) {
         variant_follow(object);
+    } else if (variant == VARIANT_MAIM) {
+        variant_maim(object);
     } else if (variant < VARIANTS && !s_variant_missing[variant]) {
         s_variant_missing[variant] = 1;
         slv_log("ai: %s: behaviour 2's variant %u is not done yet\n", name_of(object), (unsigned)variant);

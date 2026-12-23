@@ -824,7 +824,8 @@ A character's state (+0x14) starts as the place word. `init_character`
 10 and 13 `char_start_stand` (`0x004C4F84`), 16 `char_start_hover`
 (`0x004C4D78`, the gulls: +0x22 bit 4, the flier's flag, and +0x19
 bit 8), 11, 12, 15 `0x00541CA4`, 14 `0x00541A80`, 17 `0x005422EC`,
-18 `0x004C51B8`, 19 `0x0053DBB0`. Both starts add events at priorities
+18 `0x004C51B8`, 19 `silvorb_start`
+(`0x0053DBB0`, Silver's orb). Both starts add events at priorities
 180 and 220 (and 190 when standing), and at 200 the state routine, `char_stand`
 (`0x004C73A0`) or `char_hover` (`0x004C7DC4`), which set the state to
 13 (standing). `event_set_routine` (`0x00448658`) changes the routine
@@ -1827,8 +1828,7 @@ that walked its AI list to the end goes on (`0x00511710`).
   Engine functions 56 and 55 test any object's state, items too. 202
   `char_pick_up` (`0x004F54F8`, items.c: `0x0047B974`, movement mode 5).
   The bring-back by id is engine function 36, not 0 (0 is lift.c's
-  `0x00514108`). Not done: 158 (`0x004204F4`, an engine object drawn by
-  `0x00420450`), 248 (`0x0053D4F8`, the item message panel
+  `0x00514108`). Done later: 158 (`0x004204F4`, rays of light), 248 (`0x0053D4F8`, the item message panel
   `0x0053CD14`), 11 (`0x00536A28`, the inventory opened for the first
   hero as a lesson), 258 and 3 (`0x0051FB0C`, `0x005204CC`: the party's
   heroes, those left out kept at haven/h_camptp by `0x00520310`).
@@ -2515,9 +2515,9 @@ that walked its AI list to the end goes on (`0x00511710`).
 - 157 (`lift_new` `0x005138B0`) and 0 (`lift_set_68`): GOINGDWN's lift,
   a model that the animation "liftdwna" moves; whoever stands on it goes
   with its bone 1 (`lift_carry` `0x0051401C`).
-- Not done: 68 (`0x0051DF48`, the history's records dropped), 158
-  (`0x004204F4`, a light), 217 (`0x004E04C0`, a character out of its
-  side's list: the raft).
+- 68 (`native_history_forget` `0x0051DF48`) drops the history's records,
+  158 (`native_lightgen` `0x004204F4`) makes the Oracle's light, 217
+  (`char_leaves_npc_list` `0x004E04C0`) takes the raft out of the NPCs.
 
 ## Animations that carry, special moves, numbers
 
@@ -2585,6 +2585,62 @@ that walked its AI list to the end goes on (`0x00511710`).
   (`0x0056B7EC`), then 8 degrees at a time until there is floor
   (`0x0053C790`).
 
+## The effect scripts' other operations, and Silver's orb
+
+- Operation 7 is the screen's brightness (`palette_set_brightness`
+  `0x0043A458`, 1 the palette as it is): the thunder, the big spells, the
+  bosses. 22 shakes the view by so many pixels, 21 the hundredths kept a
+  frame (`view_scroll_draw` `0x0044B5EA`). 16 and 13 make a character's
+  shadow fainter (the SHADOW bank's eight squares), 25 fades the sound 5
+  started. 17, 24 and 26 draw nothing. The loop (18) is in one script
+  (0x00592AE8's 13) that nothing starts.
+- Operation 0 is a dome (`dome_new` `0x00426E18`, "hemi"), a row of
+  `0x0055EB00`, 0x4C bytes: first and last radius, segments, rings, life,
+  a cone's height, what is added to its radius a tick, how it is filled
+  (+0x1C, as the shock waves': 0 a colour, 1 and 2 a value through the
+  table, 3 to 5 a value a corner, 6 to 8 a texture, 9 and 10 the haze),
+  the textures, the ticks of each, the mapping (3 a disc round the top, 4
+  once round), degrees a tick, the fade, the shade, the rise, the script
+  it ends with (+0x40, +0x44) and flags. Flag 0x80 is the half under the
+  point, 0x100 the next row too, 0x400 a cone, 0x1000 no top.
+- The textures' bank (`0x0055D170` +0x14) is SOLIDTEX, SHADOW or, 2,
+  BIGTEX (`0x00427249`).
+- Operation 15 is the glow of a character (`char_glow_new` `0x004E8D30`,
+  "char sprite"): eleven sprites on bones 31, 34, 30, 33, 16, 20, 17, 21,
+  19, 23 and 4, that swell by 15 at 1280 a tick. The lasting potions have
+  it (kinds 0, 3, 2: strength, armour, protection), and a raised hero (1).
+- The makers of rays (`lightgen_new` `0x0041F808`): 0 the great light
+  spell (300 ticks, with the brightness), 1 the orb on the ground, 2
+  engine function 158's (seven words a script changes), 3 Apocalypse's
+  end, 4 Silver's orb as light, 99 its burst.
+- The demon's call opens a dark disc in the floor for 140 ticks
+  (`demon_disc_new` `0x00422A50`).
+- Silver's orb (silv_orb.c, id 0xC5, start state 19 `silvorb_start`
+  `0x0053DBB0`): it is each of the eight orbs' elements in turn
+  (`0x006937D0`). `silvorb_element_tick` (`0x0053DF9C`) makes it immune
+  (+0x6C) to all but that item's +0x10. With no hit points left
+  (`silvorb_beaten` `0x0053E470`) it is the next element, whole again,
+  and after light it bursts (`silvorb_burst_tick` `0x0053E69C`): it
+  fades, turns white over 16 steps, and goes with the screen's flash. So
+  life and time magic hurt it, and only it (`0x00523EEA`, `0x00524308`:
+  80, as an area's harm); on another foe that is immune a 0 shows. When
+  Silver and it are all the foes for 480 ticks, a character of template
+  54 comes at the point of 16 (`0x0056B914`) farthest from a hero.
+- The earth bolts (13 to 15, 47) end in "meteor dust" (`0x0051C14C`:
+  unseen bursts, 15 to 75 degrees up, each with a trail, by the kind) and
+  a ring (`0x0051C5F0`), and 14, 15 and 47 hurt an area: effects 6, 7
+  and 8 of `0x00592AE4`. The light bolt's model (26) is drawn through
+  light 3, 41's through light 1 (`0x00567490` +0x0C, `0x004E6628`).
+- `enemies_kill_start`'s event passes over a character with +0x18 bit
+  0x8000 (`0x00530A31`), as Silver by his orb. +0x18 bit 0x800000 keeps
+  every blow, shot and spell off a character (`0x004D8828`,
+  `0x004EE37A`): Silver there, some of the scenes' people, one that
+  drops, falls or bursts.
+- Behaviour 2's variant 7 (`0x00495240`) is Maim's, template 54: immune
+  to all but the weapons in the hand (kinds 0x380000).
+- Apocalypse's end (states 27 and 28, `0x0053EE0E`): "apflydie" with the
+  rays, effects 30 and 34 of the bosses' table, then 35 and 33.
+
 ## What is hidden, worn and lying about
 
 - Engine function 170 (`charfx_hide_chest` `0x004E97C4`) hides a chest
@@ -2604,8 +2660,10 @@ that walked its AI list to the end goes on (`0x00511710`).
   `0x004E9C44`, then effect 18 of the characters' table) and takes the
   rings of invisible enemies off. Resist Magic: +0x18 bit 0x80,
   `modify_damage` (`0x004E31D8`) makes a magic shot (its kind's flags'
-  sign) and an area's harm nothing. Not done: what is drawn then
-  (`0x004E6FBC`), and that the pointer does not find who is unseen.
+  sign) and an area's harm nothing, with a flash (`char_flash`
+  `0x004E6FBC`: all of it colour 15 for 5 ticks, by polygon flag 0x40 and
+  the entry's +0x5C). The pointer does not find who is unseen; ours, a
+  hero does not aim at them by itself either.
 - `item_recharge` (`0x004F6A90`, `item_recharge_start` `0x004F3F20`): an
   item with a cost (+0x40) starts at power 1. Cost byte +9: 0x80 it
   charges, 0x40 it has no ticks (the scrolls), 4 it runs down as worn

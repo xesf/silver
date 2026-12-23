@@ -28,9 +28,13 @@
 #define OPAQUE (-1)                     /* no blend table (0x0043BD30) */
 #define SPRITE_FULL 128                 /* a sprite's scale is in 128ths (0x004065D0) */
 #define FLOOR_LOOK_UP 1.0f              /* 0x0045CB3A */
+#define SPRAYS 2
+#define SPRAY_LOW 15
+#define SPRAY_HIGH 75
+#define FULL_CIRCLE 360.0f
 #define BOUNCE 0.5f                     /* ours */
 
-enum { DRAW_DOT, DRAW_SPRITE, DRAW_LINE };                      /* +0x128: 1, 2, 3 */
+enum { DRAW_DOT, DRAW_SPRITE, DRAW_LINE, DRAW_NOTHING };        /* +0x128: 1, 2, 3 and 0 */
 enum { POINT, BALL, DISC, RING, BURST, BOX, TRAIL, PLUME, SWIRL };                   /* +0x118 */
 
 /* The emitters' constants. */
@@ -52,7 +56,7 @@ static const struct emitter {
     float shade, shade_end;             /* +0xE4, +0xE8: a dot's or line's colour */
     int bank, anim, bank_2, anim_2;     /* +0x204, +0x20C */
     int blend, moved;                   /* +0x124: the table, and what is added to its values */
-    int upright;                        /* +0x6D bit 0x40: it goes up or down at random */
+    int upright;                        /* +0x6D bit 0x40: it goes up or down at random; SPRAYS: a burst goes up as it goes out */
 } EMITTERS[] = {
     { 0x00463120u, DRAW_SPRITE, POINT, 0, 1, { 0.0f, 0.0f, 0.0f }, { 5.0f, 5.0f, 5.0f }, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 2000, 0, -1, 1, 1, 0, 1, 100.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1, 3, 0, -1, BLEND_ALPHA, 0, 0 },
     { 0x00463120u, DRAW_SPRITE, BALL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 16, 0, -1, 1, 1, 0, 100, 90.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1, 9, 0, -1, BLEND_ALPHA, 0, 0 },
@@ -79,7 +83,15 @@ static const struct emitter {
     { 0x0051D0ACu, DRAW_SPRITE, BALL, 0, 0, { 0.0f, 1.0f, 0.0f }, { 1.0f, 1.0f, 1.0f }, 0.0f, 0.0f, 15.0f, 0.0f, 0.0f, 1.0f, 20, 0, -1, 1, 1, 0, 100, 30.0f, 0.0f, 20.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 13, 0, -1, BLEND_ALPHA, 80, 0 },
     { 0x0051D50Cu, DRAW_SPRITE, POINT, 0, 0, { 0.0f, 0.0f, 0.0f }, { 5.0f, 5.0f, 5.0f }, 0.0f, 0.0f, 15.0f, 0.0f, 0.0f, 1.0f, 100, 0, -1, 1, 1, 0, 100, 35.0f, 0.0f, 20.0f, 0.0f, 0.0f, 0.0f, 0.0f, 44, 0, 0, -1, OPAQUE, 0, 0 },
     { 0x00465168u, DRAW_SPRITE, POINT, 1, 0, { 0.0f, 0.0f, 0.0f }, { 5.0f, 5.0f, 5.0f }, 0.0f, -0.3f, 10.0f, 0.0f, 0.0f, 1.0f, 25, 5, 1, 5, 1, 0, 10, 30.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 20, 2, 0, -1, OPAQUE, 0, 0 },
-    { 0x0051C14Cu, DRAW_SPRITE, BALL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.03f, 10.0f, 0.0f, 0.0f, 1.0f, 9, 5, -1, 1, 1, 0, 100, 100.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 0, 0 },
+    /* 0x0051C14C and 0x0051C5F0, "meteor dust" by the bolt that ends: 13, 14 and 47, 15 (projectile.c). */
+    { 0x0051C14Du, DRAW_NOTHING, BURST, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f, 9, 0, 1, 6, 1, 0, 100, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, -1, 0, -1, OPAQUE, 0, SPRAYS },
+    { 0x0051C14Du, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.03f, 10.0f, 0.0f, 0.0f, 1.0f, 38, 5, -1, 1, 1, 0, 100, 60.0f, 0.0f, 60.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 0, 0 },
+    { 0x0051C14Eu, DRAW_NOTHING, BURST, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 50.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f, 9, 0, 1, 9, 1, 0, 100, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, -1, 0, -1, OPAQUE, 0, SPRAYS },
+    { 0x0051C14Eu, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.03f, 10.0f, 0.0f, 0.0f, 1.0f, 38, 5, -1, 1, 1, 0, 100, 75.0f, 0.0f, 75.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 0, 0 },
+    { 0x0051C14Fu, DRAW_NOTHING, BURST, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 90.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f, 9, 0, 1, 12, 1, 0, 100, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, -1, 0, -1, OPAQUE, 0, SPRAYS },
+    { 0x0051C14Fu, DRAW_SPRITE, TRAIL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 0.4f }, 0.0f, 0.03f, 10.0f, 0.0f, 0.0f, 1.0f, 38, 5, -1, 1, 1, 0, 100, 100.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 0, 0 },
+    { 0x0051C14Eu, DRAW_SPRITE, BURST, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 50.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f, 20, 0, 1, 20, 1, 0, 100, 60.0f, 0.0f, 60.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 13, 0, -1, BLEND_ALPHA, 0, 0 },
+    { 0x0051C14Fu, DRAW_SPRITE, BURST, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 50.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 20, 0, 1, 27, 1, 0, 100, 75.0f, 0.0f, 75.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 13, 0, -1, BLEND_ALPHA, 0, 0 },
     { 0x0051D750u, DRAW_SPRITE, BURST, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 15.0f, -0.2f, 10.0f, 0.0f, 0.0f, 1.0f, 12, 5, 1, 25, 1, 0, 100, 50.0f, 0.0f, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1, 3, 0, -1, BLEND_ALPHA, 80, 0 },
     { 0x0052A0ECu, DRAW_SPRITE, BURST, 1, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 15.0f, -0.2f, 10.0f, 0.0f, 0.0f, 1.0f, 20, 5, 1, 25, 1, 0, 100, 130.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 9, 0, -1, BLEND_ALPHA, 64, 0 },
     { 0x0052CF6Cu, DRAW_SPRITE, POINT, 0, 0, { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f }, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, 32, 0, 1, 1, 1, 0, 100, 80.0f, 0.0f, 80.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 13, 0, -1, BLEND_ALPHA, 80, 0 },
@@ -171,6 +183,7 @@ static const struct emitter {
     { 0x00418D94u, DRAW_SPRITE, SWIRL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, 0.0f, 30.0f, 0.0f, 60.0f, 1.0f, 16, 0, -1, 1, 1, 0, 100, 10.0f, 0.0f, 70.0f, 70.0f, 10.0f, 0.0f, 0.0f, 48, 3, 48, 3, 0, 0, 0 },
     { 0x00418B68u, DRAW_SPRITE, POINT, 0, 0, { 0.0f, 0.0f, 0.0f }, { 15.0f, 15.0f, 15.0f }, 0.0f, 0.0f, 82.0f, 0.0f, 0.0f, 1.0f, 15, 2, -1, 2, 1, 0, 100, 130.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 9, 0, -1, BLEND_ALPHA, 64, 0 },
     { 0x00418334u, DRAW_SPRITE, BALL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0.0f, 0.2f, 50.0f, 0.0f, 0.0f, 1.0f, 25, 0, -1, 3, 1, 0, 100, 50.0f, 0.0f, 15.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 15, 0, -1, BLEND_ALPHA, 0, 0 },
+    { 0x00419280u, DRAW_SPRITE, DISC, 0, 1, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 27.5f, -0.1f, 10.0f, 0.0f, 150.0f, 0.98f, 110, 60, 20, 50, 1, 0, 150, 50.0f, 0.0f, 50.0f, 0.0f, 0.0f, 0.0f, 0.0f, 18, 9, 0, -1, BLEND_ALPHA, 64, 0 },   /* its speed is 20 to 35 */
     { 0x00417EB4u, DRAW_SPRITE, PLUME, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.3f, 0.3f, 0.3f }, -7.0f, 0.0f, 50.0f, 0.0f, 0.0f, 1.0f, 30, 0, -1, 2, 2, 0, 100, 60.0f, 0.0f, 60.0f, 0.0f, 0.0f, 0.0f, 0.0f, 49, 12, 0, -1, BLEND_ALPHA, 80, 0 },
     { 0x00418874u, DRAW_SPRITE, SWIRL, 0, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, 0.0f, 30.0f, 0.0f, 60.0f, 1.0f, 16, 0, -1, 1, 1, 0, 100, 10.0f, 0.0f, 90.0f, 90.0f, 10.0f, 0.0f, 0.0f, 20, 7, 20, 7, 0, 0, 0 },
 };
@@ -331,7 +344,13 @@ static void launch_from(int index, int count, const float at[3])
             p->speed[0] = e->ring_speed * sinf(a);
             p->speed[2] = e->ring_speed * cosf(a);
         }
-        if (e->upright) {
+        if (e->upright == SPRAYS) {         /* 0x0045C69E: at 15 to 75 degrees */
+            float up = (float)clock_random_range(SPRAY_LOW, SPRAY_HIGH + 1) / FULL_CIRCLE * TURN;
+
+            p->speed[1] = e->ring_speed * sinf(up);
+            p->speed[0] *= cosf(up);
+            p->speed[2] *= cosf(up);
+        } else if (e->upright) {
             p->speed[0] = p->speed[2] = 0;
             p->speed[1] = (e->speed[1] + e->spread[1] * share()) * (clock_random_range(0, 2) ? -1.0f : 1.0f);
         }
@@ -735,6 +754,9 @@ void psys_draw_past(float depth)
         const struct emitter *e = s_systems[p->system - 1].e;
         float wide = p->size * s_scene->camera->focal / q->depth;
 
+        if (e->draw == DRAW_NOTHING) {
+            continue;
+        }
         if (e->draw == DRAW_LINE) {
             draw_line(q, p, e);
         } else if (e->draw == DRAW_DOT) {

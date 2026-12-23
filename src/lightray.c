@@ -1,24 +1,23 @@
 /*
- * lightray.c - a light orb's rays (lightray.h): thin triangles, bright at
+ * lightray.c - rays of light (lightray.h): thin triangles, bright at
  * the orb and nothing at their tip, that grow, turn and shrink.
  */
 
 #include <math.h>
 #include <string.h>
 
+#include "actors.h"
 #include "blend.h"
 #include "clock.h"
 #include "ground.h"
 #include "lightray.h"
+#include "object.h"
+#include "script.h"
 
 #define RAYS 15                         /* +0x84 of kind 1 */
-#define LONG_MIN 100                    /* +0x88 .. +0x9C: its ranges */
-#define LONG_MAX 200
-#define WIDE_MIN 5
-#define WIDE_MAX 15
-#define LIFE_MIN 40
-#define LIFE_MAX 80
-#define SHADE 15.0f                     /* +0xA4, at the orb; +0xA0, 0, at the tip */
+#define RAYS_MOST 30                    /* ours: of any; what the kinds ask for */
+#define GENS_MAX 8                      /* ours: at once */
+#define FOR_EVER (-1)
 #define LIGHT 1                         /* 0x005D7D94, of blend.h's lights */
 #define AXIS_MOST 10                    /* an axis' parts are 0 .. 10 */
 #define FULL_TURN 92160
@@ -30,6 +29,15 @@
 #define NEAR_DEPTH 1.0f
 #define CATCH_UP 140                    /* ours: no more ticks at once */
 
+/* What a maker gives its rays (+0x88 .. +0xA4): ranges, and the shade at
+ * their tip and at the point. */
+struct gen_kind {
+    int count;
+    int long_min, long_max, wide_min, wide_max, life_min, life_max;
+    int shade_tip, shade;
+};
+static const struct gen_kind ORB_ON_GROUND = { RAYS, 100, 200, 5, 15, 40, 80, 0, 15 };
+
 static struct ray {
     int life, age;                      /* +0xCC, +0xC8 */
     float length, wide;                 /* +0x104, +0x108 */
@@ -39,14 +47,29 @@ static struct ray {
 } s_rays[GROUND_MAX][RAYS];
 static u32 s_ticks[GROUND_MAX];
 
-static void begin(struct ray *r)
+static struct gen {
+    int used, kind, follow;
+    u32 address, words;
+    float at[3];
+    int age, life;                      /* +0x78, +0x7C */
+    struct gen_kind now;
+    struct ray rays[RAYS_MOST];         /* life 0: none */
+} s_gens[GENS_MAX];
+
+#define SPELL_LIFE 300                  /* 0x0041F8C5 */
+#define BRIGHTNESS_ONE 65536.0f
+#define NATIVE_BRIGHTNESS 243           /* 0x0043A428 */
+#define NATIVE_LIGHTGEN 158             /* 0x004204F4 */
+#define BONE 1
+
+static void begin(struct ray *r, const struct gen_kind *g)
 {
     int i, k;
 
     memset(r, 0, sizeof(*r));
-    r->length = (float)clock_random_range(LONG_MIN, LONG_MAX + 1);
-    r->wide = (float)clock_random_range(WIDE_MIN, WIDE_MAX + 1);
-    r->life = clock_random_range(LIFE_MIN, LIFE_MAX + 1);
+    r->length = (float)clock_random_range(g->long_min, g->long_max + 1);
+    r->wide = (float)clock_random_range(g->wide_min, g->wide_max + 1);
+    r->life = SLV_MAX(clock_random_range(g->life_min, g->life_max + 1), 1);
     for (i = 0; i < 2; i++) {
         float len = 0;
 
@@ -84,8 +107,8 @@ static void turn(float v[3], const float axis[3], float angle)
     memcpy(v, out, sizeof(out));
 }
 
-/* A triangle, SHADE at its first corner and 0 at the others. */
-static void triangle(struct render3d_target *t, const float x[3], const float y[3])
+/* A triangle, a shade at its first corner and another at the others. */
+static void triangle(struct render3d_target *t, const float x[3], const float y[3], float shade, float tip)
 {
     const u8 *table = blend_table(LIGHT);
     float whole = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
@@ -109,14 +132,21 @@ static void triangle(struct render3d_target *t, const float x[3], const float y[
             if (b >= 0 && c >= 0 && b + c <= 1.0f) {
                 u8 *p = &t->pixels[(size_t)j * (size_t)t->pitch + (size_t)i];
 
-                *p = table[(int)((1.0f - b - c) * SHADE) * 256 + *p];
+                *p = table[(int)(tip + (1.0f - b - c) * (shade - tip)) * 256 + *p];
             }
         }
     }
 }
 
+static void turn_on(struct ray *r, int ticks)
+{
+    r->turn[0] = (r->turn[0] + r->step[0] * ticks) % FULL_TURN;
+    r->turn[1] = (r->turn[1] + r->step[1] * ticks) % FULL_TURN;
+    r->spin = (r->spin + r->spin_step * ticks) % FULL_TURN;
+}
+
 /* silver.exe 0x00420A8C, what it draws. */
-static void draw(const struct ray *r, const float at[3], const struct camera *cam, struct render3d_target *t)
+static void draw(const struct ray *r, const struct gen_kind *g, const float at[3], const struct camera *cam, struct render3d_target *t)
 {
     float out = sinf((float)r->age / (float)r->life * 3.1415927f), v[2][3], sx[2], sy[2], z[2], dx, dy, len, w, x[3], y[3];
     int i, k;
@@ -148,7 +178,7 @@ static void draw(const struct ray *r, const float at[3], const struct camera *ca
     y[1] = sy[1] + w * WIDE_X * dx;
     x[2] = sx[1] + w * WIDE_Y * dy;
     y[2] = sy[1] - w * WIDE_X * dx;
-    triangle(t, x, y);
+    triangle(t, x, y, (float)g->shade, (float)g->shade_tip);
 }
 
 void lightray_draw(int slot, const float at[3], const struct camera *cam, struct render3d_target *target)
@@ -166,13 +196,11 @@ void lightray_draw(int slot, const float at[3], const struct camera *cam, struct
 
         r->age += (int)ticks;
         if (r->age >= r->life) {
-            begin(r);
+            begin(r, &ORB_ON_GROUND);
         } else {
-            r->turn[0] = (r->turn[0] + r->step[0] * (int)ticks) % FULL_TURN;
-            r->turn[1] = (r->turn[1] + r->step[1] * (int)ticks) % FULL_TURN;
-            r->spin = (r->spin + r->spin_step * (int)ticks) % FULL_TURN;
+            turn_on(r, (int)ticks);
         }
-        draw(r, at, cam, target);
+        draw(r, &ORB_ON_GROUND, at, cam, target);
     }
 }
 
@@ -180,4 +208,182 @@ void lightray_leave_scene(void)
 {
     memset(s_rays, 0, sizeof(s_rays));
     memset(s_ticks, 0, sizeof(s_ticks));
+    memset(s_gens, 0, sizeof(s_gens));
+}
+
+static void brightness(float share)
+{
+    script_call(NATIVE_BRIGHTNESS, (s32)(share * BRIGHTNESS_ONE), 0, 0, 0);
+}
+
+/* The most of the ranges, and the least half of it (0x0041FD98). */
+static void ranges(struct gen_kind *g, int count, float length, float wide, float life)
+{
+    g->count = SLV_MIN(count, RAYS_MOST);
+    g->long_max = (int)length;
+    g->long_min = g->long_max / 2;
+    g->wide_max = (int)wide;
+    g->wide_min = g->wide_max / 2;
+    g->life_max = (int)life;
+    g->life_min = g->life_max / 2;
+}
+
+/* silver.exe 0x0041FC5F: the spell's light grows, bursts and dies. */
+static void spell_step(struct gen *g)
+{
+    float t = (float)g->age / (float)g->life, u;
+
+    if (t < 0.4f) {
+        u = t / 0.4f;
+        ranges(&g->now, (int)(1.0f + 29.0f * u), 200.0f + 800.0f * u, 2.0f + 48.0f * u, 60.0f - 30.0f * u);
+        brightness(1.0f + 2.0f * u);
+    } else if (t < 0.5f) {
+        u = (t - 0.4f) / 0.1f;
+        ranges(&g->now, 30, 1000.0f + 2000.0f * u, 50.0f + 50.0f * u, 30.0f + 30.0f * u);
+        brightness(3.0f + 12.0f * u);
+    } else if (t < 0.6f) {
+        u = (t - 0.5f) / 0.1f;
+        ranges(&g->now, (int)(30.0f - 10.0f * u), 3000.0f - 1000.0f * u, 100.0f - 85.0f * u, 60.0f + 30.0f * u);
+        brightness(15.0f - 6.0f * u);
+    } else {
+        u = (t - 0.6f) / 0.4f;
+        ranges(&g->now, (int)(20.0f - 20.0f * u), 2000.0f - 1500.0f * u, 15.0f - 10.0f * u, 90.0f - 89.0f * u);
+        brightness(9.0f - 8.0f * u);
+    }
+}
+
+/* silver.exe 0x0041F808 */
+int lightgen_start(int kind, const float at[3], int follow, u32 words)
+{
+    static const struct { int kind; struct gen_kind g; } KINDS[] = {
+        { LIGHTGEN_SPELL, { 0, 0, 0, 0, 0, 0, 0, 0, 15 } },
+        { LIGHTGEN_SCRIPT, { 0, 0, 0, 0, 0, 0, 0, 0, 15 } },
+        { LIGHTGEN_APOCALYPSE, { 15, 1000, 1500, 100, 150, 120, 240, 16, 36 } },
+        { LIGHTGEN_ORB, { 15, 300, 450, 60, 90, 50, 100, 0, 15 } },
+        { LIGHTGEN_BURST, { 30, 1000, 1500, 100, 200, 40, 80, 74, 86 } }
+    };
+    struct gen *g;
+    int i, k;
+
+    for (k = 0; k < (int)(sizeof(KINDS) / sizeof(KINDS[0])) && KINDS[k].kind != kind; k++) {
+    }
+    for (i = 0; i < GENS_MAX && s_gens[i].used; i++) {
+    }
+    if (i == GENS_MAX || k == (int)(sizeof(KINDS) / sizeof(KINDS[0]))) {
+        return 0;
+    }
+    g = &s_gens[i];
+    memset(g, 0, sizeof(*g));
+    g->used = 1;
+    g->kind = kind;
+    g->now = KINDS[k].g;
+    g->follow = follow;
+    g->address = follow >= 0 ? object_address(follow) : 0;
+    g->words = words;
+    g->life = kind == LIGHTGEN_SPELL ? SPELL_LIFE : FOR_EVER;
+    if (at != NULL) {
+        memcpy(g->at, at, sizeof(g->at));
+    }
+    return i + 1;
+}
+
+void lightgen_stop(int handle)
+{
+    if (handle > 0 && handle <= GENS_MAX && s_gens[handle - 1].used) {
+        struct gen *g = &s_gens[handle - 1];
+
+        g->life = g->now.life_max + g->age + 2;
+        g->now.count = 0;
+    }
+}
+
+void lightgen_free(int handle)
+{
+    if (handle > 0 && handle <= GENS_MAX && s_gens[handle - 1].used) {
+        if (s_gens[handle - 1].kind == LIGHTGEN_SPELL || s_gens[handle - 1].kind == LIGHTGEN_SCRIPT) {
+            brightness(1.0f);
+        }
+        s_gens[handle - 1].used = 0;
+    }
+}
+
+/* silver.exe 0x0041FBA4, and 0x00420A8C for each ray. */
+void lightray_tick(void)
+{
+    int i, k, out;
+
+    for (i = 0; i < GENS_MAX; i++) {
+        struct gen *g = &s_gens[i];
+
+        if (!g->used) {
+            continue;
+        }
+        if (++g->age >= g->life && g->life != FOR_EVER) {
+            lightgen_free(i + 1);
+            continue;
+        }
+        if (g->follow >= 0 && object_address(g->follow) == g->address) {
+            actors_bone(g->follow, BONE, g->at);
+        }
+        if (g->kind == LIGHTGEN_SPELL) {
+            spell_step(g);
+        } else if (g->kind == LIGHTGEN_SCRIPT) {
+            const u8 *p = script_memory(g->words, 28);
+
+            if (p == NULL) {
+                g->used = 0;
+                continue;
+            }
+            for (k = 0; k < 3; k++) {
+                g->at[k] = (float)rd_s32(p + 4 * k);
+            }
+            ranges(&g->now, rd_s32(p + 12), (float)rd_s32(p + 16), (float)rd_s32(p + 20), (float)rd_s32(p + 24));
+        }
+        for (k = out = 0; k < RAYS_MOST; k++) {
+            struct ray *r = &g->rays[k];
+
+            if (r->life > 0 && ++r->age >= r->life) {
+                r->life = 0;
+            }
+            if (r->life > 0) {
+                turn_on(r, 1);
+                out++;
+            }
+        }
+        for (k = 0; k < RAYS_MOST && out < g->now.count; k++) {
+            if (g->rays[k].life == 0) {
+                begin(&g->rays[k], &g->now);
+                out++;
+            }
+        }
+    }
+}
+
+void lightray_draw_all(const struct camera *cam, struct render3d_target *target)
+{
+    int i, k;
+
+    for (i = 0; i < GENS_MAX; i++) {
+        for (k = 0; s_gens[i].used && k < RAYS_MOST; k++) {
+            if (s_gens[i].rays[k].life > 0) {
+                draw(&s_gens[i].rays[k], &s_gens[i].now, s_gens[i].at, cam, target);
+            }
+        }
+    }
+}
+
+/* silver.exe 0x004204F4: f158(words). The original answers the maker;
+ * nothing asks for it. */
+static s32 native_lightgen(s32 words, s32 b, s32 c, s32 d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    lightgen_start(LIGHTGEN_SCRIPT, NULL, -1, (u32)words);
+    return 0;
+}
+
+void lightray_init_natives(void)
+{
+    script_set_native(NATIVE_LIGHTGEN, native_lightgen);
 }

@@ -25,6 +25,8 @@ ENGINE_SRC := \
 	src/summon.c \
 	src/controltext.c \
 	src/lightray.c \
+	src/glow.c \
+	src/silvorb.c \
 	src/potion.c \
 	src/menu.c \
 	src/object.c \

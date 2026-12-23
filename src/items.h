@@ -33,6 +33,7 @@
 #define ITEM_PLACE 0x00
 #define ITEM_KIND 0x04
 #define ITEM_FLAGS 0x08
+#define ITEM_DAMAGE_KINDS 0x10      /* a weapon's and an orb's, a bit each */
 #define ITEM_SECOND 0x1C
 #define ITEM_NAME 0x20
 #define ITEM_TOKEN 0x24

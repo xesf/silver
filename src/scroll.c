@@ -23,6 +23,9 @@
 #define MARGIN 120                      /* 0x00562DA0 (240) / 2 */
 #define SPEED_UP 0.1f                   /* 0x0057C5D0, 0x0057C600 */
 #define SLOW_DOWN 0.05f                 /* 0x0057C5D8, 0x0057C5E0 */
+#define SHAKE_LEAST 0.2f                /* 0x00562DF0: under it, it is over */
+#define SHAKE_KEEPS 0.9f                /* 0x00562DEC at first */
+#define SHAKE_EVERY 2                   /* ours: ticks a step, where the original steps each frame */
 #define STOP_BELOW 0.5f                 /* 0x0057C5E8, 0x0057C5F0 */
 
 static struct {
@@ -34,7 +37,45 @@ static struct {
     float vx, vy;                       /* +0x78, +0x7C */
     int corner_set;                     /* engine function 275 called */
     float corner[2];                    /* 0x005D6FDC, 0x005D6FE0 */
+    float shake;                        /* 0x00562DE4, pixels; 0 none */
+    float shaken;                       /* how far down it has the view */
+    int shake_step;                     /* 0x00562DE8, quarter turns */
 } s;
+static float s_shake_keeps = SHAKE_KEEPS;
+
+void scroll_shake(float pixels)
+{
+    s.shake = pixels;
+}
+
+void scroll_shake_keeps(float share)
+{
+    s_shake_keeps = share;
+}
+
+/* silver.exe 0x0044B5EA: down by the sine of a quarter turn more each
+ * step, on top of where the last left the view. Ours: kept apart from
+ * the view's own place, so it ends where it began. */
+void scroll_shake_tick(u32 tick)
+{
+    static const float SINE[4] = { 0, 1, 0, -1 };
+
+    if (s.shake <= 0 || tick % SHAKE_EVERY != 0) {
+        return;
+    }
+    s.shake_step = (s.shake_step + 1) % 4;
+    s.shaken += SINE[s.shake_step] * s.shake;
+    s.shake *= s_shake_keeps;
+    if (s.shake < SHAKE_LEAST) {
+        s.shake = s.shaken = 0;
+        s.shake_step = 0;
+    }
+}
+
+float scroll_shaken(void)
+{
+    return s.shaken;
+}
 
 void scroll_reset(void)
 {

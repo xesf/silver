@@ -7,6 +7,7 @@
 #include <strings.h>
 
 #include "actors.h"
+#include "charfx.h"
 #include "clock.h"
 #include "combat.h"
 #include "control.h"
@@ -129,7 +130,8 @@ static int pointed(int hero_index, int x, int y)
         float d;
 
         if (i < GROUND_FIRST) {
-            if (i == hero_index || !actors_drawn(i, &x0, &y0, &x1, &y1) || !object_view(i, &v)) {
+            if (i == hero_index || charfx_unseen(object_address(i)) || !actors_drawn(i, &x0, &y0, &x1, &y1)
+                || !object_view(i, &v)) {
                 continue;
             }
             p = v.position;

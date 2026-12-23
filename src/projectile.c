@@ -20,6 +20,7 @@
 #include "clock.h"
 #include "combat.h"
 #include "fxscript.h"
+#include "fxwave.h"
 #include "object.h"
 #include "projectile.h"
 #include "pie.h"
@@ -29,11 +30,12 @@
 #include "script.h"
 
 #define THROWN_SIZE 16
+#define KIND_WITH_WAVE 48               /* 0x00529C34 */
+#define WAVE_AT_END 16
 #define KIND_ARROW_FIRST 3              /* the bows' */
 #define KIND_ARROW_LAST 5
 #define DEGREES_A_RADIAN 57.29577951308232f
 #define FLOOR_GAP 5.0f                  /* ours */
-#define EFFECT_ERUPTION 8               /* in FXSCRIPT_TABLE_2: area damage 54 */
 #define PROJECTILES_MAX 0x80            /* PROJECT_L's size (0x00445B86) */
 #define LIFE_FOREVER 0x7FFFFFFF         /* the table's: until it hits */
 #define LIFE_MOST 350                   /* ours: a shot that hits nothing goes after 5 seconds */
@@ -78,16 +80,16 @@ static const struct {
     { LIFE_FOREVER, 80, 45.0f, 33, 1, 0, 0x220u, 0x0u, 0x0u, 0, 0, 0x0u },
     { LIFE_FOREVER, 80, 60.0f, 34, 1, 0, 0x220u, 0x0u, 0x0u, 0, 0, 0x0u },
     { LIFE_FOREVER, 80, 60.0f, 35, 1, 0, 0x1000u, 0x0u, 0x51CE34u, 71, 9, 0x0u },
-    { 1000, 25, 25.0f, 46, 2, 4, 0xA0000000u, 0x463120u, 0x0u, 0, 0, 0x529C00u },
+    { 1000, 25, 25.0f, 46, 2, 4, 0xA0000000u, 0x463120u, 0x0u, 0, 0, 0x464D34u },
     { LIFE_FOREVER, 40, 35.0f, 39, 0, 0, 0x80000080u, 0x0u, 0x462F70u, 0, 0, 0x52D64Cu },
-    { LIFE_FOREVER, 40, 25.0f, 65, 2, 1, 0x80000000u, 0x463528u, 0x0u, 0, 0, 0x529C00u },
+    { LIFE_FOREVER, 40, 25.0f, 65, 2, 1, 0x80000000u, 0x463528u, 0x0u, 0, 0, 0x464D34u },
     { 200, 40, 30.0f, 66, 2, 1, 0x80000000u, 0x529D3Cu, 0x0u, 0, 0, 0x52A0ECu },
-    { LIFE_FOREVER, 40, 25.0f, 0, 2, 1, 0x80000400u, 0x463528u, 0x0u, 0, 0, 0x529C00u },
+    { LIFE_FOREVER, 40, 25.0f, 0, 2, 1, 0x80000400u, 0x463528u, 0x0u, 0, 0, 0x464D34u },
     { LIFE_FOREVER, 40, 30.0f, 1, 2, 2, 0x90001400u, 0x4638D0u, 0x0u, 56, 4, 0x0u },
     { 1000, 40, 25.0f, 2, 2, 3, 0x90001400u, 0x463D6Cu, 0x0u, 71, 10, 0x0u },
-    { LIFE_FOREVER, 60, 25.0f, 9, 2, 1, 0x80000400u, 0x52A511u, 0x0u, 0, 0, 0x51C14Cu },
-    { LIFE_FOREVER, 80, 30.0f, 10, 2, 2, 0x80000400u, 0x52A512u, 0x0u, 0, 0, 0x51C14Cu },
-    { LIFE_FOREVER, 100, 25.0f, 11, 2, 3, 0x80000400u, 0x52A513u, 0x0u, 0, 0, 0x51C14Cu },
+    { LIFE_FOREVER, 60, 25.0f, 9, 2, 1, 0x80000400u, 0x52A511u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 80, 30.0f, 10, 2, 2, 0x80000400u, 0x52A512u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 100, 25.0f, 11, 2, 3, 0x80000400u, 0x52A513u, 0x0u, 0, 0, 0x0u },
     { 200, 40, 30.0f, 6, 2, 1, 0x80000400u, 0x529D3Cu, 0x0u, 0, 0, 0x52A0ECu },
     { 50, 40, 0.0f, 7, 0, 0, 0x80000400u, 0x0u, 0x0u, 0, 0, 0x0u },
     { 50, 40, 0.0f, 8, 0, 0, 0x80000400u, 0x0u, 0x0u, 0, 0, 0x0u },
@@ -116,11 +118,11 @@ static const struct {
     { LIFE_FOREVER, 40, 60.0f, 68, 0, 0, 0x8208B080u, 0x0u, 0x51D50Cu, 60, 1, 0x0u },
     { 20, 40, 0.0f, 22, 0, 0, 0x82000000u, 0x0u, 0x0u, 0, 0, 0x0u },
     { 50, 40, 0.0f, 7, 0, 0, 0x80000400u, 0x0u, 0x0u, 0, 0, 0x0u },
-    { LIFE_FOREVER, 40, 30.0f, 44, 0, 0, 0x82000080u, 0x0u, 0x0u, 0, 0, 0x529C00u },
+    { LIFE_FOREVER, 40, 30.0f, 44, 0, 0, 0x82000080u, 0x0u, 0x0u, 0, 0, 0x464D34u },
     { LIFE_FOREVER, 50, 35.0f, 52, 2, 4, 0xA0000000u, 0x52BAF8u, 0x0u, 0, 0, 0x51D750u },
     { LIFE_FOREVER, 40, 30.0f, 68, 1, 0, 0x80000080u, 0x0u, 0x0u, 0, 0, 0x0u },
-    { LIFE_FOREVER, 80, 70.0f, 54, 0, 0, 0x82000000u, 0x52A510u, 0x0u, 0, 0, 0x51C14Cu },
-    { LIFE_FOREVER, 40, 35.0f, 1, 2, 2, 0x80000000u, 0x4638D0u, 0x0u, 0, 0, 0x529C34u },
+    { LIFE_FOREVER, 80, 70.0f, 54, 0, 0, 0x82000000u, 0x52A510u, 0x0u, 0, 0, 0x0u },
+    { LIFE_FOREVER, 40, 35.0f, 1, 2, 2, 0x80000000u, 0x4638D0u, 0x0u, 0, 0, 0x464D34u },
     { 30, 40, 0.0f, 57, 0, 0, 0x80000000u, 0x0u, 0x0u, 0, 0, 0x0u },
 };
 #define FLIGHT_LOBBED 1
@@ -281,7 +283,11 @@ static void turn(struct projectile *p)
  * makes its effect there. */
 static void finish(struct projectile *p)
 {
-    int caster = object_address(p->caster) == p->caster_address ? p->caster : -1;
+    /* The earth bolts' dust, and the area they hurt, by the kind. */
+    static const struct { int kind; u32 particles; int effect; } DUST[] = {
+        { 13, 0x0051C14Du, -1 }, { 14, 0x0051C14Eu, 6 }, { 15, 0x0051C14Fu, 7 }, { PROJECTILE_ERUPTION, 0x0051C14Eu, 8 }
+    };
+    int caster = object_address(p->caster) == p->caster_address ? p->caster : -1, i;
     float at[3];
 
     memcpy(at, p->at, sizeof(at));
@@ -289,10 +295,17 @@ static void finish(struct projectile *p)
         if (KIND[p->kind].end_table != 0) {
             at[1] += END_AWAY;
             fxscript_start_shot(KIND[p->kind].end_table, KIND[p->kind].end_effect, at, caster, p->kind);
-        } else if (p->kind == PROJECTILE_ERUPTION) {
-            /* Its harm is its row's area (0x0043A65C takes a projectile
-             * too): ours by the only effect with that row. */
-            fxscript_start_shot(FXSCRIPT_TABLE_2, EFFECT_ERUPTION, at, caster, p->kind);
+        }
+        for (i = 0; i < (int)(sizeof(DUST) / sizeof(DUST[0])); i++) {
+            if (DUST[i].kind == p->kind) {          /* 0x0051C14C, 0x0051C5F0 */
+                psys_start(DUST[i].particles, at, NULL, 0, 0);
+                if (DUST[i].effect >= 0) {
+                    fxscript_start_shot(FXSCRIPT_TABLE_2, DUST[i].effect, at, caster, p->kind);
+                }
+            }
+        }
+        if (p->kind == KIND_WITH_WAVE) {
+            fxwave_start(WAVE_AT_END, at);
         }
         if (KIND[p->kind].end_particles != 0) {
             psys_start(KIND[p->kind].end_particles, at, NULL, (float)KIND[p->kind].radius, 0);
@@ -394,6 +407,10 @@ int projectile_fire(int kind, int caster, const float from[3], int target, const
     return 1;
 }
 
+/* 0x00567490 +0x0C, 0x004E6628: the models that are drawn see-through. */
+#define KIND_LIGHT_BOLT 26
+#define KIND_COMET 41
+
 /* chars/extra.SCT's list (0x005D3A14), by the kind's row of 0x00567490. */
 static const char *model_of(const struct projectile *p)
 {
@@ -423,6 +440,7 @@ int projectile_view(int slot, struct projectile_view *out)
     if (out->model == NULL && (p->kind < KIND_ARROW_FIRST || p->kind > KIND_ARROW_LAST)) {
         return 0;                       /* its particles alone */
     }
+    out->light = p->kind == KIND_LIGHT_BOLT ? 3 : p->kind == KIND_COMET ? 1 : -1;
     memcpy(out->position, p->at, sizeof(out->position));
     memcpy(out->was, p->was, sizeof(out->was));
     out->angle = atan2f(p->step[0], p->step[2]) * DEGREES_A_RADIAN;

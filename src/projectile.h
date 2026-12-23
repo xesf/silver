@@ -46,6 +46,7 @@ struct projectile_view {
     float position[3], was[3];
     float angle;
     const char *model;
+    int light;                      /* the light of blend.h its model is drawn through, or -1 */
 };
 int projectile_view(int slot, struct projectile_view *out);
 

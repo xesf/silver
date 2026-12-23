@@ -40,6 +40,17 @@ int actors_ground_drawn(int slot, int *x0, int *y0, int *x1, int *y1);
 void actors_set_fade(int index, int table);
 void actors_leave_scene(void);
 
+/* The shadow under it: 0 whole, to 7 hardly seen. */
+void actors_set_shadow(int index, int faint);
+
+/* All of it, not what it holds, in one colour of the palette (or one
+ * value of its table), until -1 (silver.exe 0x004E68A0, 0x004E6A50). */
+void actors_set_flat(int index, int colour);
+
+/* Where a bone of an object was last drawn, in the world; 0 when it has
+ * not been: its own place. */
+int actors_bone(int index, int bone, float at[3]);
+
 /* Frees the models loaded for them. */
 void actors_free(void);
 

@@ -11,9 +11,11 @@
 #include "clock.h"
 #include "combat.h"
 #include "floatnum.h"
+#include "glow.h"
 #include "control.h"
 #include "gameover.h"
 #include "items.h"
+#include "lightray.h"
 #include "magic.h"
 #include "movement.h"
 #include "object.h"
@@ -24,6 +26,7 @@
 #include "fxscript.h"
 #include "projectile.h"
 #include "script.h"
+#include "silvorb.h"
 #include "summon.h"
 #include "sfx.h"
 
@@ -235,6 +238,7 @@ static u32 weapon_class(u32 part)
 #define STATS_HIT_POINTS 0x1C           /* now (0x0048A0D8) */
 #define STATS_HIT_POINTS_MOST 0x24
 #define FLAGS_18_KILLED 0x00300000u     /* +0x1A bits 0x30, set as it is killed (0x00530C6F); not known */
+#define STATS_MAGIC 0x14                /* a spell's (+0xAC) */
 #define STATS_IMMUNE 0x6C               /* damage kinds that do nothing to it (life 4, time 0x40; a fire sprite 1) */
 #define STATS_ABSORBS 0x70              /* damage kinds that heal it (0x00543CB7) */
 #define STATS_WEAK 0x74                 /* damage kinds it takes at the attacker's strength */
@@ -524,7 +528,12 @@ static int magic_target(int index)
     struct object_view v, t;
     u32 address = object_address(index);
     float best = MAGIC_REACH * MAGIC_REACH;
-    int i, found = -1;
+    int i, found = -1, orb, element = silvorb_element(&orb);
+
+    /* Ours: with the element that hurts Silver's orb, at the orb. */
+    if (element >= 0 && get(magic_orb(address) + ITEM_OBJECT_ENTRY) == items_entry(element)) {
+        return orb;
+    }
 
     if (!object_view(index, &v)) {
         return -1;
@@ -533,7 +542,8 @@ static int magic_target(int index)
         u32 other = object_address(i);
         float dx, dz;
 
-        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].broken || s_moves[i].down
+        if (i == index || other == 0 || !combat_foes(address, other) || charfx_unseen(other) || s_moves[i].dying
+            || s_moves[i].broken || s_moves[i].down
             || !object_view(i, &t)) {
             continue;
         }
@@ -636,7 +646,7 @@ int combat_move(int index, int kind, const float point[3])
         if (code != MAGIC_LIFE && code != MAGIC_TIME && magic_can_cast(address, orb, MAGIC_COST_CAST)) {
             return magic_strike(index, orb, point, -1);
         }
-        if (code == MAGIC_TIME && time_strike(index, orb)) {
+        if ((code == MAGIC_TIME || code == MAGIC_LIFE) && time_strike(index, orb)) {
             return 1;
         }
         kind = COMBAT_NORMAL_ATTACK;
@@ -1029,13 +1039,18 @@ static const struct { int code, level, anim, sound, effects[AREA_EFFECTS]; } ARE
 #define SOUND_HEAL 0xB2
 #define SOUND_RAISE 0xB3
 
-/* An attack with the time orb: it slows the nearest foe not slowed. */
+/* An attack with the time orb: it slows the nearest foe not slowed. With
+ * life, only at Silver's orb. */
 static int time_strike(int index, u32 orb)
 {
+    int life = magic_code(orb) == MAGIC_LIFE;
     int foe = magic_target(index);
     u32 table = script_variable(SCRIPT_VAR_GEN_ANIMS);
     struct object_view t;
 
+    if (life && (foe < 0 || !silvorb_is(object_address(foe)))) {
+        return 0;
+    }
     if (foe < 0 || !object_view(foe, &t) || (get(object_address(foe) + OBJECT_FLAGS_18) & FLAGS_18_TIME)
         || !magic_can_cast(object_address(index), orb, MAGIC_COST_CAST)) {
         return 0;
@@ -1044,7 +1059,7 @@ static int time_strike(int index, u32 orb)
     if (!play(index, GEN_CAST_AHEAD, 1, STATE_CAST)) {
         return 0;
     }
-    s_moves[index].self = SELF_TIME;
+    s_moves[index].self = life ? SELF_LIFE : SELF_TIME;
     s_moves[index].cast_at = foe + 1;
     s_moves[index].orb = orb;
     s_moves[index].fire_frame = (float)(s32)get(table + GEN_CAST_AHEAD * GEN_ANIM_SIZE + GEN_ANIM_FIRE);
@@ -1088,6 +1103,7 @@ int combat_cast_self(int index)
     }
     if (code == MAGIC_LIFE) {
         self = life_for() >= 0 ? SELF_LIFE : 0;
+        s_moves[index].cast_at = 0;
     } else if (code == MAGIC_TIME) {
         self = get(address + OBJECT_FLAGS_18) & FLAGS_18_TIME ? 0 : SELF_TIME;
         s_moves[index].cast_at = 0;
@@ -1121,6 +1137,32 @@ int combat_cast_self(int index)
     return 1;
 }
 
+#define RAISED_GLOW 80                  /* 0x00523D74, ticks */
+#define ORB_STRUCK_DAMAGE 0x50          /* 0x00523EEA, 0x00524308 */
+
+/* silver.exe 0x00523CE2, 0x005242AE: life and time hurt no foe but
+ * Silver's orb, while it is their element. Elsewhere a 0 shows. 1 when
+ * the foe is the orb. */
+static int orb_struck(int index, int foe, u32 orb)
+{
+    u32 st = get(object_address(index) + OBJECT_STATS), kinds = get(get(orb + ITEM_OBJECT_ENTRY) + ITEM_DAMAGE_KINDS);
+
+    if (foe < 0 || !silvorb_is(object_address(foe))) {
+        return 0;
+    }
+    if ((get(get(object_address(foe) + OBJECT_STATS) + STATS_IMMUNE) & kinds) != 0) {
+        floatnum_hit(foe, 0, 0);
+        return 1;
+    }
+    combat_area_hit(index, foe, ORB_STRUCK_DAMAGE, 0, level_of(st), (s32)get(st + STATS_MAGIC), kinds);
+    sfx_play(magic_code(orb) == MAGIC_LIFE ? SOUND_HEAL : SOUND_SLOW);
+    if (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO) {
+        magic_practise();
+    }
+    magic_spend(object_address(index), orb, MAGIC_COST_CAST);
+    return 1;
+}
+
 /* silver.exe 0x00523BDC, for a hero. */
 static void life_fire(int index, u32 orb)
 {
@@ -1146,6 +1188,9 @@ static void life_fire(int index, u32 orb)
     slv_log("magic: life %s %s, %d hit points\n", raises ? "raises" : "heals",
             (const char *)script_memory(object_address(whom) + OBJECT_NAME, 1), (int)get(st + STATS_HIT_POINTS));
     psys_start(raises ? PARTICLES_RAISE : PARTICLES_HEAL, v.position, NULL, 0, 0);
+    if (raises) {
+        glow_start(whom, RAISED_GLOW, GLOW_RAISED);
+    }
     sfx_play(raises ? SOUND_RAISE : SOUND_HEAL);
     if (get(object_address(index) + OBJECT_FLAGS) & OBJECT_FLAG_HERO) {
         magic_practise();
@@ -1198,6 +1243,14 @@ static void time_tick(int index)
     }
 }
 
+void combat_time_ends(int index)
+{
+    if (index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].timed > 0) {
+        s_moves[index].timed = 1;
+        time_tick(index);
+    }
+}
+
 /* silver.exe 0x0051610C: the spell at its animation's fire frame. */
 static void self_fire(int index)
 {
@@ -1208,6 +1261,9 @@ static void self_fire(int index)
 
     m->self = 0;
     m->orb = 0;
+    if (m->cast_at > 0 && (self == SELF_TIME || self == SELF_LIFE) && orb_struck(index, m->cast_at - 1, orb)) {
+        return;
+    }
     if (self == SELF_TIME) {
         time_fire(index, m->cast_at > 0 ? m->cast_at - 1 : index, orb);
         return;
@@ -1231,6 +1287,7 @@ static void self_fire(int index)
         orbital_start(AREA_SPELLS[self - 1].code == MAGIC_EARTH ? ORBITAL_ROCKS : ORBITAL_LIGHTNINGS, index);
     }
     if (AREA_SPELLS[self - 1].code == MAGIC_LIGHT) {
+        lightgen_start(LIGHTGEN_SPELL, v.position, index, 0);      /* 0x00516796 */
         for (i = 0; i < OBJECT_VIEW_MAX; i++) {
             u32 other = object_address(i);
 
@@ -1289,6 +1346,9 @@ int combat_foes(u32 a, u32 b)
     int ours_a = (fa & OBJECT_FLAG_HERO) || (fa & SUMMON_GOLEM_FLAGS) == SUMMON_GOLEM_FLAGS;
     int ours_b = (fb & OBJECT_FLAG_HERO) || (fb & SUMMON_GOLEM_FLAGS) == SUMMON_GOLEM_FLAGS;
 
+    if (get(b + OBJECT_FLAGS_18) & OBJECT_UNTOUCHED) {
+        return 0;
+    }
     return (ours_a && (fb & OBJECT_FLAG_ENEMY)) || ((fa & OBJECT_FLAG_ENEMY) && ours_b);
 }
 
@@ -1401,7 +1461,7 @@ static void die(int index)
         fall(index);
         return;
     }
-    if (breaks(index) || ai_death(address)) {
+    if (silvorb_beaten(address) || breaks(index) || ai_death(address)) {
         return;
     }
     s_moves[index].target = 0;
@@ -1432,6 +1492,9 @@ void combat_kill(int index)
     die(index);
 }
 
+#define FLASH_COLOUR 15                 /* 0x004E3222, 0x004E32D1 */
+#define FLASH_TICKS 5
+
 /* A hit's damage (weapon_damage), taken off the hit points, which do not
  * go below 0. Ours, as the hit routine (0x00543800) is not read: one
  * with none left plays its death and leaves the game (not a hero: the
@@ -1447,6 +1510,7 @@ static void hurt_by(int attacker, int target, int damage)
     /* Ours, as the hit routine (0x00543800) is not read: "Absolute
      * Protection" takes all of it, "Enchanted Armour" half. */
     if (potion_on(t) == POTION_PROTECTION) {
+        charfx_flash(target, FLASH_COLOUR, FLASH_TICKS);    /* 0x004E3227 */
         return;
     }
     if (potion_on(t) == POTION_ARMOUR) {
@@ -1469,6 +1533,16 @@ static void hurt_by(int attacker, int target, int damage)
 
 static void hurt(int attacker, int target)
 {
+    u32 weapon = get(get(object_address(attacker) + OBJECT_PART_70) + PART_70_WEAPON);
+    u32 kinds = weapon != 0 ? get(get(weapon + ITEM_OBJECT_ENTRY) + WEAPON_DAMAGE_KINDS) : 0;
+    u32 immune = get(get(object_address(target) + OBJECT_STATS) + STATS_IMMUNE);
+
+    /* Ours, as for the shots: what it is immune to does nothing to it,
+     * and bare hands do nothing to Silver's orb. */
+    if (kinds != 0 ? (immune & kinds) == kinds : silvorb_is(object_address(target))) {
+        floatnum_hit(target, 0, 0);
+        return;
+    }
     if (!s_moves[target].dying && !s_moves[target].broken && !s_moves[target].down) {
         hurt_by(attacker, target, weapon_damage(object_address(attacker), object_address(target)));
     }
@@ -1481,7 +1555,6 @@ static void hurt(int attacker, int target)
 #define DAMAGE_BY_STRENGTH 0x0C
 #define DAMAGE_MOST 0x10
 #define DAMAGE_KINDS 0x28
-#define STATS_MAGIC 0x14                /* a spell's (+0xAC) */
 
 /* What a shot or an area does once its damage is known: rolled (0.8 of
  * it and 1 .. 0.4), a kind the target absorbs heals it. */
@@ -1496,6 +1569,7 @@ static void hit_for(int attacker, int target, float d, s32 most_done, u32 kinds,
     }
     slv_log("%s Damage %d   RDamage %d: %s\n", what, (int)(d + 0.5f), n, (const char *)script_memory(t + OBJECT_NAME, 1));
     if (kinds != 0 && (get(st + STATS_IMMUNE) & kinds) == kinds) {
+        floatnum_hit(target, 0, 0);     /* ours: as life and time show it (0x00523EC1) */
         return;
     }
     if (get(st + STATS_ABSORBS) & kinds) {
@@ -1523,9 +1597,21 @@ static int can_be_hit(int target)
 {
     u32 t = object_address(target);
 
-    return t != 0 && get(t + OBJECT_PART_70) != 0 && get(t + OBJECT_STATS) != 0 && !s_moves[target].dying
+    return t != 0 && !(get(t + OBJECT_FLAGS_18) & OBJECT_UNTOUCHED) && get(t + OBJECT_PART_70) != 0
+        && get(t + OBJECT_STATS) != 0 && !s_moves[target].dying
         && !s_moves[target].broken
         && !s_moves[target].down;
+}
+
+/* silver.exe 0x004E32C6, 0x004E333C: the Ring of Resist Magic takes it,
+ * with a flash. */
+static int resists_magic(int target)
+{
+    if (!charfx_resists_magic(object_address(target))) {
+        return 0;
+    }
+    charfx_flash(target, FLASH_COLOUR, FLASH_TICKS);
+    return 1;
 }
 
 int combat_weapon_level(int index)
@@ -1550,7 +1636,7 @@ void combat_shot_hit(int attacker, int target, int row, int magic, int weapon_le
     int level = level_of(st), i;
     float d = (float)(s32)get(r + DAMAGE_SHOT), measure;
 
-    if (!can_be_hit(target) || r == 0 || (magic && charfx_resists_magic(object_address(target)))) {
+    if (!can_be_hit(target) || r == 0 || (magic && resists_magic(target))) {
         return;
     }
     if (d <= 0) {
@@ -1584,7 +1670,7 @@ void combat_area_hit(int attacker, int target, s32 damage, s32 row_level, s32 le
     int at = level < 1 ? 1 : level > LEVEL_TOP ? LEVEL_TOP : (int)level, i;
     float d = (float)damage;
 
-    if (!can_be_hit(target) || charfx_resists_magic(object_address(target))) {
+    if (!can_be_hit(target) || resists_magic(target)) {
         return;
     }
     for (i = 1; i < at; i++) {
@@ -1650,7 +1736,7 @@ static void strike(int index)
             continue;
         }
         state = get(other + OBJECT_STATE);
-        if (state == STATE_DODGE || state == STATE_PARRY) {
+        if (state == STATE_DODGE || state == STATE_PARRY || (get(other + OBJECT_FLAGS_18) & OBJECT_UNTOUCHED)) {
             continue;
         }
         /* Ours: a shield up stops a blow from in front of its bearer
@@ -1698,7 +1784,7 @@ int combat_nearest_foe(int index, float position[3])
         u32 other = object_address(i);
         float dx, dz;
 
-        if (i == index || other == 0 || !combat_foes(address, other) || !object_view(i, &t)) {
+        if (i == index || other == 0 || charfx_unseen(other) || !combat_foes(address, other) || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
@@ -1727,7 +1813,8 @@ int combat_next_foe(int index, int after, float position[3])
 
         i = ((after < 0 ? -1 : after) + n + OBJECT_VIEW_MAX) % OBJECT_VIEW_MAX;
         other = object_address(i);
-        if (i == index || other == 0 || s_moves[i].dying || s_moves[i].broken || !combat_foes(address, other) || !object_view(i, &t)) {
+        if (i == index || other == 0 || s_moves[i].dying || s_moves[i].broken || charfx_unseen(other)
+            || !combat_foes(address, other) || !object_view(i, &t)) {
             continue;
         }
         dx = t.position[0] - v.position[0];
@@ -1761,7 +1848,8 @@ int combat_engage(int index)
         int reached;
 
         /* Ours: the player's fight leaves a flier high out of reach. */
-        if (i == index || other == 0 || !combat_foes(address, other) || s_moves[i].dying || s_moves[i].broken || s_moves[i].down
+        if (i == index || other == 0 || !combat_foes(address, other) || charfx_unseen(other) || s_moves[i].dying
+            || s_moves[i].broken || s_moves[i].down
             || !object_view(i, &t)
             || (object_flies(other) && fabsf(t.position[1] - v.position[1]) > FLIER_OUT_OF_REACH)) {
             continue;
@@ -2667,6 +2755,8 @@ static s32 native_kill_enemies(s32 a, s32 b, s32 c, s32 d)
     return 0;
 }
 
+#define FLAGS_18_NOT_KILLED 0x8000u     /* 0x00530A31: Silver by his orb */
+
 static void kill_enemies_tick(void)
 {
     int i, there = 0;
@@ -2677,7 +2767,8 @@ static void kill_enemies_tick(void)
     for (i = 0; i < OBJECT_VIEW_MAX; i++) {
         u32 address = object_address(i);
 
-        if (address == 0 || !(get(address + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) || s_moves[i].dying) {
+        if (address == 0 || !(get(address + OBJECT_FLAGS) & OBJECT_FLAG_ENEMY) || s_moves[i].dying
+            || (get(address + OBJECT_FLAGS_18) & FLAGS_18_NOT_KILLED)) {
             continue;
         }
         s_kill_for = KILL_FOR;

@@ -61,6 +61,7 @@ struct render3d_part {
     const struct model *model;
     const render3d_matrix *bones;
     const float *place;
+    int flat;                       /* all of one colour: 1 + it; 0 as it is */
 };
 void render3d_draw_parts(const struct render3d_part *parts, int part_count, const struct camera *cam,
                          struct render3d_target *target);

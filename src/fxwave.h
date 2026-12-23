@@ -13,6 +13,12 @@
 /* A shock wave of row `row` of 0x0055D930 at a point. */
 void fxwave_start(int row, const float at[3]);
 
+/* A dome of row `row` of 0x0055EB00 at a point (operation 0). */
+void fxwave_dome(int row, const float at[3]);
+
+/* The dark hole the demon opens in the floor for an imp. */
+void fxwave_pit(const float at[3]);
+
 /* A lightning between two points, `width` pixels each side of its line,
  * for `ticks`. `low`: its thin kind (operation 9), else the thick (19). */
 void fxwave_lightning(const float from[3], const float to[3], int width, int ticks, int low);
@@ -24,7 +30,8 @@ void fxwave_tick(void);
 void fxwave_leave_scene(void);
 
 /* Drawn see-through over the frame, its palette `palette`: the waves
- * (before the characters), or the lightnings (after). */
+ * and the pits
+ * (before the characters), or the lightnings and the domes (after). */
 void fxwave_draw(const struct camera *cam, struct render3d_target *target, const u8 *palette);
 void fxwave_draw_lightnings(const struct camera *cam, struct render3d_target *target, const u8 *palette);
 

@@ -12,23 +12,28 @@
 #include "sprite.h"
 
 #define BANK_SHADOW 38                  /* 0x00421F6E: g_sprite_banks +152 */
-#define TEXTURE_SIDE 63                 /* 0x0055D170's first row: from 0 0 */
+#define TEXTURE_SIDE 63                 /* 0x0055D170's first eight rows, two of four */
+#define TEXTURE_NEXT 64
+#define TEXTURES 8
 #define NEAR_DEPTH 1.0f
 
-int shadow_draw(const float at[3], float half, const struct camera *cam, struct render3d_target *target)
+int shadow_draw(const float at[3], float half, int faint, const struct camera *cam, struct render3d_target *target)
 {
     const struct sprite_bank *b = banks_get(BANK_SHADOW);
     const struct sprite_frame *f;
     const u8 *table = blend_table(BLEND_ALPHA);     /* 0x00422008 with 0 */
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    int i, x, y, left, top, right, bottom;
+    int i, x, y, left, top, right, bottom, u0, v0;
 
     if (b == NULL) {
         banks_load("SHADOW");
         b = banks_get(BANK_SHADOW);
     }
+    faint = SLV_MAX(SLV_MIN(faint, TEXTURES - 1), 0);
+    u0 = faint % 4 * TEXTURE_NEXT;
+    v0 = faint / 4 * TEXTURE_NEXT;
     if (half <= 0 || b == NULL || b->frame_count == 0 || (f = &b->frames[0])->pixels == NULL
-        || f->width <= TEXTURE_SIDE || f->height <= TEXTURE_SIDE) {
+        || f->width <= u0 + TEXTURE_SIDE || f->height <= v0 + TEXTURE_SIDE) {
         return 0;
     }
     for (i = 0; i < 4; i++) {
@@ -65,8 +70,8 @@ int shadow_draw(const float at[3], float half, const struct camera *cam, struct 
             if (u <= -1.0f || u >= 1.0f || v <= -1.0f || v >= 1.0f) {
                 continue;
             }
-            value = f->pixels[(size_t)((v + 1.0f) / 2 * TEXTURE_SIDE) * (size_t)f->width
-                              + (size_t)((u + 1.0f) / 2 * TEXTURE_SIDE)];
+            value = f->pixels[(size_t)(v0 + (int)((v + 1.0f) / 2 * TEXTURE_SIDE)) * (size_t)f->width
+                              + (size_t)(u0 + (int)((u + 1.0f) / 2 * TEXTURE_SIDE))];
             if (value > 0 && value < BLEND_VALUES) {
                 row[x] = table[value * 256 + row[x]];
             }

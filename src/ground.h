@@ -70,4 +70,8 @@ void ground_take(int slot);
 /* The scene is left: frees the items lying in it. */
 void ground_leave_scene(void);
 
+/* silver.exe 0x00417A98 orb_effect_new: what an orb (its item index)
+ * gives off at a point, a handle of psys.h; 0 for light, which has rays. */
+u32 ground_orb_effect(int index, const float at[3]);
+
 #endif

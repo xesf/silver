@@ -192,4 +192,7 @@ int combat_item_stat(u32 character, u32 item);
 /* Ours, for testing (route.h's hurt): n hit points taken, never below 1. */
 void combat_hurt(int index, int n);
 
+/* silver.exe 0x00520CA4: a time spell on a character ends. */
+void combat_time_ends(int index);
+
 #endif

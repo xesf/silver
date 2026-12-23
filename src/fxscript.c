@@ -9,11 +9,9 @@
  * `count` times, each at the pattern's next place (0x00438374,
  * 0x004392C4, 0x00439560).
  *
- * Done: what hurts (3, 4, 23), the shock waves (1) and lightnings (9,
- * 19) of fxwave.c, the sounds (5), the nested scripts (8), the place (10)
- * the particles psys.c knows (2) and the waits (14). Not done: 0 (0x00426E18), 7, 11 to
- * 13, 15, 16, 21 and 22, only drawn; 25 (a sound's fade) and the loop 18, whose scripts do
- * not start: only their maker can end them, and ours gives no handle.
+ * Done: all but the loop (18), whose one script nothing starts: only its
+ * maker could end it, and ours gives no handle. 17, 24 and 26 do nothing
+ * to be seen in the original either.
  */
 
 #include <math.h>
@@ -29,11 +27,17 @@
 #include "psys.h"
 #include "script.h"
 #include "fxwave.h"
+#include "glow.h"
+#include "scroll.h"
 
 #define NATIVE_START 246                /* 0x00437B60 */
 #define NATIVE_CHARACTER_EFFECT 250     /* 0x004E74F0 */
 #define NATIVE_ETHEREAL 241             /* 0x004E7BFC (charfx.c) */
 #define NATIVE_SFX_PLAY 162             /* 0x00410E74 sfx_play */
+#define NATIVE_SFX_FADE_OUT 159         /* 0x0041296C sfx_fade_out */
+#define NATIVE_BRIGHTNESS 243           /* 0x0043A428, 16.16 */
+#define BRIGHTNESS_ONE 65536
+#define SHAKE_HUNDREDTHS 100.0f         /* 0x00579D78 */
 #define SOUND_CHARACTER_EFFECT 0xE9     /* 0x004E7635 */
 #define PART_80_EFFECT 0x134            /* the effect object it made */
 
@@ -43,9 +47,10 @@
 #define OPS_MAX 256                     /* ours: a script without its end stops here */
 #define SCRIPT_END (-1)
 enum {
-    OP_WAVE = 1, OP_PARTICLES = 2, OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6, OP_SCRIPT = 8, OP_LIGHTNING_THIN = 9, OP_UP = 10, OP_SOLID = 11, OP_LIGHT = 12, OP_FADE = 13,
-    OP_WAIT = 14, OP_LIGHTNING_THICK = 19,
-    OP_LOOP = 18, OP_HIT = 20, OP_HITS_CASTER = 23
+    OP_DOME = 0, OP_WAVE = 1, OP_PARTICLES = 2, OP_PROJECTILE = 3, OP_AREA = 4, OP_SOUND = 5, OP_PATTERN = 6,
+    OP_BRIGHTNESS = 7, OP_SCRIPT = 8, OP_LIGHTNING_THIN = 9, OP_UP = 10, OP_SOLID = 11, OP_LIGHT = 12, OP_FADE = 13,
+    OP_WAIT = 14, OP_GLOW = 15, OP_SHADOW = 16, OP_LOOP = 18, OP_LIGHTNING_THICK = 19, OP_HIT = 20,
+    OP_SHAKE_KEEPS = 21, OP_SHAKE = 22, OP_HITS_CASTER = 23, OP_SOUND_FADES = 25
 };
 /* The patterns (0x00439560). */
 enum {
@@ -123,6 +128,7 @@ struct effect {
     u32 shot_tick;                      /* +0x110 */
     int nested;                         /* ours: how deep */
     s32 pattern, radius, count, left, every, height, next;  /* +0xAC .. +0xBC, +0xCC */
+    s32 sound;                          /* +0x108: the last it played */
     u32 area;                           /* +0xD4: the damage row, 0 none */
     s32 area_ticks;                     /* +0xD8 */
     float area_radius, area_grows;      /* +0xDC, +0xE0 */
@@ -212,7 +218,7 @@ static void area_start(struct effect *e, s32 row)
     area_tick(e);
 }
 
-static void sound_at(s32 number, s32 race, const float at[3])
+static s32 sound_at(s32 number, s32 race, const float at[3])
 {
     u8 *p;
     int i;
@@ -221,12 +227,12 @@ static void sound_at(s32 number, s32 race, const float at[3])
         s_place = script_heap_new(12);
     }
     if ((p = script_memory(s_place, 12)) == NULL) {
-        return;
+        return 0;
     }
     for (i = 0; i < 3; i++) {
         wr_f32(p + 4 * i, at[i]);
     }
-    script_call(NATIVE_SFX_PLAY, number, 0, race, (s32)s_place);
+    return script_call(NATIVE_SFX_PLAY, number, 0, race, (s32)s_place);
 }
 
 static int start(u32 script, const float at[3], int caster, int nested);
@@ -258,7 +264,32 @@ static void run_op(struct effect *e, s32 op, s32 argument)
         area_start(e, argument);
         break;
     case OP_SOUND:
-        sound_at(low, high, e->at);
+        e->sound = sound_at(low, high, e->at);
+        break;
+    case OP_SOUND_FADES:
+        if (e->sound != 0) {
+            script_call(NATIVE_SFX_FADE_OUT, e->sound, argument, 0, 0);
+        }
+        break;
+    case OP_BRIGHTNESS:                 /* 0x0043A458: 1 the palette as it is */
+        script_call(NATIVE_BRIGHTNESS, argument * BRIGHTNESS_ONE, 0, 0, 0);
+        break;
+    case OP_DOME:
+        fxwave_dome(argument, e->at);
+        break;
+    case OP_GLOW:
+        if (e->caster >= 0) {
+            glow_start(e->caster, low, high);
+        }
+        break;
+    case OP_SHADOW:
+        actors_set_shadow(e->caster, argument);
+        break;
+    case OP_SHAKE_KEEPS:
+        scroll_shake_keeps((float)argument / SHAKE_HUNDREDTHS);
+        break;
+    case OP_SHAKE:
+        scroll_shake((float)argument);
         break;
     case OP_SCRIPT:
         if (high >= 0 && high < (s32)(sizeof(NESTED_TABLE) / sizeof(NESTED_TABLE[0]))) {
@@ -285,10 +316,14 @@ static void run_op(struct effect *e, s32 op, s32 argument)
         break;
     case OP_SOLID:                      /* the caster and what it holds */
         actors_set_fade(e->caster, -1);
+        actors_set_shadow(e->caster, 0);
         break;
     case OP_LIGHT:
-    case OP_FADE:                       /* 0 the most to be seen .. 7. Not done: its shadow */
+    case OP_FADE:                       /* 0 the most to be seen .. 7 */
         if (argument >= 0 && argument < BLEND_LIGHTS) {
+            if (op == OP_FADE) {
+                actors_set_shadow(e->caster, argument);     /* 0x00438EC3 */
+            }
             actors_set_fade(e->caster, op == OP_FADE ? BLEND_MIXES + argument : argument);
         }
         break;

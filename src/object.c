@@ -15,6 +15,7 @@
 #include "teleport.h"
 #include "ai.h"
 #include "items.h"
+#include "lightray.h"
 #include "movement.h"
 #include "door.h"
 #include "fxscript.h"
@@ -27,6 +28,7 @@
 #include "scenemap.h"
 #include "save.h"
 #include "script.h"
+#include "silvorb.h"
 #include "textbox.h"
 #include "treasure.h"
 #include "player.h"
@@ -73,13 +75,13 @@ enum {
     START_541A80,               /* 14: a shut chest */
     START_MIMIC,                /* 17: 0x005422EC, a mimic shut (treasure.h) */
     START_DROP,                 /* 18: 0x004C51B8, it drops to the floor under it */
-    START_53DBB0                /* 19: not done */
+    START_SILVORB               /* 19: 0x0053DBB0, Silver's orb (silvorb.h) */
 };
 static const u8 START_OF_WORD[START_WORDS] = {
     START_NONE, START_STAND, START_STAND, START_STAND, START_STAND, START_STAND,
     START_STAND, START_STAND, START_STAND, START_STAND, START_STAND,
     START_541CA4, START_541CA4, START_STAND, START_541A80, START_541CA4,
-    START_HOVER, START_MIMIC, START_DROP, START_53DBB0
+    START_HOVER, START_MIMIC, START_DROP, START_SILVORB
 };
 #define FLAG_FLIES 0x40000u     /* +0x22 bit 4: behaviour 10 flies it, it hovers */
 #define FLAGS_18_HOVER 0x800u   /* +0x19 bit 8, set by 0x004C4D78; not read yet */
@@ -116,7 +118,7 @@ static const u8 START_OF_WORD[START_WORDS] = {
 
 /* The lists a character goes in, by its name's first letter
  * (0x00445A8C): HERO_L, ENEMY_L, NPC_L, INANIMATE_L. */
-enum { LIST_HERO, LIST_ENEMY, LIST_NPC, LIST_INANIMATE, LIST_COUNT };
+enum { LIST_HERO, LIST_ENEMY, LIST_NPC, LIST_INANIMATE, LIST_COUNT, LIST_NONE = LIST_COUNT };
 static const int LIST_MAX[LIST_COUNT] = { 8, 8, 16, 8 };
 #define LISTS_MAX 15                /* in all four */
 
@@ -198,6 +200,7 @@ enum { CHARACTER_ENTRY_SETUP = 0, CHARACTER_ENTRY_PARTS = 1 };
 #define NATIVE_REMOVE_CHARACTER 178 /* 0x00430FE0 */
 #define NATIVE_FADE_AWAY 245        /* 0x004E3078 (char.c) */
 #define NATIVE_IN_STATE_55 55       /* 0x00430518, the same test as 56 */
+#define NATIVE_LEAVES_LIST 217          /* 0x004E04C0 */
 #define NATIVE_SET_SIDE 15          /* 0x00435254 */
 #define NATIVE_SET_LEVEL 266        /* 0x004C38CC */
 
@@ -301,7 +304,7 @@ struct character_script {
 static struct script s_globals[GLOBAL_SCRIPT_COUNT];
 static int s_globals_loaded;
 static struct object s_objects[OBJECTS_MAX];
-static int s_list_count[LIST_COUNT];
+static int s_list_count[LIST_COUNT + 1];    /* LIST_NONE's too */
 static struct character_script s_scripts[CHARACTER_SCRIPTS_MAX];
 static int s_script_count;
 static u32 s_place;
@@ -585,6 +588,9 @@ static void start_state(u8 *object, int index)
     case START_541A80:
     case START_541CA4:
         treasure_start(index, start == START_541CA4);
+        break;
+    case START_SILVORB:
+        silvorb_start(index);
         break;
     case START_NONE:
         slv_log("Illegal Character Init State %u in 'init_character' For '%s'\n", (unsigned)word,
@@ -1295,8 +1301,6 @@ static int template_name(s32 index, s32 instance, char *full, u32 *word)
 #define TEMPLATE_WAKE 0x0C              /* -1, or one of 0x00592AD8's (0x00437CE8) */
 #define TEMPLATE_ITEMS 0x10
 #define TEMPLATE_ITEM_EXTRA_BELOW 8
-#define TEMPLATE_STATE_18 0x12          /* the place word that sets FLAGS_18_TEMPLATE_12 */
-#define FLAGS_18_TEMPLATE_12 0x800000u  /* not named yet */
 
 
 static u32 template_address(s32 index)
@@ -1320,9 +1324,8 @@ static void template_setup(u32 object, u32 template)
     if (o == NULL) {
         return;
     }
-    if (word_at(template + TEMPLATE_WORD) == TEMPLATE_STATE_18) {
-        wr_u32(o + OBJECT_FLAGS_18, rd_u32(o + OBJECT_FLAGS_18) | FLAGS_18_TEMPLATE_12);
-    }
+    /* The place word 0x12 sets OBJECT_UNTOUCHED here until it has dropped
+     * to the floor (0x004E1F0B); ours drops as it is made (start_state). */
     for (; (s32)word_at(at) != -1; at += 12) {
         s32 item = (s32)word_at(at);
         u32 made = s_entering_saved && object_made_again(object_index(object)) ? 0  /* it has them */
@@ -2287,6 +2290,24 @@ static s32 native_set_side(s32 object, s32 flags_in, s32 c, s32 d)
     return 0;
 }
 
+/* silver.exe 0x004E04C0: f217(character), an NPC is in no list any more:
+ * the raft, which nobody is to talk to or to walk round. */
+static s32 native_leaves_list(s32 object, s32 b, s32 c, s32 d)
+{
+    struct object *o = character_checked(object, NATIVE_LEAVES_LIST);
+
+    (void)b;
+    (void)c;
+    (void)d;
+    if (o != NULL && o->list == LIST_NPC) {
+        s_list_count[o->list]--;
+        o->list = LIST_NONE;
+        s_list_count[o->list]++;
+        unselect(o->address);
+    }
+    return 0;
+}
+
 /* silver.exe 0x00406B20: f211(lo, hi), lo .. hi - 1 at random. */
 static s32 native_random(s32 lo, s32 hi, s32 c, s32 d)
 {
@@ -2312,6 +2333,7 @@ static const struct {
     { NATIVE_STAND, native_stand },
     { NATIVE_IN_STATE_55, native_in_state },
     { NATIVE_SET_SIDE, native_set_side },
+    { NATIVE_LEAVES_LIST, native_leaves_list },
     { NATIVE_SET_LEVEL, native_set_level },
     { NATIVE_REMOVE_CHARACTER, native_remove_character },
     { NATIVE_FADE_AWAY, native_fade_away },
@@ -2394,6 +2416,7 @@ int object_load_globals(void)
     dialog_init_natives();
     control_init_natives();
     scroll_init_natives();
+    lightray_init_natives();
     return ok;
 }
 
@@ -3084,7 +3107,7 @@ int object_load_saved(struct save_in *in)
         for (j = 0; j < o->set_anim_count; j++) {
             o->set_anims[j] = load_u32(in);
         }
-        if (o->list < 0 || o->list >= LIST_COUNT) {
+        if (o->list < 0 || o->list > LIST_NONE) {
             return 0;
         }
     }

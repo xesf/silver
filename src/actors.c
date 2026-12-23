@@ -14,6 +14,7 @@
 #include "charanim.h"
 #include "charfx.h"
 #include "clock.h"
+#include "glow.h"
 #include "ground.h"
 #include "movement.h"
 #include "object.h"
@@ -25,6 +26,7 @@
 #include "psys.h"
 #include "shadow.h"
 #include "script.h"
+#include "silvorb.h"
 #include "sprite.h"
 #include "util.h"
 
@@ -237,6 +239,7 @@ static int held_parts(int index, const struct cast *holder, const float *place, 
             parts[count].model = &c->model;
             parts[count].bones = (const render3d_matrix *)bones;
             parts[count].place = place;
+            parts[count].flat = 0;
             count++;
         }
     }
@@ -259,8 +262,8 @@ static void cover_from_scene(const struct render3d_target *t, float depth)
 #define ITEM_SHADOW_RISE (1.0f / 12)    /* 0x0057D0A0 */
 
 /* Its shadow, before it is drawn, what of the scene is nearer put back. */
-static void shadow_under(const float position[3], float half, float rise, float up, float depth, const struct camera *cam,
-                         struct render3d_target *target)
+static void shadow_under(const float position[3], float half, int faint, float rise, float up, float depth,
+                         const struct camera *cam, struct render3d_target *target)
 {
     float at[3];
 
@@ -268,7 +271,7 @@ static void shadow_under(const float position[3], float half, float rise, float 
     if (!ground_floor_under(position, &at[1])) {
         return;                         /* 0x00425CA9: over no floor, none */
     }
-    if (shadow_draw(at, half - (up - at[1]) * rise, cam, target) && s_scene->depth != NULL) {
+    if (shadow_draw(at, half - (up - at[1]) * rise, faint, cam, target) && s_scene->depth != NULL) {
         cover_from_scene(target, depth);
     }
 }
@@ -307,8 +310,8 @@ static int draw_sprite_item(int slot, const struct camera *cam, struct render3d_
         || !camera_project(cam, g.position, &px, &py, &depth) || depth <= 1.0f) {
         return 1;
     }
-    shadow_under(g.position, (float)(s32)word(entry + ENTRY_SHADOW) * ITEM_SHADOW_WIDER, ITEM_SHADOW_RISE, g.position[1],
-                 depth, cam, target);
+    shadow_under(g.position, (float)(s32)word(entry + ENTRY_SHADOW) * ITEM_SHADOW_WIDER, 0, ITEM_SHADOW_RISE,
+                 g.position[1], depth, cam, target);
     size = (float)(s32)word(entry + ITEM_SIZE) * cam->focal / depth;
     px += (float)target->origin_x;
     py += (float)target->origin_y;
@@ -382,6 +385,68 @@ int actors_drawn(int index, int *x0, int *y0, int *x1, int *y1)
 /* The original marks the polygons of the character's model; ours keeps
  * the table by the object. */
 static struct { u32 address; int table; } s_fades[OBJECT_VIEW_MAX];
+static struct { u32 address; int faint; } s_shadows[OBJECT_VIEW_MAX];
+static struct { u32 address; int colour; } s_flats[OBJECT_VIEW_MAX];
+
+#define BONES_KEPT 40                   /* ours: glow.c asks for the 35th at most */
+static struct { u32 address; int count; float at[BONES_KEPT][3]; } s_bones[OBJECT_VIEW_MAX];
+
+void actors_set_shadow(int index, int faint)
+{
+    if (index >= 0 && index < OBJECT_VIEW_MAX) {
+        s_shadows[index].address = faint > 0 ? object_address(index) : 0;
+        s_shadows[index].faint = faint;
+    }
+}
+
+static int shadow_of(int index)
+{
+    return s_shadows[index].address != 0 && s_shadows[index].address == object_address(index) ? s_shadows[index].faint : 0;
+}
+
+void actors_set_flat(int index, int colour)
+{
+    if (index >= 0 && index < OBJECT_VIEW_MAX) {
+        s_flats[index].address = colour >= 0 ? object_address(index) : 0;
+        s_flats[index].colour = colour;
+    }
+}
+
+static int flat_of(int index)
+{
+    return s_flats[index].address != 0 && s_flats[index].address == object_address(index) ? s_flats[index].colour + 1 : 0;
+}
+
+/* Its bones' places, as it is drawn. */
+static void keep_bones(int index, const struct cast *c, const float *place)
+{
+    int b, k;
+
+    s_bones[index].address = object_address(index);
+    s_bones[index].count = SLV_MIN(c->model.bone_count, BONES_KEPT);
+    for (b = 0; b < s_bones[index].count; b++) {
+        const float *m = c->bones[b];
+
+        for (k = 0; k < 3; k++) {
+            s_bones[index].at[b][k] = place[k * 4] * m[3] + place[k * 4 + 1] * m[7] + place[k * 4 + 2] * m[11] + place[k * 4 + 3];
+        }
+    }
+}
+
+int actors_bone(int index, int bone, float at[3])
+{
+    struct object_view v;
+
+    if (index < 0 || index >= OBJECT_VIEW_MAX || !object_view(index, &v)) {
+        return 0;
+    }
+    if (s_bones[index].address == object_address(index) && bone >= 0 && bone < s_bones[index].count) {
+        memcpy(at, s_bones[index].at[bone], sizeof(s_bones[index].at[bone]));
+        return 1;
+    }
+    memcpy(at, v.position, sizeof(v.position));
+    return 0;
+}
 
 void actors_set_fade(int index, int table)
 {
@@ -394,12 +459,24 @@ void actors_set_fade(int index, int table)
 void actors_leave_scene(void)
 {
     memset(s_fades, 0, sizeof(s_fades));
+    memset(s_shadows, 0, sizeof(s_shadows));
+    memset(s_flats, 0, sizeof(s_flats));
+    memset(s_bones, 0, sizeof(s_bones));
 }
 
 static const u8 *fade_of(int index)
 {
     return index < OBJECT_VIEW_MAX && s_fades[index].address != 0 && s_fades[index].address == object_address(index)
            ? blend_table(s_fades[index].table) : NULL;
+}
+
+/* A shot's model, when it is of light. */
+static const u8 *shot_light(int index)
+{
+    struct projectile_view p;
+
+    return index >= SHOT_FIRST && index < LIFT_FIRST && projectile_view(index - SHOT_FIRST, &p) && p.light >= 0
+           ? blend_table(p.light) : NULL;
 }
 
 void actors_draw(const struct actors_scene *scene, struct render3d_target *target)
@@ -480,7 +557,10 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
             parts[0].model = &c->model;
             parts[0].bones = (const render3d_matrix *)c->bones;
             parts[0].place = place;
+            parts[0].flat = 0;
             if (order[i].index < GROUND_FIRST) {
+                parts[0].flat = flat_of(order[i].index);
+                keep_bones(order[i].index, c, place);
                 count += held_parts(order[i].index, c, place, parts + 1);
             }
             if (order[i].index < GROUND_FIRST) {    /* 0x00425AE4 */
@@ -488,19 +568,20 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
                 float low, high;
 
                 if (stats != 0 && !charfx_haze(order[i].index, &low, &high)) {
-                    shadow_under(v.position, (float)(s32)word(stats + STATS_WIDTH) * SHADOW_WIDER, SHADOW_RISE,
+                    shadow_under(v.position, (float)(s32)word(stats + STATS_WIDTH) * SHADOW_WIDER,
+                                 shadow_of(order[i].index), SHADOW_RISE,
                                  v.position[1] + c->bones[0][7], order[i].depth, cam, target);
                 }
             } else if (order[i].index < SHOT_FIRST) {
                 u32 item = ground_item(order[i].index - GROUND_FIRST);
 
-                shadow_under(v.position, (float)(s32)word(word(item + ITEM_OBJECT_ENTRY) + ENTRY_SHADOW) * ITEM_SHADOW_WIDER,
+                shadow_under(v.position, (float)(s32)word(word(item + ITEM_OBJECT_ENTRY) + ENTRY_SHADOW) * ITEM_SHADOW_WIDER, 0,
                              ITEM_SHADOW_RISE, v.position[1], order[i].depth, cam, target);
             }
             /* The scene is put back over it part by part. */
             target->cover = scene->depth != NULL ? cover_from_scene : NULL;
             target->masks = order[i].index < GROUND_FIRST ? RENDER3D_MASKS_MAX : 1;
-            target->blend = order[i].index < GROUND_FIRST ? fade_of(order[i].index) : NULL;
+            target->blend = order[i].index < GROUND_FIRST ? fade_of(order[i].index) : shot_light(order[i].index);
             if (order[i].index >= GROUND_FIRST
                 || !charfx_haze(order[i].index, &target->haze_low, &target->haze_high)) {
                 target->haze_low = target->haze_high = 0;
@@ -509,6 +590,17 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
             target->blend = NULL;
             target->haze_low = target->haze_high = 0;
             target->cover = NULL;
+            if (order[i].index < GROUND_FIRST) {
+                int x0 = target->drawn_x0, y0 = target->drawn_y0, x1 = target->drawn_x1, y1 = target->drawn_y1;
+
+                if (glow_draw(order[i].index, cam, target) && scene->depth != NULL) {
+                    cover_from_scene(target, order[i].depth);
+                }
+                target->drawn_x0 = x0;
+                target->drawn_y0 = y0;
+                target->drawn_x1 = x1;
+                target->drawn_y1 = y1;
+            }
         }
         s_drawn[order[i].index].x0 = target->drawn_x0;
         s_drawn[order[i].index].y0 = target->drawn_y0;
@@ -516,6 +608,8 @@ void actors_draw(const struct actors_scene *scene, struct render3d_target *targe
         s_drawn[order[i].index].y1 = target->drawn_y1;
     }
     psys_draw_past(0);
+    silvorb_draw(cam, target);
+    lightray_draw_all(cam, target);     /* ours: over the characters, not sorted with them */
 }
 
 void actors_free(void)
