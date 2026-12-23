@@ -90,7 +90,7 @@ int modelview_shot(const struct modelview_options *opt)
     }
     bones = slv_alloc((size_t)m.bone_count * sizeof(render3d_matrix));
     render3d_pose(&m, have_anim ? &a : NULL, opt->frame, bones);
-    render3d_bounds(&m, bones, lo, hi);
+    render3d_bounds(&m, (const render3d_matrix *)bones, lo, hi);
     height = SLV_MAX(hi[1] - lo[1], SLV_MAX(hi[0] - lo[0], hi[2] - lo[2]));
     if (height <= 0) {
         height = 1;
@@ -129,7 +129,7 @@ int modelview_shot(const struct modelview_options *opt)
         t.clip_x1 = (v + 1) * VIEW_SIZE;
         t.clip_y0 = 0;
         t.clip_y1 = VIEW_SIZE;
-        render3d_draw(&m, bones, NULL, &cam, &t);
+        render3d_draw(&m, (const render3d_matrix *)bones, NULL, &cam, &t);
     }
     ok = slv_write_ppm(opt->shot, pixels, width, VIEW_SIZE, width, palette);
     free(pixels);

@@ -212,6 +212,13 @@ const char *platform_data_dir(void);
 /* Uses `dir` as the data folder (--data=<folder>). */
 void platform_set_data_dir(const char *dir);
 
+/* Whether the game is there. Looks again when it was not the last time. */
+int platform_data_there(void);
+
+/* Where the player puts the game's files on this host, for the message
+ * when they are missing: "in a folder named data next to the program". */
+const char *platform_data_place(void);
+
 /* `name`, a path relative to the data folder such as
  * "levels/haven/PATH/PATH.PAK", matched one folder at a time without regard
  * to case, written as a full path to `out`. Returns 1 when found. The

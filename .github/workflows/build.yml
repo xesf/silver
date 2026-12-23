@@ -1,0 +1,145 @@
+name: Build
+
+# Builds every platform on each push and pull request. A tag vX.Y.Z also
+# publishes a GitHub release with the packages and that version's section
+# of CHANGES.md. The tag must match the VERSION file.
+#
+# The builds need no game data, and none is ever here: the checks that need
+# it (make check, make shots, the test route) run on the owner's computer.
+
+on:
+  push:
+    branches: [engine]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh platforms/dist.sh macos     # Apple and Intel Macs in one
+      - run: build/macos/Silver.app/Contents/MacOS/silver --version
+      - run: sh platforms/dist.sh ios       # not signed
+      - uses: actions/upload-artifact@v7
+        with: { name: apple, path: dist/*, if-no-files-found: error }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh platforms/dist.sh linux     # in our Debian 12 image
+      - run: sudo apt-get update && sudo apt-get install -y libxext6 libasound2t64
+      - run: build/linux/silver --version
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: dist/*, if-no-files-found: error }
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+      - run: sh platforms/dist.sh windows
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/*, if-no-files-found: error }
+
+  # Windows 95 and 98, and MS-DOS.
+  watcom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: open-watcom/setup-watcom@v0
+        with: { version: "2.0" }
+      - run: sh platforms/dist.sh win9x dos
+      - uses: actions/upload-artifact@v7
+        with: { name: watcom, path: dist/*, if-no-files-found: error }
+
+  # The runner has the Android SDK, an NDK, CMake and a JDK. The APK is
+  # signed with the release key in the secrets ANDROID_KEYSTORE_BASE64 (a
+  # base64 keystore), ANDROID_KEYSTORE_PASS and ANDROID_KEY_ALIAS. Without
+  # them it gets a new debug key, and Android then does not install one
+  # release over another. The version code counts the commits.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+      - run: sh platforms/dist.sh android
+        env:
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      - uses: actions/upload-artifact@v7
+        with: { name: android, path: dist/*, if-no-files-found: error }
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mymindstorm/setup-emsdk@v14
+        with: { version: "4.0.10" }
+      - run: sh platforms/dist.sh web
+      - uses: actions/upload-artifact@v7
+        with: { name: web, path: dist/*, if-no-files-found: error }
+
+  psp:
+    runs-on: ubuntu-latest
+    container: pspdev/pspdev:latest
+    steps:
+      - run: apk add --no-cache bash make zip git
+      - uses: actions/checkout@v7
+      - run: sh platforms/dist.sh psp
+      - uses: actions/upload-artifact@v7
+        with: { name: psp, path: dist/*, if-no-files-found: error }
+
+  # vita-test checks the backend's own code (the scaler, the buttons, ...)
+  # on the runner.
+  vita:
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    steps:
+      - run: apk add --no-cache make cmake git || (apt-get update && apt-get install -y make cmake git)
+      - uses: actions/checkout@v7
+      - run: VITASDK="${VITASDK:-/usr/local/vitasdk}" sh platforms/dist.sh vita
+      - run: make vita-test
+      - uses: actions/upload-artifact@v7
+        with: { name: vita, path: dist/*, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [apple, linux, windows, watcom, android, web, psp, vita]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag against VERSION
+        run: test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)"
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - name: Release notes from CHANGES.md
+        run: |
+          awk -v v="$(cat VERSION)" '
+            /^## / { if (on) exit; on = index($0, "## " v " ") == 1; next }
+            on { print }' CHANGES.md > notes.md
+          test -s notes.md
+      - run: cd dist && sha256sum silver-* > SHA256SUMS && cat SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "Silver $GITHUB_REF_NAME" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

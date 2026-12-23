@@ -71,5 +71,6 @@ ENGINE_SRC := \
 	src/input.c \
 	src/viewer.c
 
-# Shared by the POSIX hosts (macOS, Linux and the Steam Deck, Android).
-POSIX_SRC := src/platforms/posix.c
+# Every host's file names, and the POSIX hosts' folders under them.
+FILES_SRC := src/platforms/files.c
+POSIX_SRC := $(FILES_SRC) src/platforms/posix.c

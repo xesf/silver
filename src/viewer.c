@@ -121,7 +121,7 @@ static void draw_floor(const struct background *bg, int camera_x, int camera_y)
             float eye[3];
 
             render3d_place(place, p, 0.0f);
-            render3d_draw(&s_floor.model, s_floor.bones, place, &cam, &t);
+            render3d_draw(&s_floor.model, (const render3d_matrix *)s_floor.bones, place, &cam, &t);
             camera_to_eye(&cam, p, eye);
             if (scenedepth_read(&depth, bg->chunk[BACKGROUND_CHUNK_3], bg->chunk_size[BACKGROUND_CHUNK_3])) {
                 scenedepth_cover(&depth, eye[2], bg->pixels, bg->width, bg->height, t.pixels, t.pitch, ox, oy,
@@ -351,7 +351,7 @@ int viewer_run(const struct viewer_options *opt)
         if (input_pressed(INPUT_SCREENSHOT)) {
             char path[1200];
 
-            snprintf(path, sizeof(path), "%s/shot-%u.ppm", platform_save_dir(), platform_ticks());
+            snprintf(path, sizeof(path), "%s/shot-%u.ppm", platform_save_dir(), (unsigned)platform_ticks());
             if (screen_write_ppm(path)) {
                 printf("saved %s\n", path);
             }

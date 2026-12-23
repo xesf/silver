@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Silver</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { color-scheme: dark; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #0a0e18; color: #ddd; font: 15px/1.5 system-ui, sans-serif; }
+  #library { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-weight: 600; font-size: 22px; margin: 0 0 4px; }
+  p { color: #aab; margin: 8px 0 16px; }
+  button, label.button { display: inline-block; background: #2a3040; color: #eee; border: 1px solid #556;
+    border-radius: 4px; padding: 6px 14px; margin: 0 8px 8px 0; font: inherit; cursor: pointer; }
+  button:hover, label.button:hover { background: #3a4256; }
+  button:focus-visible, label.button:focus-within { outline: 2px solid #8ac; }
+  #status { color: #8ac; min-height: 1.5em; }
+  #screen { display: none; position: fixed; inset: 0; background: #000; touch-action: none; }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; cursor: none;
+    touch-action: none; }
+  #menu { position: absolute; right: 12px; top: 12px; opacity: .5; }
+</style>
+</head>
+<body>
+<div id="library">
+  <h1>Silver</h1>
+  <p>Choose the folder of your own copy of Silver: the Steam or GOG install, or the CD's SILVER folder. The
+  files stay in this browser and are not uploaded. Your saved games are kept with them.</p>
+  <div>
+    <button id="play" hidden>Play</button>
+    <label class="button" id="importLabel"><span>Import game folder…</span>
+      <input id="import" type="file" webkitdirectory multiple style="position:absolute;opacity:0;width:1px"></label>
+    <button id="remove" hidden>Remove game</button>
+  </div>
+  <p><label><input id="movies" type="checkbox" checked> Import the movies (about 250 MB)</label><br>
+  <label><input id="languages" type="checkbox"> Import the other languages (about 1 GB, Steam only)</label></p>
+  <p id="status" role="status"></p>
+  <p>The mouse plays as in the original. On the keys: the arrows or WASD walk, Shift with an arrow attacks,
+  Enter uses, Tab changes hero, Esc opens the menu, F11 fills the screen. A gamepad and touch work too.</p>
+</div>
+<div id="screen"><canvas id="canvas" width="640" height="480"></canvas>
+  <button id="menu" hidden aria-label="Menu">☰</button></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const say = (text) => { $('status').textContent = text; };
+const params = new URLSearchParams(location.search);
+
+/* ---- storage: one record a file, and one with the list of them ----
+ * A file's name is its path in the engine without the first slash:
+ * data/silver/levels/levels.sct, save/Silver/... */
+let db;
+const FILES = 'files', INDEX = 'index';
+function openDb() {
+  return new Promise((done, fail) => {
+    const r = indexedDB.open('silver', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore(FILES); r.result.createObjectStore(INDEX); };
+    r.onsuccess = () => done(r.result);
+    r.onerror = () => fail(r.error);
+  });
+}
+const request = (r) => new Promise((done, fail) => { r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
+const finished = (t) => new Promise((done, fail) => { t.oncomplete = done; t.onabort = t.onerror = () => fail(t.error); });
+let index = {};                       /* name -> size */
+let remote = null;                    /* ?data=<folder>: read over HTTP instead of the storage */
+const isSave = (name) => name.startsWith('save/');
+
+/* ---- files the engine sees (web.c wraps fopen) ---- */
+const KEEP_BYTES = 96 * 1024 * 1024;
+const loaded = new Map();             /* name -> bytes, least recently used first */
+const clean = (path) => path.replace(/^\/+/, '').replace(/\/+/g, '/');
+const nodeOf = (name) => FS.analyzePath('/' + name).object;
+let saving = Promise.resolve();
+const files = {
+  absent(path) {
+    const name = clean(path);
+    if (loaded.has(name)) {           /* most recently used goes last */
+      const n = loaded.get(name); loaded.delete(name); loaded.set(name, n);
+      return 0;
+    }
+    return index[name] > 0 ? 1 : 0;
+  },
+  async fetch(path) {
+    const name = clean(path);
+    let data;
+    try {
+      if (remote && !isSave(name)) {
+        const r = await fetch(remote + name.slice('data/'.length).split('/').map(encodeURIComponent).join('/'));
+        if (r.ok) data = await r.arrayBuffer();
+      } else {
+        data = await request(db.transaction(FILES).objectStore(FILES).get(name));
+      }
+    } catch (e) { console.warn(name, e); }
+    if (!data) { console.warn('missing', name); return; }
+    FS.writeFile('/' + name, new Uint8Array(data));
+    loaded.set(name, data.byteLength);
+    let total = 0;
+    for (const n of loaded.values()) total += n;
+    for (const [old, n] of loaded) {
+      if (total <= KEEP_BYTES || old === name) break;
+      const node = nodeOf(old);
+      if (FS.streams.some((s) => s && s.node === node)) continue;     /* still open */
+      FS.writeFile('/' + old, new Uint8Array(0));
+      loaded.delete(old);
+      total -= n;
+    }
+  },
+  written(path) {
+    const name = clean(path);
+    if (!isSave(name)) return;
+    const data = FS.readFile('/' + name).slice();
+    index[name] = data.length;
+    loaded.set(name, data.length);
+    saving = saving.then(async () => {
+      const t = db.transaction([FILES, INDEX], 'readwrite');
+      t.objectStore(FILES).put(data.buffer, name);
+      const own = (await request(t.objectStore(INDEX).get('list'))) || {};
+      own[name] = data.length;
+      t.objectStore(INDEX).put(own, 'list');
+      await finished(t);
+    }).catch((e) => console.warn('could not save', name, e));
+  },
+};
+
+function mountFiles() {
+  const made = new Set();
+  const makeDirs = (path) => {
+    let at = '';
+    for (const part of path.split('/').slice(0, -1)) {
+      at += '/' + part;
+      if (!made.has(at)) { made.add(at); try { FS.mkdir(at); } catch (e) { /* exists */ } }
+    }
+  };
+  makeDirs('data/x'); makeDirs('save/x');
+  for (const name of Object.keys(index)) {
+    makeDirs(name);
+    FS.writeFile('/' + name, new Uint8Array(0));       /* the bytes come with fopen */
+  }
+  FS.chdir('/');
+}
+
+/* ---- the engine ---- */
+let context2d, image, audio;
+const canvas = $('canvas');
+var Module = {
+  noInitialRun: true,
+  canvas,
+  print: (t) => { if (params.has('log')) console.log(t); },
+  printErr: (t) => { if (params.has('log')) console.warn(t); },
+  slvFiles: files,
+  slvVideo: (w, h) => {
+    canvas.width = w; canvas.height = h;
+    context2d = canvas.getContext('2d', { alpha: false });
+    image = context2d.createImageData(w, h);
+  },
+  slvFrame: (bytes) => { image.data.set(bytes); context2d.putImageData(image, 0, 0); Module.slvFrames = (Module.slvFrames || 0) + 1; },
+  slvAudio: (rate) => {
+    try {
+      const FRAMES = 2048;
+      const node = audio.createScriptProcessor(FRAMES, 0, 2);
+      const buffer = Module._malloc(FRAMES * 4);
+      const step = Math.min(1, rate / audio.sampleRate);      /* 1 unless the browser refused the rate */
+      node.onaudioprocess = (e) => {
+        const n = Math.min(FRAMES, Math.ceil(FRAMES * step));
+        Module._web_audio_read(buffer, n);
+        const pcm = new Int16Array(HEAPU8.buffer, buffer, n * 2);
+        const l = e.outputBuffer.getChannelData(0), r = e.outputBuffer.getChannelData(1);
+        for (let i = 0; i < FRAMES; i++) {
+          const k = Math.min(n - 1, Math.floor(i * step)) * 2;
+          l[i] = pcm[k] / 32768; r[i] = pcm[k + 1] / 32768;
+        }
+      };
+      node.connect(audio.destination);
+      Module.slvNode = node;                     /* or it is collected */
+      audio.resume();
+      return 1;
+    } catch (e) { console.warn('no sound', e); return 0; }
+  },
+  slvFullscreen: () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if ($('screen').requestFullscreen) $('screen').requestFullscreen().catch(() => {});
+  },
+  slvRumble: (low, high, ms) => {
+    const pad = findPad();
+    if (pad && pad.vibrationActuator && ms > 0) {
+      pad.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: low, weakMagnitude: high }).catch(() => {});
+    }
+  },
+  slvQuit: () => { Module.quitting = true; saving.then(() => location.reload()); },
+  onRuntimeInitialized: () => boot().catch((e) => say('Could not start: ' + e)),
+};
+
+async function boot() {
+  try { db = await openDb(); } catch (e) { say('This browser does not let the page store files (' + e + ').'); return; }
+  index = (await request(db.transaction(INDEX).objectStore(INDEX).get('list'))) || {};
+  if (params.has('data')) {
+    /* A copy of the game next to the page, listed by tools/web_index.py. */
+    remote = params.get('data').replace(/\/?$/, '/');
+    if (new URL(remote, location.href).origin !== location.origin) { say('The data folder must be on this site.'); return; }
+    index = Object.fromEntries(Object.entries(index).filter(([n]) => isSave(n)));
+    for (const [name, size] of Object.entries(await (await fetch(remote + 'index.json')).json())) index['data/' + name] = size;
+  }
+  showLibrary();
+  if (params.has('auto')) start();
+}
+const hasGame = () => Object.keys(index).some((n) => /^data\/(.*\/)?levels\/levels\.sct$/i.test(n));
+function showLibrary() {
+  const game = hasGame();
+  $('play').hidden = !game;
+  $('remove').hidden = !game || !!remote;
+  $('importLabel').hidden = !!remote;
+  $('importLabel').firstElementChild.textContent = game ? 'Import again…' : 'Import game folder…';
+  if (game) say(`Ready: ${Object.keys(index).length} files.`);
+}
+
+function start() {
+  if (Module.started) return;
+  Module.started = true;
+  audio = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+  mountFiles();
+  $('library').style.display = 'none';
+  $('screen').style.display = 'block';
+  if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+  Module.callMain(params.getAll('arg'));         /* ?arg=--new-game&arg=... */
+}
+$('play').onclick = start;
+$('remove').onclick = async () => {
+  if (!confirm('Remove the game from this browser? Your saved games stay.')) return;
+  const t = db.transaction([FILES, INDEX], 'readwrite');
+  const kept = Object.fromEntries(Object.entries(index).filter(([n]) => isSave(n)));
+  for (const name of Object.keys(index)) if (!isSave(name)) t.objectStore(FILES).delete(name);
+  t.objectStore(INDEX).put(kept, 'list');
+  await finished(t);
+  index = kept; say('Removed.'); showLibrary();
+};
+
+$('import').onchange = async (event) => {
+  const all = [...event.target.files].map((file) => [file.webkitRelativePath, file]);
+  event.target.value = '';
+  /* The game may be a folder inside the one chosen. The shortest path
+   * that ends in levels/levels.sct is the main one's. */
+  const found = all.map(([p]) => p).filter((p) => /(^|\/)levels\/levels\.sct$/i.test(p) && !/(^|\/)languages\//i.test(p))
+    .sort((a, b) => a.length - b.length)[0];
+  if (!found) { say('No Silver in that folder: it has no levels folder.'); return; }
+  const base = found.replace(/levels\/levels\.sct$/i, '');                     /* ".../silver/" */
+  const beside = base.replace(/[^/]*\/$/, '') + 'languages/';
+  const chosen = [];
+  for (const [path, file] of all) {
+    let name = null;
+    if (path.startsWith(base)) name = 'data/silver/' + path.slice(base.length);
+    else if (path.toLowerCase().startsWith(beside.toLowerCase()) && $('languages').checked) name = 'data/languages/' + path.slice(beside.length);
+    if (!name || /\.(exe|dll|lnk|app|icns)$|\/\./i.test(name)) continue;
+    if (/\/intro\//i.test(name) && !$('movies').checked) continue;
+    chosen.push([name, file]);
+  }
+  try {
+    if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
+    const total = chosen.reduce((n, [, f]) => n + f.size, 0);
+    let done = 0, batch = [], bytes = 0;
+    const flush = async () => {
+      const t = db.transaction([FILES, INDEX], 'readwrite');
+      for (const [name, data] of batch) { t.objectStore(FILES).put(data, name); index[name] = data.byteLength; }
+      t.objectStore(INDEX).put(index, 'list');
+      await finished(t);
+      done += bytes; batch = []; bytes = 0;
+      say(`Importing… ${Math.round(done * 100 / total)}%`);
+    };
+    for (const [name, file] of chosen) {
+      batch.push([name, await file.arrayBuffer()]);
+      bytes += file.size;
+      if (bytes > 16e6 || batch.length >= 500) await flush();
+    }
+    if (batch.length) await flush();
+    showLibrary();
+  } catch (e) {
+    say(e && e.name === 'QuotaExceededError' ? 'The browser has not enough room. Try without the movies.' : 'The import failed: ' + e);
+  }
+};
+
+/* ---- input: the numbers of enum platform_event_kind and enum key (platform.h) ---- */
+const EV = { QUIT: 1, KEY_DOWN: 2, KEY_UP: 3, TEXT: 4, MOVE: 5, DOWN: 6, UP: 7, WHEEL: 8, TOUCH_DOWN: 9, TOUCH_MOVE: 10, TOUCH_UP: 11, FOCUS_LOST: 12 };
+const KEYS = ['Escape', 'Enter', 'Tab', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End',
+  'PageUp', 'PageDown', 'Shift', 'Control', 'Alt', 'Meta', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'];
+const playing = () => Module.started && !Module.quitting;
+const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+function keyCode(e) {
+  if (KEYS.includes(e.key)) return 0x100 + KEYS.indexOf(e.key);
+  if (e.code === 'Space') return 32;
+  if (/^Digit\d$/.test(e.code)) return e.code.charCodeAt(5);
+  if (/^[a-z]$/i.test(e.key)) return e.key.toLowerCase().charCodeAt(0);
+  return 0;
+}
+function key(e, on) {
+  if (!playing() || e.metaKey) return;
+  e.preventDefault();
+  const code = keyCode(e);
+  if (code && !(on && e.repeat)) Module._web_event(on ? EV.KEY_DOWN : EV.KEY_UP, code, 0, 0, mods(e));
+  if (on && [...e.key].length === 1 && !e.ctrlKey) Module._web_event(EV.TEXT, e.key.codePointAt(0), 0, 0, mods(e));
+}
+addEventListener('keydown', (e) => key(e, true));
+addEventListener('keyup', (e) => key(e, false));
+addEventListener('blur', () => { if (playing()) Module._web_event(EV.FOCUS_LOST, 0, 0, 0, 0); });
+addEventListener('beforeunload', (e) => { if (playing()) e.preventDefault(); });
+
+/* The place in the frame: the canvas keeps the frame's shape in its box. */
+function place(e) {
+  const r = canvas.getBoundingClientRect(), s = Math.min(r.width / canvas.width, r.height / canvas.height);
+  const x = (e.clientX - r.left - (r.width - canvas.width * s) / 2) / s, y = (e.clientY - r.top - (r.height - canvas.height * s) / 2) / s;
+  return [Math.max(0, Math.min(canvas.width - 1, Math.round(x))), Math.max(0, Math.min(canvas.height - 1, Math.round(y)))];
+}
+function pointer(e, mouse, touch) {
+  if (!playing()) return;
+  e.preventDefault();
+  if (e.pointerType === 'touch') { $('menu').hidden = false; Module._web_event(touch, e.pointerId, ...place(e), 0); }
+  else Module._web_event(mouse, mouse === EV.MOVE ? 0 : e.button === 2 ? 2 : e.button === 1 ? 3 : 1, ...place(e), mods(e));
+}
+canvas.addEventListener('pointermove', (e) => pointer(e, EV.MOVE, EV.TOUCH_MOVE));
+canvas.addEventListener('pointerdown', (e) => { if (playing()) { canvas.setPointerCapture(e.pointerId); audio.resume(); } pointer(e, EV.DOWN, EV.TOUCH_DOWN); });
+canvas.addEventListener('pointerup', (e) => pointer(e, EV.UP, EV.TOUCH_UP));
+canvas.addEventListener('pointercancel', (e) => pointer(e, EV.UP, EV.TOUCH_UP));
+canvas.addEventListener('wheel', (e) => { if (playing()) { e.preventDefault(); Module._web_event(EV.WHEEL, e.deltaY < 0 ? 1 : -1, ...place(e), mods(e)); } }, { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+$('menu').onclick = () => { for (const kind of [EV.KEY_DOWN, EV.KEY_UP]) Module._web_event(kind, 0x100, 0, 0, 0); };
+
+/* The standard gamepad's buttons in the order of enum pad_button. */
+const PAD = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 9, 8, 12, 13, 14, 15];
+const findPad = () => [...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.mapping === 'standard');
+function pollPad() {
+  if (playing()) {
+    const pad = findPad();
+    let mask = 0;
+    if (pad) PAD.forEach((from, bit) => { if (pad.buttons[from] && pad.buttons[from].pressed) mask |= 1 << bit; });
+    const a = pad ? pad.axes : [0, 0, 0, 0];
+    Module._web_pad(pad ? 1 : 0, mask, a[0] || 0, a[1] || 0, a[2] || 0, a[3] || 0);
+  }
+  requestAnimationFrame(pollPad);
+}
+requestAnimationFrame(pollPad);
+</script>
+<script src="silver.js"></script>
+</body>
+</html>

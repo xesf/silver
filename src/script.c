@@ -1175,7 +1175,7 @@ int script_check_all(void)
         }
         if (script_check(&script)) {
             printf("%-48s %3d entries %6u code bytes %6u data bytes\n", list.name[i],
-                   script.entry_count, script.data - script.code, script.data_size);
+                   script.entry_count, (unsigned)(script.data - script.code), (unsigned)script.data_size);
             entries += script.entry_count;
         } else {
             printf("%-48s damaged\n", list.name[i]);

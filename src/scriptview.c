@@ -307,7 +307,7 @@ int scriptview_list(const char *name)
     s = &script;
     s_failed = 0;
     printf("/* %s: %d entries, %u code bytes, %u data bytes */\n", name, script.entry_count,
-           script.data - script.code, script.data_size);
+           (unsigned)(script.data - script.code), (unsigned)script.data_size);
     for (i = 0; i < script.entry_count && !s_failed; i++) {
         u32 address = rd_u32(script.bytes + script.entries + 4 * (u32)i);
         s32 at = (s32)((address - script.address - script.code) / 4);

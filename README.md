@@ -20,12 +20,31 @@ release.
 Screenshots of this engine with the Steam release's data. The art in
 them belongs to the game's owners.
 
-> Status: the story can be followed from the opening to the credits, on
-> macOS: a scripted player goes through the whole game in one run. It
-> heals its heroes, and nobody has yet played it all by hand.
-> Still missing are some enemies' own tactics and smaller effects; how hard the fights are may differ from
-> the original. The Android build runs, but its touch play is not tested.
-> See [docs/roadmap.md](docs/roadmap.md).
+> Status: the story can be followed from the opening to the credits: a
+> scripted player goes through the whole game in one run. It heals its
+> heroes, and nobody has yet played it all by hand. How hard the fights are
+> may differ from the original. Of the platforms, only macOS and Android have
+> been played on real devices. See [docs/roadmap.md](docs/roadmap.md) and
+> [CHANGES.md](CHANGES.md).
+
+## Download
+
+The [releases](https://github.com/xesf/silver/releases) have a package for
+each system. They hold no game files: the README in each one says where to
+put yours.
+
+| System | File |
+|---|---|
+| macOS 11 or later (Apple and Intel) | `silver-macos-*.zip` |
+| Linux x86_64, Steam Deck | `silver-linux-*.zip` |
+| Windows 7 or later (64 and 32 bit) | `silver-windows-*.zip` |
+| Windows 95 and 98 | `silver-win9x-*.zip` |
+| MS-DOS | `silver-dos-*.zip` |
+| Android 8 or later | `silver-android-*.apk` |
+| iPhone and iPad, iOS 15 or later | `silver-ios-*.ipa` |
+| PlayStation Vita | `silver-vita-*.vpk` |
+| PSP-2000 or later | `silver-psp-*.zip` |
+| Web browsers | `silver-web-*.zip` |
 
 ## Goals
 
@@ -42,19 +61,21 @@ them belongs to the game's owners.
   get extension art at the sides, shipped apart from the game data. See
   [docs/widescreen.md](docs/widescreen.md).
 - **Portable.** Plain C99 with no third party libraries. Each platform has
-  a small backend that uses only what comes with the system: macOS first,
-  then Linux and the Steam Deck, Windows, Android, PS Vita and PSP. See
+  a small backend that uses only what comes with the system. See
   [docs/platforms.md](docs/platforms.md).
 
-## Build on macOS
+## Build
 
-You need the Xcode command line tools.
+On macOS you need the Xcode command line tools; on Linux gcc, make and the
+X11, Xext and ALSA development files.
 
 ```sh
 make
 ```
 
-The build writes the `silver` executable to the repository root.
+The build writes the `silver` executable to the repository root. The other
+systems have a target each (`make windows`, `make psp`, ...):
+[docs/platforms.md](docs/platforms.md) lists them and what they need.
 
 ## Add the game data
 

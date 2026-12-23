@@ -3,16 +3,25 @@
 # The engine is plain C99 with no third party code. Each host has a backend
 # in src/platforms/ that uses only the libraries of its system.
 #
-#   make            the host's own build (macOS for now): ./silver
-#   make run        build and run the game (the main menu for now)
+#   make            the host's own build (macOS or Linux): ./silver
+#   make run        build and run the game
 #   make check      read every scene, sprite bank, text file and video
 #   make shots      render sample scenes into build/shots (4:3, 16:10, 16:9)
 #   make clean
 #
-#   make android    the Android APK (see docs/platforms.md)
+#   make app        macOS: build/macos/Silver.app
+#   make linux      Linux x86_64 (the Steam Deck), in Docker
+#   make windows    Windows 7 and later, 64 bit, with mingw-w64; windows32
+#   make win9x      Windows 95 and 98, with Open Watcom
+#   make dos        MS-DOS, with Open Watcom
+#   make android    the Android APK
+#   make ios        iPhone and iPad: build/ios/silver.ipa, not signed; ios-sim
+#   make vita       PlayStation Vita: build/vita/silver.vpk, with VitaSDK
+#   make psp        PSP: build/psp/SILVER/EBOOT.PBP, with pspdev
+#   make web        a static site in build/web/, with Emscripten
 #
-# Other platforms (Linux and the Steam Deck, Windows, PS Vita, PSP)
-# get their own targets as their backends are written; see
+# The compilers are in platforms/hosts.mk, these targets in
+# platforms/targets.mk. platforms/dist.sh packages them for a release. See
 # docs/platforms.md.
 
 include sources.mk
@@ -24,6 +33,8 @@ BUILD   := build
 HOST := $(shell uname -s)
 ifeq ($(HOST),Darwin)
 PLATFORM ?= macos
+else ifeq ($(HOST),Linux)
+PLATFORM ?= linux
 else
 PLATFORM ?= unsupported
 endif
@@ -31,21 +42,15 @@ endif
 WARN := -Wall -Wextra -Wno-unused-parameter
 DEFS := -DSLV_VERSION='"$(VERSION)"'
 
-ifeq ($(PLATFORM),macos)
-CC        := clang
-MACOS_MIN := -mmacosx-version-min=11.0
-CFLAGS    := $(DEFS) -std=c99 -pedantic $(WARN) -g -O2 -Isrc $(MACOS_MIN)
-OBJCFLAGS := $(DEFS) -fobjc-arc $(WARN) -g -O2 -Isrc $(MACOS_MIN)
-HOST_SRC  := src/platforms/macos.m $(POSIX_SRC)
-LDFLAGS   := $(MACOS_MIN) -framework AppKit -framework CoreGraphics -framework GameController -framework AudioToolbox
-else
-$(error No backend for $(HOST) yet. See docs/platforms.md)
-endif
+include platforms/hosts.mk
 
-OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(patsubst src/%.m,$(BUILD)/%.o,$(ENGINE_SRC) $(HOST_SRC)))
+OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(patsubst src/%.m,$(BUILD)/%.o,$(ENGINE_SRC) $(HOST_SRC))) $(HOST_OBJ)
 HEADERS := $(wildcard src/*.h src/platforms/*.h)
 
 .PHONY: all clean run shots check
+.DEFAULT_GOAL := all
+
+include platforms/targets.mk
 
 all: $(TARGET)
 

@@ -103,7 +103,7 @@ void use_cancel(int hero)
 
 /* silver.exe 0x004E0D68: to the chest, or the mimic. A locked chest's
  * keys are not done (0x00503294, 0x00500D94). */
-static int open(int hero, int object)
+static int open_door(int hero, int object)
 {
     u32 address = object_address(object), id;
     struct object_view v;
@@ -143,7 +143,7 @@ int use_object(int hero, int object)
     flags = get(address + OBJECT_FLAGS);
     script_set_variable(SCRIPT_VAR_TALKED_TO, (s32)address);
     if (flags & OBJECT_FLAG_INANIMATE) {
-        return open(hero, object);
+        return open_door(hero, object);
     }
     if (flags & OBJECT_FLAG_NPC) {
         /* silver.exe 0x004B3C0F: talking, when the talk can be had

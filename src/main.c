@@ -58,6 +58,7 @@ static void usage(void)
            "  --save=N           with --shot: save the game into N after the ticks\n"
            "  --route=<file>     with --shot: the hero walks and uses doors as the\n"
            "                     file orders (src/route.h)\n"
+           "  --version          print the version\n"
            "  --list             list every scene background with its size\n"
            "  --banks            list every sprite bank (sprites/*.SPR)\n"
            "  --map              list the map's places (levels/map.sct)\n"
@@ -182,6 +183,9 @@ int main(int argc, char **argv)
             letterbox = 0;
         } else if (strcmp(argv[i], "--banks") == 0) {
             banks = 1;
+        } else if (strcmp(argv[i], "--version") == 0) {
+            printf("silver %s\n", SLV_VERSION);
+            return 0;
         } else if (strcmp(argv[i], "--list") == 0) {
             list = 1;
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -249,6 +253,11 @@ int main(int argc, char **argv)
             return 2;
         }
         return spriteview_sheet(bank, opt.shot);
+    }
+    if (!platform_data_there()) {
+        slv_fatal("The game's files were not found. This program needs your own copy of Silver (the CDs, or the "
+                  "Steam or GOG release). Copy its folder, the one with levels, chars, sprites, sound and intro, "
+                  "and fixed.pal, %s. README.md says more.", platform_data_place());
     }
     screen_init(aspect, letterbox);
     if (viewer || (opt.scene != NULL && !new_game)) {

@@ -5,8 +5,8 @@
  * Replaces the Win32, DirectDraw, DirectInput and Miles Sound System
  * layer of silver.exe.
  *
- * Audio goes through an AudioQueue of a few short buffers, filled by the
- * engine's own mixer on the queue's thread.
+ * The sound (an AudioQueue) and the gamepads are in apple.m, shared with
+ * iOS.
  *
  * The frame is an 8 bit plane drawn through an indexed CoreGraphics colour
  * space, so a palette change costs one colour space and a frame one image.
@@ -15,16 +15,15 @@
  */
 
 #import <AppKit/AppKit.h>
-#import <AudioToolbox/AudioToolbox.h>
 #import <GameController/GameController.h>
 #include <mach-o/dyld.h>
 #include <mach/mach_time.h>
-#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "platform.h"
+#include "platforms/apple.h"
 #include "platforms/backend.h"
 
 /* ---- state ------------------------------------------------------------ */
@@ -541,149 +540,11 @@ int platform_poll_event(struct platform_event *out)
     return 1;
 }
 
-/* ---- gamepads --------------------------------------------------------- */
-
-static s16 axis(float v)
-{
-    v = SLV_CLAMP(v, -1.0f, 1.0f);
-    return (s16)(v * 32767.0f);
-}
+/* ---- gamepads (apple.m) ------------------------------------------------ */
 
 int platform_pad_state(int index, struct pad_state *out)
 {
-    NSArray<GCController *> *controllers;
-    GCExtendedGamepad *pad = nil;
-    int found = 0;
-
-    memset(out, 0, sizeof(*out));
-    controllers = [GCController controllers];
-    /* The index counts only controllers with a full gamepad profile. */
-    for (GCController *c in controllers) {
-        if (c.extendedGamepad != nil) {
-            if (found == index) {
-                pad = c.extendedGamepad;
-                break;
-            }
-            found++;
-        }
-    }
-    if (pad == nil) {
-        return 0;
-    }
-
-#define BUTTON(b, flag) if ((b) != nil && (b).isPressed) out->buttons |= 1u << (flag)
-    BUTTON(pad.buttonA, PAD_A);
-    BUTTON(pad.buttonB, PAD_B);
-    BUTTON(pad.buttonX, PAD_X);
-    BUTTON(pad.buttonY, PAD_Y);
-    BUTTON(pad.leftShoulder, PAD_L1);
-    BUTTON(pad.rightShoulder, PAD_R1);
-    BUTTON(pad.leftTrigger, PAD_L2);
-    BUTTON(pad.rightTrigger, PAD_R2);
-    BUTTON(pad.leftThumbstickButton, PAD_L3);
-    BUTTON(pad.rightThumbstickButton, PAD_R3);
-    BUTTON(pad.buttonMenu, PAD_START);
-    BUTTON(pad.buttonOptions, PAD_SELECT);
-    BUTTON(pad.dpad.up, PAD_UP);
-    BUTTON(pad.dpad.down, PAD_DOWN);
-    BUTTON(pad.dpad.left, PAD_LEFT);
-    BUTTON(pad.dpad.right, PAD_RIGHT);
-#undef BUTTON
-
-    /* GameController's y axes point up; ours point down, like the screen. */
-    out->axes[PAD_AXIS_LX] = axis(pad.leftThumbstick.xAxis.value);
-    out->axes[PAD_AXIS_LY] = axis(-pad.leftThumbstick.yAxis.value);
-    out->axes[PAD_AXIS_RX] = axis(pad.rightThumbstick.xAxis.value);
-    out->axes[PAD_AXIS_RY] = axis(-pad.rightThumbstick.yAxis.value);
-    out->axes[PAD_AXIS_L2] = axis(pad.leftTrigger.value);
-    out->axes[PAD_AXIS_R2] = axis(pad.rightTrigger.value);
-    out->connected = 1;
-    return 1;
-}
-
-void platform_pad_rumble(int index, float low, float high, int ms)
-{
-    /* GCController haptics need CoreHaptics patterns; not done yet. */
-    (void)index;
-    (void)low;
-    (void)high;
-    (void)ms;
-}
-
-/* ---- audio ------------------------------------------------------------ */
-
-enum { AUDIO_BUFFERS = 3, AUDIO_FRAMES = 1024 };
-
-static AudioQueueRef s_audio_queue;
-static platform_audio_fn s_audio_fn;
-static void *s_audio_user;
-static pthread_mutex_t s_audio_mutex = PTHREAD_MUTEX_INITIALIZER;
-
-static void audio_fill(void *user, AudioQueueRef queue, AudioQueueBufferRef buffer)
-{
-    (void)user;
-    pthread_mutex_lock(&s_audio_mutex);
-    s_audio_fn((s16 *)buffer->mAudioData, AUDIO_FRAMES, s_audio_user);
-    pthread_mutex_unlock(&s_audio_mutex);
-    buffer->mAudioDataByteSize = AUDIO_FRAMES * 4;
-    AudioQueueEnqueueBuffer(queue, buffer, 0, NULL);
-}
-
-int platform_audio_open(int rate, platform_audio_fn fn, void *user)
-{
-    AudioStreamBasicDescription format;
-    int i;
-
-    if (s_audio_queue != NULL) {
-        return 1;
-    }
-    memset(&format, 0, sizeof(format));
-    format.mSampleRate = rate;
-    format.mFormatID = kAudioFormatLinearPCM;
-    format.mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked;
-    format.mBytesPerPacket = 4;
-    format.mFramesPerPacket = 1;
-    format.mBytesPerFrame = 4;
-    format.mChannelsPerFrame = 2;
-    format.mBitsPerChannel = 16;
-    s_audio_fn = fn;
-    s_audio_user = user;
-    if (AudioQueueNewOutput(&format, audio_fill, NULL, NULL, NULL, 0, &s_audio_queue) != noErr) {
-        s_audio_queue = NULL;
-        return 0;
-    }
-    for (i = 0; i < AUDIO_BUFFERS; i++) {
-        AudioQueueBufferRef buffer;
-
-        if (AudioQueueAllocateBuffer(s_audio_queue, AUDIO_FRAMES * 4, &buffer) == noErr) {
-            audio_fill(NULL, s_audio_queue, buffer);
-        }
-    }
-    if (AudioQueueStart(s_audio_queue, NULL) != noErr) {
-        AudioQueueDispose(s_audio_queue, true);
-        s_audio_queue = NULL;
-        return 0;
-    }
-    return 1;
-}
-
-void platform_audio_close(void)
-{
-    if (s_audio_queue != NULL) {
-        AudioQueueStop(s_audio_queue, true);
-        AudioQueueDispose(s_audio_queue, true);
-        s_audio_queue = NULL;
-    }
-}
-
-void platform_audio_lock(void)
-{
-    pthread_mutex_lock(&s_audio_mutex);
-}
-
-void platform_audio_unlock(void)
-{
-    pthread_mutex_unlock(&s_audio_mutex);
+    return apple_pad_state(index, out);
 }
 
 /* ---- time ------------------------------------------------------------- */
@@ -723,6 +584,24 @@ int backend_data_dir_candidates(char paths[][1024], int max)
         }
         snprintf(paths[count++], 1024, "%s/data", exe);
     }
+    /* As an app: next to Silver.app, then a folder that does not depend
+     * on where the app is (macOS runs a downloaded one from a copy
+     * elsewhere until it is moved). */
+    @autoreleasepool {
+        NSString *bundle = [[NSBundle mainBundle] bundlePath];
+
+        if ([bundle hasSuffix:@".app"]) {
+            char dir[1000];
+
+            if (count < max) {
+                snprintf(paths[count++], 1024, "%s/data", bundle.stringByDeletingLastPathComponent.fileSystemRepresentation);
+            }
+            if (count < max) {
+                backend_user_data_dir(dir, sizeof(dir));
+                snprintf(paths[count++], 1024, "%s/Silver/data", dir);
+            }
+        }
+    }
     return count;
 }
 
@@ -754,6 +633,11 @@ void backend_user_data_dir(char *out, size_t size)
             snprintf(out, size, ".");
         }
     }
+}
+
+const char *platform_data_place(void)
+{
+    return "into the folder Library/Application Support/Silver/data in your home folder, or into a folder named data next to the app";
 }
 
 void platform_error_box(const char *title, const char *message)

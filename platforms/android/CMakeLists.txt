@@ -20,7 +20,7 @@ foreach(file ${files})
 endforeach()
 
 set(GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
-add_library(silver SHARED ${ENGINE_SRC} ${ROOT}/src/platforms/posix.c
+add_library(silver SHARED ${ENGINE_SRC} ${ROOT}/src/platforms/files.c ${ROOT}/src/platforms/posix.c
             ${ROOT}/src/platforms/android.c ${GLUE}/android_native_app_glue.c)
 set_property(TARGET silver PROPERTY C_STANDARD 99)
 target_include_directories(silver PRIVATE ${ROOT}/src ${GLUE})

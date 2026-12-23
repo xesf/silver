@@ -240,7 +240,7 @@ static void fill_poly(const struct fill *f, const struct corner *c, int n)
     y0 = SLV_MAX((int)ceilf(top), f->t->clip_y0);
     y1 = SLV_MIN((int)ceilf(bottom), f->t->clip_y1);
     for (y = y0; y < y1; y++) {
-        struct corner l, r;
+        struct corner l = { 0 }, r = { 0 };
         float fy = (float)y;
         int found = 0;
 

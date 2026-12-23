@@ -132,17 +132,19 @@ struct bits {
 static u32 get(struct bits *b, int count)
 {
     u32 v = 0;
-    int i;
+    int done = 0;
 
-    for (i = 0; i < count; i++) {
-        size_t byte = b->at >> 3;
+    if (b->at + (size_t)count > b->size * 8) {
+        b->over = 1;
+        b->at = b->size * 8;
+        return 0;
+    }
+    while (done < count) {
+        int from = (int)(b->at & 7), n = SLV_MIN(8 - from, count - done);
 
-        if (byte >= b->size) {
-            b->over = 1;
-            return 0;
-        }
-        v |= (u32)(b->p[byte] >> (b->at & 7) & 1) << i;
-        b->at++;
+        v |= ((u32)b->p[b->at >> 3] >> from & ((1u << n) - 1)) << done;
+        b->at += (size_t)n;
+        done += n;
     }
     return v;
 }
@@ -253,15 +255,24 @@ static int build_tree(struct codebook *c, const u8 *lengths)
 
 static int decode_entry(const struct codebook *c, struct bits *b)
 {
+    size_t at = b->at, end = b->size * 8;
     int node = 0;
 
-    for (;;) {
-        int v = c->tree[2 * node + (int)get(b, 1)];
+    for (;; at++) {
+        int v;
 
-        if (b->over || v == 0) {
+        if (at >= end) {
+            b->at = end;
+            b->over = 1;
+            return -1;
+        }
+        v = c->tree[2 * node + (b->p[at >> 3] >> (at & 7) & 1)];
+        if (v == 0) {
+            b->at = at + 1;
             return -1;
         }
         if (v < 0) {
+            b->at = at + 1;
             return -1 - v;
         }
         node = v;
@@ -400,7 +411,7 @@ struct decoder {
     struct residue *residues;
     struct mapping *mappings;
     struct mode modes[64];
-    float *window[2];               /* the slopes: block[i] / 2 values */
+    const float *window[2];               /* the slopes: block[i] / 2 values */
     float *previous[CHANNELS_MAX];  /* the last block's output, windowed */
     int previous_size;
     float *cos_table;
@@ -606,9 +617,6 @@ static void free_decoder(struct decoder *v)
     free(v->floors);
     free(v->residues);
     free(v->mappings);
-    for (i = 0; i < 2; i++) {
-        free(v->window[i]);
-    }
     for (i = 0; i < CHANNELS_MAX; i++) {
         free(v->previous[i]);
     }
@@ -689,7 +697,15 @@ static int floor1_read(const struct decoder *v, const struct floor1 *f, struct b
 static float inverse_db(int i)
 {
     /* 10.1 floor1_inverse_dB_table: from 1.0649863e-07 to 1, evenly in dB */
-    return (float)pow(1.0649863e-07, (255 - SLV_CLAMP(i, 0, 255)) / 255.0);
+    static float table[256];
+    int k;
+
+    if (table[255] == 0) {
+        for (k = 0; k < 256; k++) {
+            table[k] = (float)pow(1.0649863e-07, (255 - k) / 255.0);
+        }
+    }
+    return table[SLV_CLAMP(i, 0, 255)];
 }
 
 /* 7.2.4: the curve, n values, into out */
@@ -839,6 +855,37 @@ static int residue_read(const struct decoder *v, const struct residue *r, struct
 
 /* ---- the inverse MDCT (4.3.5, 1.3.2) ---------------------------------- */
 
+#define SIZES 14                    /* a block is 2 to the 6 .. 13 */
+
+static int log_of(int n)
+{
+    int e = 0;
+
+    while (n > 1) {
+        n >>= 1;
+        e++;
+    }
+    return e;
+}
+
+/* The turns of a block of n, n/4 pairs (cosine, sine): sines are too slow
+ * to take again for each block on a machine without hardware doubles. */
+static const float *turns(int n)
+{
+    static float *table[SIZES];
+    int e = log_of(n), k;
+
+    if (table[e] == NULL && (table[e] = malloc(sizeof(float) * (size_t)(n / 2))) != NULL) {
+        for (k = 0; k < n / 4; k++) {
+            double a = -PI * (k + 0.125) / (n / 2);
+
+            table[e][2 * k] = (float)cos(a);
+            table[e][2 * k + 1] = (float)sin(a);
+        }
+    }
+    return table[e];
+}
+
 static void fft(float *re, float *im, int n)
 {
     int i, j, len;
@@ -861,8 +908,15 @@ static void fft(float *re, float *im, int n)
         }
     }
     for (len = 2; len <= n; len <<= 1) {
-        double a = -2 * PI / len;
-        float wr0 = (float)cos(a), wi0 = (float)sin(a);
+        static float step[SIZES][2];
+        float *w = step[log_of(len)], wr0, wi0;
+
+        if (w[0] == 0 && w[1] == 0) {
+            w[0] = (float)cos(-2 * PI / len);
+            w[1] = (float)sin(-2 * PI / len);
+        }
+        wr0 = w[0];
+        wi0 = w[1];
 
         for (i = 0; i < n; i += len) {
             float wr = 1, wi = 0;
@@ -890,18 +944,21 @@ static void imdct(const float *x, float *y, int n)
 {
     static float re[BLOCK_MAX / 4], im[BLOCK_MAX / 4], u[BLOCK_MAX / 2];
     int m = n / 2, h = n / 4, k, i;
+    const float *w = turns(n);
 
+    if (w == NULL) {
+        memset(y, 0, sizeof(float) * (size_t)n);
+        return;
+    }
     for (k = 0; k < h; k++) {
-        double a = -PI * (k + 0.125) / m;
-        float c = (float)cos(a), s = (float)sin(a), r = x[2 * k], q = x[m - 1 - 2 * k];
+        float c = w[2 * k], s = w[2 * k + 1], r = x[2 * k], q = x[m - 1 - 2 * k];
 
         re[k] = r * c - q * s;
         im[k] = r * s + q * c;
     }
     fft(re, im, h);
     for (k = 0; k < h; k++) {
-        double a = -PI * (k + 0.125) / m;
-        float c = (float)cos(a), s = (float)sin(a);
+        float c = w[2 * k], s = w[2 * k + 1];
 
         u[2 * k] = re[k] * c - im[k] * s;
         u[m - 1 - 2 * k] = -(re[k] * s + im[k] * c);
@@ -913,21 +970,21 @@ static void imdct(const float *x, float *y, int n)
     }
 }
 
-/* 4.3.1: the slope of a window over `size` samples (half a block). */
-static float *make_slope(int size)
+/* 4.3.1: the slope of a window over `size` samples (half a block), kept
+ * for every stream. */
+static const float *window_slope(int size)
 {
-    float *w = malloc(sizeof(float) * (size_t)size);
-    int i;
+    static float *table[SIZES];
+    int e = log_of(size), i;
 
-    if (w == NULL) {
-        return NULL;
-    }
-    for (i = 0; i < size; i++) {
-        double s = sin((i + 0.5) / size * PI / 2);
+    if (table[e] == NULL && (table[e] = malloc(sizeof(float) * (size_t)size)) != NULL) {
+        for (i = 0; i < size; i++) {
+            double s = sin((i + 0.5) / size * PI / 2);
 
-        w[i] = (float)sin(PI / 2 * s * s);
+            table[e][i] = (float)sin(PI / 2 * s * s);
+        }
     }
-    return w;
+    return table[e];
 }
 
 /* ---- audio packets (4.3) ---------------------------------------------- */
@@ -1146,8 +1203,8 @@ static int open_decoder(struct decoder *v, const u8 *id, size_t id_size, const u
     if (!read_setup(v, &b)) {
         return 0;
     }
-    v->window[0] = make_slope(v->block[0] / 2);
-    v->window[1] = make_slope(v->block[1] / 2);
+    v->window[0] = window_slope(v->block[0] / 2);
+    v->window[1] = window_slope(v->block[1] / 2);
     for (i = 0; i < v->channels; i++) {
         v->previous[i] = malloc(sizeof(float) * BLOCK_MAX);
         if (v->previous[i] == NULL) {

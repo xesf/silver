@@ -731,6 +731,11 @@ void backend_user_data_dir(char *out, size_t size)
     mkdir(out, 0700);
 }
 
+const char *platform_data_place(void)
+{
+    return "to Android/data/io.github.xesf.silver/files/silver on the device";
+}
+
 void platform_error_box(const char *title, const char *message)
 {
     char path[1024];

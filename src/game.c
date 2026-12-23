@@ -94,6 +94,7 @@ static const char *const FIXED_PALETTE[] = { "fixed.pal", "../fixed.pal", "../se
 #define SPOT_ITEM_DY 20             /* 0x004B5FB7: below it */
 #define FOCUS_MARK_GAP 4                    /* ours: the focus mark this far above the thing */
 #define FADE_TICKS 64                       /* 0x00413E14: 0x40 */
+#define SKIP_MOST 6                         /* ours: ticks in a row without a picture */
 #define TICK_MS 16                          /* see main_menu below */
 #define SHOT_TICKS (FADE_TICKS + 10)        /* --shot: past the fade in */
 
@@ -128,6 +129,7 @@ static struct {
     u32 movie_ms;
     u8 *rgbx;                   /* its frame, true colour */
     int present_rgbx;           /* this tick shows rgbx, not the screen */
+    int skip_draw;              /* ours: this tick draws nothing (a slow host) */
 } g;
 
 #define MENU_IDLE_TICKS 2000    /* 0x00413A52 */
@@ -1478,12 +1480,77 @@ static void play_camera(void)
     player_frame();
 }
 
+/* The scene as it is now, over which in_game_tick draws no more. */
+static void play_draw(void)
+{
+    int max_x, view_y;
+
+    screen_clear(0);
+    screen_camera_range(play.background.width, play.background.height, &max_x, &view_y);
+    view_y = (int)SLV_CLAMP(play.camera_y + scroll_shaken(), 0.0f, (float)view_y);     /* 0x0044B7D6 */
+    screen_draw_image(play.background.pixels, play.background.width, play.background.height,
+                      (int)play.camera_x, view_y);
+    if (play.camera_ok) {
+        struct render3d_target t = { 0 };
+        struct actors_scene scene;
+
+        scene.camera = &play.camera;
+        scene.depth = play.depth_ok ? &play.depth : NULL;
+        scene.picture = play.background.pixels;
+        scene.picture_width = play.background.width;
+        scene.picture_height = play.background.height;
+        screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
+                            view_y, &t.origin_x, &t.origin_y);
+        t.pixels = g_screen.pixels;
+        t.pitch = g_screen.width;
+        t.clip_x0 = g_screen.origin_x;
+        t.clip_x1 = g_screen.origin_x + g_screen.view_width;
+        t.clip_y0 = 0;
+        t.clip_y1 = g_screen.height;
+        fxwave_draw(scene.camera, &t, play.background.palette);
+        psys_draw_begin(&scene, &t, play.background.palette);
+        actors_draw(&scene, &t);
+        fxwave_draw_lightnings(scene.camera, &t, play.background.palette);
+    }
+    {
+        int origin_x, origin_y;
+
+        screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
+                            view_y, &origin_x, &origin_y);
+        textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
+    }
+    floatnum_draw();
+    show_draw();
+    {
+        /* Ours: on a pad or the keys, the original's pointer for the thing
+         * A uses, above it (the mouse shows it under the pointer). */
+        int x, y, frame;
+        u32 icon;
+
+        if (!input_pointing() && !gameover_active() && player_focus_marker(&x, &y, &frame, &icon)
+            && (g.marks_loaded || (g.marks_loaded = sprite_bank_load(&g.marks, CURSOR_BANK) ? 1 : -1) > 0)
+            && frame < g.marks.frame_count) {
+            sprite_draw(&g.marks, frame, x - g.marks.frames[frame].width / 2 - g.marks.frames[frame].x_offset,
+                        y - g.marks.frames[frame].height - FOCUS_MARK_GAP - g.marks.frames[frame].y_offset,
+                        g_screen.pixels, g_screen.width, g_screen.origin_x, 0, g_screen.view_width, g_screen.height);
+            /* pointer_choose 0x004B5F5A: the item wanted blinks beside it */
+            if (icon != 0 && (g_tick_count & SPOT_ITEM_BLINK)) {
+                piemenu_draw_icon(icon, x - g.marks.frames[frame].width / 2 + SPOT_ITEM_DX,
+                                  y - g.marks.frames[frame].height - FOCUS_MARK_GAP + SPOT_ITEM_DY);
+            }
+        }
+    }
+    piemenu_draw();
+    debugmenu_draw();
+    draw_pointer(1);
+}
+
 /* silver.exe 0x00444D3C state_in_game, the part done: the scene, and a
  * camera to look around it. Cancel leaves the game (the original leaves
  * through its in-game menu, not done yet). */
 static enum game_state in_game_tick(void)
 {
-    int ticks, paused, max_x, view_y;
+    int ticks, paused;
 
     if (!play.scene_loaded && !play_enter_scene()) {
         return GAME_STATE_LEAVE_GAME;
@@ -1547,64 +1614,9 @@ static enum game_state in_game_tick(void)
     sfx_update(ticks);
     stream_update(TICK_MS);
     sceneanim_tick(TICK_MS);
-    screen_clear(0);
-    screen_camera_range(play.background.width, play.background.height, &max_x, &view_y);
-    view_y = (int)SLV_CLAMP(play.camera_y + scroll_shaken(), 0.0f, (float)view_y);     /* 0x0044B7D6 */
-    screen_draw_image(play.background.pixels, play.background.width, play.background.height,
-                      (int)play.camera_x, view_y);
-    if (play.camera_ok) {
-        struct render3d_target t = { 0 };
-        struct actors_scene scene;
-
-        scene.camera = &play.camera;
-        scene.depth = play.depth_ok ? &play.depth : NULL;
-        scene.picture = play.background.pixels;
-        scene.picture_width = play.background.width;
-        scene.picture_height = play.background.height;
-        screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
-                            view_y, &t.origin_x, &t.origin_y);
-        t.pixels = g_screen.pixels;
-        t.pitch = g_screen.width;
-        t.clip_x0 = g_screen.origin_x;
-        t.clip_x1 = g_screen.origin_x + g_screen.view_width;
-        t.clip_y0 = 0;
-        t.clip_y1 = g_screen.height;
-        fxwave_draw(scene.camera, &t, play.background.palette);
-        psys_draw_begin(&scene, &t, play.background.palette);
-        actors_draw(&scene, &t);
-        fxwave_draw_lightnings(scene.camera, &t, play.background.palette);
+    if (!g.skip_draw) {
+        play_draw();
     }
-    {
-        int origin_x, origin_y;
-
-        screen_image_origin(play.background.width, play.background.height, (int)play.camera_x,
-                            view_y, &origin_x, &origin_y);
-        textbox_draw(play.camera_ok ? &play.camera : NULL, origin_x, origin_y, play.background.width);
-    }
-    floatnum_draw();
-    show_draw();
-    {
-        /* Ours: on a pad or the keys, the original's pointer for the thing
-         * A uses, above it (the mouse shows it under the pointer). */
-        int x, y, frame;
-        u32 icon;
-
-        if (!input_pointing() && !gameover_active() && player_focus_marker(&x, &y, &frame, &icon)
-            && (g.marks_loaded || (g.marks_loaded = sprite_bank_load(&g.marks, CURSOR_BANK) ? 1 : -1) > 0)
-            && frame < g.marks.frame_count) {
-            sprite_draw(&g.marks, frame, x - g.marks.frames[frame].width / 2 - g.marks.frames[frame].x_offset,
-                        y - g.marks.frames[frame].height - FOCUS_MARK_GAP - g.marks.frames[frame].y_offset,
-                        g_screen.pixels, g_screen.width, g_screen.origin_x, 0, g_screen.view_width, g_screen.height);
-            /* pointer_choose 0x004B5F5A: the item wanted blinks beside it */
-            if (icon != 0 && (g_tick_count & SPOT_ITEM_BLINK)) {
-                piemenu_draw_icon(icon, x - g.marks.frames[frame].width / 2 + SPOT_ITEM_DX,
-                                  y - g.marks.frames[frame].height - FOCUS_MARK_GAP + SPOT_ITEM_DY);
-            }
-        }
-    }
-    piemenu_draw();
-    debugmenu_draw();
-    draw_pointer(1);
     if ((play.brightness_changed || play.exit.fade > 0) && !gameover_active()) {
         set_bright_palette();           /* 0x00444E4F */
     }
@@ -2065,6 +2077,9 @@ static void game_state_step(void)
 
 int game_run(const struct game_options *opt)
 {
+    u32 late = 0;               /* ms behind the clock */
+    int skipped = 0;
+
     memset(&g, 0, sizeof(g));
     g_start_scene = opt->scene;
     /* 0x0041A57B: window_create starts with the intro (state 16). A
@@ -2137,20 +2152,27 @@ int game_run(const struct game_options *opt)
         if (input_pressed(INPUT_SCREENSHOT)) {
             char path[1200];
 
-            snprintf(path, sizeof(path), "%s/shot-%u.ppm", platform_save_dir(), platform_ticks());
+            snprintf(path, sizeof(path), "%s/shot-%u.ppm", platform_save_dir(), (unsigned)platform_ticks());
             if (screen_write_ppm(path)) {
                 printf("saved %s\n", path);
             }
         }
         if (g.present_rgbx) {
             platform_video_present_rgb(g.rgbx, g_screen.width * 4);
-        } else {
+        } else if (!g.skip_draw) {
             screen_present();
         }
+        /* Ours: a host too slow to draw every tick draws only some, so the
+         * game keeps its speed. */
         spent = platform_ticks() - start;
-        if (spent < TICK_MS) {
-            platform_delay(TICK_MS - spent);
+        if (spent + late < TICK_MS) {
+            platform_delay(TICK_MS - spent - late);
+            late = 0;
+        } else {
+            late = SLV_MIN(late + spent - TICK_MS, SKIP_MOST * TICK_MS);
         }
+        skipped = g.state == GAME_STATE_IN_GAME && late >= TICK_MS && skipped < SKIP_MOST ? skipped + 1 : 0;
+        g.skip_draw = skipped > 0;
     }
     if (g.menu_open) {
         main_menu_close();

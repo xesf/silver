@@ -5,18 +5,82 @@ backend in `src/platforms/`, behind `src/platform.h`, that uses only the
 libraries that come with the system (on the PSP and the Vita, the
 homebrew SDK's own libraries):
 
-| Host | Backend | Video, input, audio | Status |
-|---|---|---|---|
-| macOS | `macos.m`, `posix.c` | AppKit + CoreGraphics, GameController, AudioToolbox | the scene viewer runs |
-| Linux, Steam Deck | `linux.c`, `posix.c` | X11 or Wayland, evdev, ALSA | planned |
-| Windows | `windows.c` | Win32 GDI, XInput, WASAPI | planned |
-| Android | `android.c`, `posix.c` | NativeActivity, ANativeWindow, AAudio (as `../sanitarium`) | builds and installs (see below) |
-| PS Vita | `vita.c` | VitaSDK: GXM, SceCtrl, SceTouch, SceAudio | planned |
-| PSP | `psp.c` | PSPSDK: GU, SceCtrl, SceAudio | planned |
+| Host | Build | Backend | Video, input, sound | Tried on |
+|---|---|---|---|---|
+| macOS 11 | `make`, `make app` | `macos.m`, `apple.m` | AppKit, CoreGraphics, GameController, AudioToolbox | a Mac |
+| Linux, Steam Deck | `make linux` | `linux.c`, `linux_pads.c` | X11 with XShm, evdev, ALSA | Xvfb in a container |
+| Windows 7 | `make windows windows32` | `windows*.c` | Win32, GDI, XInput, WASAPI or waveOut | Wine |
+| Windows 95, 98 | `make win9x` | `win9x.c` | Win32, GDI, winmm | Wine |
+| MS-DOS | `make dos` | `dos.c` | VESA 2.0, INT 9 and 33h, Sound Blaster 16 | DOSBox-X |
+| Android 8 | `make android` | `android.c` | NativeActivity, ANativeWindow, AAudio | a handheld |
+| iOS 15 | `make ios`, `make ios-sim` | `ios.m`, `apple.m` | UIKit, Metal, GameController, AudioToolbox | the simulator |
+| PS Vita | `make vita` | `vita.c`, `vita_core.c` | VitaSDK: GXM, SceCtrl, SceTouch, SceAudio | not run yet (`make vita-test`) |
+| PSP-2000 | `make psp` | `psp.c` | PSPSDK: GU, SceCtrl, SceAudio | PPSSPP |
+| Browsers | `make web` | `web.c`, `platforms/web/index.html` | Emscripten: canvas, Gamepad, Web Audio | Chrome |
 
-The backend copied from `../sanitarium` gives the macOS window, the pads,
-the audio queue, case insensitive file names at any depth, the data and
-save folders.
+The compilers are in `platforms/hosts.mk`, the targets in
+`platforms/targets.mk`. Shared by the backends: `files.c` (the data folder,
+its languages, the saves) over `posix.c`, `windows_files.c`, `dos.c` or
+`win9x.c` (the system's folders, `backend.h`); `scale.c` (the frame scaled
+into a window); `dither.c` (a movie's frame on a screen of 256 colours).
+
+With the same data, `--new-game --ticks=700 --shot=` writes the same picture,
+byte for byte, from the macOS, Linux, Windows (64 and 32 bit), Windows 9x and
+DOS programs.
+
+## What each build needs
+
+| Target | Needs |
+|---|---|
+| `linux` | Docker: the image is `platforms/linux/Dockerfile` (Debian 12, glibc 2.36 like SteamOS) |
+| `windows`, `windows32` | mingw-w64 |
+| `win9x`, `dos` | Open Watcom 2.0 in `~/watcom` (or `WATCOM=`), Python 3 |
+| `android` | the Android SDK, an NDK and a JDK (below) |
+| `ios`, `ios-sim` | Xcode |
+| `vita` | VitaSDK in `~/vitasdk` (or `VITASDK=`), CMake |
+| `psp` | pspdev in `~/pspdev` (or `PSPDEV=`) |
+| `web` | Emscripten 4.0 or later |
+
+`make deck-install DECK=<ssh host>` copies the Linux build to a Steam Deck.
+`python3 tools/icons.py` draws the icons again, `tools/android_icon.py`
+Android's: no game art.
+
+Open Watcom takes C99, but not run-time values in an array's initialiser:
+`tools/watcom_src.py` rewrites those in a copy, and `src/platforms/watcom.h`
+adds what its C library lacks.
+
+## Slow hosts
+
+The game makes a step each 16 ms. A host that cannot draw every step draws
+only some (at least one in seven), so the game keeps its speed; the sound and
+the scripts are never skipped. The consoles keep the names of the folders'
+files (`posix.c`), since the engine asks for many that are not there.
+
+## The browser
+
+The page keeps the game in the browser's storage (IndexedDB) and gives the
+engine one empty file for each; `fopen` is wrapped at link time and brings a
+file in when the engine opens it, and the page drops the ones used least once
+they take 96 MB. ASYNCIFY lets the engine keep its own loop. To play a copy
+from your own server without the import, put it next to the page, run
+`python3 tools/web_index.py build/web/game` and open
+`http://localhost:8080/?data=game`. Never do that on a public site.
+
+## Releases
+
+`.github/workflows/build.yml` builds every platform on each push and pull
+request. For a release:
+
+1. Set the new version in `VERSION`, and write its section in `CHANGES.md`
+   (`## 0.2.0 - <date>`).
+2. Commit, push, and wait for the builds.
+3. `git tag v0.2.0 && git push origin v0.2.0`.
+
+The tag's run publishes the packages (`platforms/dist.sh`) with that section
+as the notes. The Android key comes from the repository's secrets
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS` and `ANDROID_KEY_ALIAS`;
+without them each run signs with a new debug key, and Android then does not
+install one release over another.
 
 ## Android
 
@@ -68,28 +132,18 @@ The host scales it to its screen:
 | PSP | 480 x 272 (16:9) | 854 x 480 | 0.57 |
 | Phones | about 19.5:9 | 854 x 480, centred | to the height |
 
-The PSP's screen is smaller than the frame: text and small sprites must
-stay readable at 0.57, so the PSP may need its own scale for the
-interface (fonts, the pie menus). To decide once those are drawn.
+The PSP's screen is smaller than the frame (0.57): the texts can be read in
+PPSSPP; on a real one, nobody has looked yet.
 
 ## Memory
 
-A scene file unpacks to 1.6 MB for `haven/PATH` (800 x 600) and 2.4 MB
-for the largest, `ATRO/ATRO9` (1664 x 720), all chunks included. The
-first PSP has 32 MB in all, about 24 MB of it for a program (later
-models have 64 MB): one scene, its characters and its sounds must fit,
-with sounds streamed. To measure once scenes are complete.
+A scene unpacks to 1.6 to 2.4 MB, and the start's 200 sounds are kept
+decoded. The first PSP has about 24 MB for a program, which is not enough:
+the PSP build asks for the 64 MB of the later models. The DOS build runs
+with 64 MB.
 
 ## Decoders
 
-No codec of the systems is assumed, so the engine has its own:
-
-| Data | Release | Decoder |
-|---|---|---|
-| RNC ProPack 1 | both | `src/rnc.c` (done) |
-| Smacker video and audio | CD | from `../sanitarium/src/smacker.c` |
-| `.smg` animations | Steam | to reverse |
-| Indeo Video 3 (`IV32`) AVI | CD movies | to write |
-| Ogg Vorbis | Steam sounds | to write from the specification |
-| Ogg Theora | Steam movies | to write; the movies can be skipped until then |
-| WAV (PCM, ADPCM?) | CD sounds | to write |
+No codec of the systems is assumed: the engine has its own for RNC ProPack,
+Smacker, the Steam release's `.smg`, WAV, Ogg Vorbis and Ogg Theora. Not
+done: the CDs' Indeo Video 3 AVIs.
