@@ -2652,3 +2652,21 @@ that walked its AI list to the end goes on (`0x00511710`).
   `shape_draw` (`0x00403ED0`) puts the model's colours as they are, and
   the palette's first 128, theirs, are the same in all 308 scenes but
   for 7 or 8 (their mean brightness 72 to 75 in every one).
+
+## The golem and the werewolf
+
+- Summon Golem (item 79, kind 9; PATHEND's mimic gives it) is used as it
+  is readied (`summon_golem` `0x004F9C48`): its whole power, then
+  template 213, NSUMGOL, 20 from the caller in x and z, with sight and
+  hearing 50000. Up to three scrolls stack: variable 63's rows give the
+  time (x 60 ticks; 3000 for one) and the level (6). Statistics +0x64
+  counts down (`golem_time_tick` `0x004F9DC4`), then animation 72, sound
+  0x55 and it goes. Ours: +0x20 bits 0x02400000 put it on the party's
+  side in a fight; it is not in a saved game.
+- Lycanthrope (item 80, kind 16; RIVER's villager gives it), readied as a
+  weapon (`lycan_equip` `0x00506860`): all else comes off, animation 143,
+  smoke (`0x0052C4C4`), sound 0xF3; then the looks of the entry's +0x5C
+  (the werewolf), two levels more, the favourite weapon none (its claws;
+  the old ones at part +0x80's +0x138), animation 140. +0x18 bit
+  0x10000000: only food is readied. It wears the power down, 2500 ticks,
+  then the same back (`lycan_ends` `0x005076D0`, sound 0xF8).

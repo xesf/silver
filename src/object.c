@@ -1019,27 +1019,85 @@ static const char *looks_of(const struct object *o)
     return name != NULL ? name : o->base;
 }
 
+static void stats_level(u32 object, int level);
+
+void object_set_level(int index, int level)
+{
+    if (object_address(index) != 0) {
+        stats_level(object_address(index), level);
+    }
+}
+
+int object_disguised(int index)
+{
+    return object_address(index) != 0 && word_at(object_address(index) + OBJECT_OWN_ID) != 0;
+}
+
+/* Its script again for the looks it has now (object_character_setup,
+ * 0x00506724): the animations; the statistics stay (0x0050671A, copied
+ * out and back), and ours, the flags and what it has on. */
+static void looks_setup(struct object *o)
+{
+    static u8 stats[0x120], part70[0x60C];     /* as PARTS */
+    u8 *s = script_memory(o->parts[PART_STATS], sizeof(stats));
+    u8 *p = script_memory(o->parts[PART_70_INDEX], sizeof(part70));
+    u8 *object = script_memory(o->address, OBJECT_SIZE);
+    struct script *script;
+    u32 flags, flags18, flags1c;
+
+    if (s == NULL || p == NULL || object == NULL) {
+        return;
+    }
+    memcpy(stats, s, sizeof(stats));
+    memcpy(part70, p, sizeof(part70));
+    flags = rd_u32(object + OBJECT_FLAGS);
+    flags18 = rd_u32(object + OBJECT_FLAGS_18);
+    flags1c = rd_u32(object + OBJECT_FLAGS_1C);
+    script_set_variable(SCRIPT_VAR_OBJECT, (s32)o->address);
+    script = character_script(looks_of(o));
+    script_set_variable(SCRIPT_VAR_OWN_ANIMS, 0);
+    script_set_variable(SCRIPT_VAR_SECOND_ANIMS, 0);
+    if (script != NULL) {
+        script_run(script, CHARACTER_ENTRY_PARTS);
+        script_set_variable(SCRIPT_VAR_OBJECT, (s32)o->address);
+        script_run(script, CHARACTER_ENTRY_SETUP);
+    }
+    o->own_anims = (u32)script_variable(SCRIPT_VAR_OWN_ANIMS);
+    memcpy(script_memory(o->parts[PART_STATS], sizeof(stats)), stats, sizeof(stats));
+    memcpy(script_memory(o->parts[PART_70_INDEX], sizeof(part70)), part70, sizeof(part70));
+    object = script_memory(o->address, OBJECT_SIZE);
+    wr_u32(object + OBJECT_FLAGS, flags);
+    wr_u32(object + OBJECT_FLAGS_18, flags18);
+    wr_u32(object + OBJECT_FLAGS_1C, flags1c);
+}
+
+void object_disguise(int index, u32 looks)
+{
+    struct object *o = index >= 0 && index < OBJECTS_MAX && s_objects[index].address != 0 ? &s_objects[index] : NULL;
+    u8 *p = o != NULL ? script_memory(o->address, OBJECT_SIZE) : NULL;
+
+    if (p == NULL) {
+        return;
+    }
+    wr_u32(p + OBJECT_OWN_ID, looks != 0 ? rd_u32(p + OBJECT_ID) & OBJECT_ID_CHARACTER : 0);
+    wr_u32(p + OBJECT_LOOKS_ID, looks);
+    looks_setup(o);
+    slv_log("%s takes the looks of %s\n", (const char *)script_memory(o->address + OBJECT_NAME, 1), looks_of(o));
+}
+
 /* silver.exe 0x005064C8 (weapon.c): f141(character, id), it takes the
  * looks of another character (its model, animations, portrait), or,
  * when it had, its own again: NETHER's David becomes Nemesis' double. */
 static s32 native_disguise(s32 object, s32 id, s32 c, s32 d)
 {
     struct object *o = character_checked(object, NATIVE_DISGUISE);
-    u8 *p;
+    int index = o != NULL ? (int)(o - s_objects) : -1;
 
     (void)c;
     (void)d;
-    if (o == NULL || (p = script_memory(o->address, OBJECT_SIZE)) == NULL) {
-        return 0;
+    if (o != NULL) {
+        object_disguise(index, object_disguised(index) ? 0 : (u32)id);
     }
-    if (rd_u32(p + OBJECT_OWN_ID) != 0) {
-        wr_u32(p + OBJECT_OWN_ID, 0);
-        wr_u32(p + OBJECT_LOOKS_ID, 0);
-    } else {
-        wr_u32(p + OBJECT_OWN_ID, rd_u32(p + OBJECT_ID) & OBJECT_ID_CHARACTER);
-        wr_u32(p + OBJECT_LOOKS_ID, (u32)id);
-    }
-    slv_log("%s takes the looks of %s\n", (const char *)p + OBJECT_NAME, looks_of(o));
     return 0;
 }
 
@@ -2859,7 +2917,7 @@ const char *object_own_anim(int index, int slot, const char **character)
     for (pair = o->own_anims; pair != 0 && word_at(pair) != 0; pair += OWN_ANIMS_PAIR) {
         for (entry = word_at(pair); word_at(entry + OWN_ANIM_NAME) != 0; entry += OWN_ANIM_ENTRY) {
             if ((s32)word_at(entry + OWN_ANIM_SLOT) == slot) {
-                *character = o->base;
+                *character = looks_of(o);
                 return script_string(word_at(entry + OWN_ANIM_NAME));
             }
         }

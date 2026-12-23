@@ -133,6 +133,10 @@ int combat_general_anim(int index, int slot);
 /* Whether a move plays on the character. */
 int combat_busy(int index);
 
+/* A use of an item paid with its power (item_use_cost); 0 when it is not
+ * charged for one. */
+int combat_use_paid(u32 item, u32 character);
+
 /* Once a logic tick: moves waiting and moves ending. */
 void combat_tick(void);
 

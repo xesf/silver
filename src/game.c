@@ -20,6 +20,7 @@
 #include "generate.h"
 #include "lift.h"
 #include "lightray.h"
+#include "summon.h"
 #include "teleport.h"
 #include "history.h"
 #include "particle.h"
@@ -1159,6 +1160,7 @@ static void play_tick(void)
     use_tick();
     combat_tick();
     charfx_tick();
+    summon_tick();
     projectile_tick();
     fxscript_tick();
     fxwave_tick();
@@ -1216,6 +1218,7 @@ static void leave_scene(int run_leave_entry)
     orbital_leave_scene();
     psys_leave_scene();
     charfx_leave_scene();
+    summon_leave_scene();
     lightray_leave_scene();
     psys_set_scene_map(NULL);
     generate_leave_scene();

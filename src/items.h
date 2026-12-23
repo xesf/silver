@@ -43,6 +43,7 @@
 #define ITEM_STATS 0x50
 #define ITEM_STACKED 0x54
 #define ITEM_STACK_SCALE 0x58
+#define ITEM_LOOKS 0x5C             /* the character it makes its wearer look (0x005070C1) */
 
 /* Item kinds (+0x04), as weapons.SCT gives them and char_init_equip_left
  * (0x004F973C) and item_equip (0x004FE4A0) tell them apart. */
@@ -50,7 +51,9 @@
 #define ITEM_KIND_SHIELD 3
 #define ITEM_KIND_POTION 4
 #define ITEM_KIND_FOOD 8
+#define ITEM_KIND_GOLEM 9            /* Summon Golem (0x004F9C48) */
 #define ITEM_KIND_SCROLL 10
+#define ITEM_KIND_WOLF 16            /* Lycanthrope (0x00506860) */
 
 #define ITEM_FLAG_SPRITE 0x100u     /* a sprite, not a model: bank the flags' low byte (0x004F4578) */
 #define ITEM_FLAG_BANK 0xFFu

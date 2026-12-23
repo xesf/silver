@@ -24,6 +24,7 @@
 #include "fxscript.h"
 #include "projectile.h"
 #include "script.h"
+#include "summon.h"
 #include "sfx.h"
 
 #define NATIVE_MOVE 13                  /* 0x004350B0 */
@@ -1262,6 +1263,11 @@ void combat_end_move(int index)
     }
 }
 
+int combat_use_paid(u32 item, u32 character)
+{
+    return item_use_cost(item, character) == COST_PAID;
+}
+
 int combat_busy(int index)
 {
     return index >= 0 && index < OBJECT_VIEW_MAX && s_moves[index].playing;
@@ -1280,9 +1286,10 @@ int combat_move_any(int index, int kind, const float point[3])
 int combat_foes(u32 a, u32 b)
 {
     u32 fa = get(a + OBJECT_FLAGS), fb = get(b + OBJECT_FLAGS);
+    int ours_a = (fa & OBJECT_FLAG_HERO) || (fa & SUMMON_GOLEM_FLAGS) == SUMMON_GOLEM_FLAGS;
+    int ours_b = (fb & OBJECT_FLAG_HERO) || (fb & SUMMON_GOLEM_FLAGS) == SUMMON_GOLEM_FLAGS;
 
-    return ((fa & OBJECT_FLAG_HERO) && (fb & OBJECT_FLAG_ENEMY))
-        || ((fa & OBJECT_FLAG_ENEMY) && (fb & OBJECT_FLAG_HERO));
+    return (ours_a && (fb & OBJECT_FLAG_ENEMY)) || ((fa & OBJECT_FLAG_ENEMY) && ours_b);
 }
 
 /* silver.exe 0x004DAC14 char_fall: a hero with no hit points left falls

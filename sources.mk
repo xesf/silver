@@ -22,6 +22,7 @@ ENGINE_SRC := \
 	src/psys.c \
 	src/charfx.c \
 	src/shadow.c \
+	src/summon.c \
 	src/controltext.c \
 	src/lightray.c \
 	src/potion.c \

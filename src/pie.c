@@ -17,6 +17,7 @@
 #include "util.h"
 #include "save.h"
 #include "script.h"
+#include "summon.h"
 #include "show.h"
 #include "sfx.h"
 
@@ -2437,8 +2438,17 @@ int pie_ready(u32 character, u32 item)
     if (kind == ITEM_KIND_FOOD || kind == ITEM_KIND_POTION) {
         return use_up(character, item);
     }
+    if (kind == ITEM_KIND_GOLEM) {      /* 0x004F9594: used, not worn */
+        return summon_golem(character, item);
+    }
     old = get(part + slot);
     if (old == item) {
+        return 1;
+    }
+    if (kind == ITEM_KIND_WOLF) {       /* 0x00506988: all else comes off */
+        native_unequip_all((s32)character, 0, 0, 0);
+        char_equip(character, item);
+        summon_wolf(character);
         return 1;
     }
     if (old != 0) {

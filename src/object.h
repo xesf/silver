@@ -192,6 +192,14 @@ int object_hero(int n);
 /* The pool index of the first selected hero (0x0068D688), or -1. */
 int object_first_selected(void);
 
+/* silver.exe 0x005064C8 char_disguise: it takes the looks and the
+ * animations of the character with an id, 0 its own again. */
+void object_disguise(int index, u32 looks);
+int object_disguised(int index);
+
+/* silver.exe char_set_level: the statistics of a level. */
+void object_set_level(int index, int level);
+
 /* The pool index of the n-th selected hero (0x0068D65C, in order), or
  * -1 past the last. */
 int object_selected(int n);

@@ -115,11 +115,10 @@ imps and behaviour 7's levels 3 and 4; the characters' arrival effects
 and fades; animations that carry the character (a lunge goes forward);
 the damage numbers; the immunities; Falcon against Apocalypse; hidden
 chests, the amulet and the rings; the staffs' and bows' power; the orbs'
-effects on the ground.
+effects on the ground; the shadows; the summoned golem and the werewolf.
 Next: a full play by a person, with a gamepad and by touch. Small things
-left: how much a resisted blow hurts (statistics +0xA8), the Summon
-Golem and Lycanthrope items (kinds 9 and 16, `0x004F9C48`,
-`0x00506860`), what is drawn as Resist Magic stops a spell.
+left: how much a resisted blow hurts (statistics +0xA8), what is
+drawn as Resist Magic stops a spell.
 Result: Silver playable from start to end, as the original.
 
 ## 5. Sound and movies (most done)
