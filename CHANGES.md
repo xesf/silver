@@ -2,6 +2,16 @@
 
 What changed in each public version.
 
+## 0.1.1 - 2026-12-23
+
+### Platforms
+- Android: releases are signed with one key from now on, so a new version
+  installs over the last one and keeps your saves. The 0.1.0 package had a key
+  of its own: if you installed it, remove it first, which deletes its saves
+
+Nothing else changed since 0.1.0. That version's notes list the platforms, how
+each was tried, and the known limits.
+
 ## 0.1.0 - 2026-12-23
 
 The first release: Silver from the opening on the docks to the credits, on

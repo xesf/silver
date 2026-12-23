@@ -80,7 +80,9 @@ The tag's run publishes the packages (`platforms/dist.sh`) with that section
 as the notes. The Android key comes from the repository's secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS` and `ANDROID_KEY_ALIAS`;
 without them each run signs with a new debug key, and Android then does not
-install one release over another.
+install one release over another. Keep a copy of the keystore outside
+`build/`: if it is lost, no later version can update an installed one. The
+release's run stops when the secrets are missing.
 
 ## Android
 
